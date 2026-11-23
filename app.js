@@ -1,12 +1,13 @@
 /**
-- GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
+ * GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
+ * Çoklu Bilgisayar Canlı Senkronizasyon Sürümü (RPC Tabanlı)
  */
 const SUPABASE_URL = 'https://eqoegtyftvuzvmsvjcmb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_KNPIG3Le3PHV2Yb4rhKRTw_i_gvsQXT';
 const supabaseClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 // ==========================================
-// 1. KOMPAKT 400 ÜRÜN ÜRETİCİ (K, E, C, B - Beden & Renk Kodlu)
+// 1. KOMPAKT 400 ÜRÜN ÜRETİCİ (Yedek / İlk Kurulum)
 // ==========================================
 function generate400Products() {
     const RENKLER = [['101','Beyaz'],['102','Siyah'],['103','Lacivert'],['104','Gri'],['105','Bej'],['106','Mavi'],['107','Haki'],['108','Bordo'],['109','Pembe'],['110','Taba']];
@@ -57,12 +58,12 @@ const DEFAULT_USERS = [
 ];
 
 const DEFAULT_STATE = {
-    version: '2.5',
+    version: '3.1',
     urunler: generate400Products(),
     personeller: [...DEFAULT_USERS],
-    girisHareketleri: [{ saat: '10:15', urunKodu: 'E-1-001-01-102', urunAdi: 'Pamuklu Tişört Seri-1 (Siyah)', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' }],
-    cikisHareketleri: [{ saat: '13:10', urunKodu: 'E-1-002-02-103', urunAdi: 'Polo Tişört Seri-1 (Lacivert)', miktar: 15, raf: 'B-01-02', magaza: 'GODEER Cevahir AVM', personel: 'Selin Kaya' }],
-    sayimHareketleri: [{ tarih: 'Bugün 09:30', urun: 'Straight Jean Seri-1 (Haki)', eski: 6, yeni: 4, fark: -2, gerekce: 'Askıda defolu ürün ayrıldı' }],
+    girisHareketleri: [],
+    cikisHareketleri: [],
+    sayimHareketleri: [],
     onayTalepleri: [
         { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Acil Sevkiyat', urun: 'Basic Tişört Seri-1 (Siyah)', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
         { id: 102, tip: 'FABRIKA_IADE', baslik: 'Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'Chino Pantolon Seri-1 (Bordo)', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' }
@@ -72,7 +73,10 @@ const DEFAULT_STATE = {
 function loadState() {
     try {
         const parsed = JSON.parse(localStorage.getItem('godeer_wms_state'));
-        if (parsed?.version === '2.5') return parsed;
+        if (parsed?.version === '3.1') {
+            if (!Array.isArray(parsed.personeller) || parsed.personeller.length === 0) parsed.personeller = [...DEFAULT_USERS];
+            return parsed;
+        }
     } catch {}
     localStorage.setItem('godeer_wms_state', JSON.stringify(DEFAULT_STATE));
     return DEFAULT_STATE;
@@ -80,26 +84,112 @@ function loadState() {
 const saveState = (s) => localStorage.setItem('godeer_wms_state', JSON.stringify(s));
 
 let APP_STATE = loadState(), currentUser = null, currentActiveView = null, aktifKategoriFiltre = 'hepsi';
+let lastCloudHash = '', isSyncing = false;
 
 // ==========================================
-// 2. SUPABASE SENKRONİZASYON (Giriş hesaplarını bozmadan)
+// 2. ÇOKLU BİLGİSAYAR CANLI BULUT SENKRONİZASYONU
 // ==========================================
-async function syncFromSupabase() {
-    if (!supabaseClient) return;
+async function syncFromSupabase(forceRender = false) {
+    if (!supabaseClient || isSyncing) return;
+    isSyncing = true;
     try {
-        const { data: u } = await supabaseClient.from('urunler').select('*').order('id');
-        if (u?.length >= 400) APP_STATE.urunler = u;
+        const { data, error } = await supabaseClient.rpc('wms_get_all_data');
+        if (error) {
+            console.warn('Bulut okuma hatası:', error.message);
+            isSyncing = false;
+            return;
+        }
 
-        const { data: p } = await supabaseClient.from('personeller').select('*').order('id');
-        if (p?.length > 0) {
-            const dbUsers = p.map(x => ({ ...x, rolTipi: x.rol_tipi || x.rolTipi || 'ozel' }));
+        if (data?.urunler?.length > 0) {
+            APP_STATE.urunler = data.urunler;
+        }
+
+        if (Array.isArray(data?.hareketler) && data.hareketler.length > 0) {
+            const urunMap = new Map(APP_STATE.urunler.map(u => [u.id, u]));
+            const girisler = [];
+            const cikislar = [];
+            const sayimlar = [];
+
+            data.hareketler.forEach(h => {
+                const u = urunMap.get(h.urun_id);
+                const kod = u ? u.urun_kodu : `#${h.urun_id}`;
+                const ad = u ? u.urun_adi : 'Ürün';
+                const saat = h.created_at ? new Date(h.created_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+
+                if (h.islem_turu === 'GIRIS') {
+                    girisler.push({ saat, urunKodu: kod, urunAdi: ad, miktar: h.miktar, raf: h.hedef_raf || '-', personel: h.personel || 'Sistem' });
+                } else if (h.islem_turu === 'CIKIS') {
+                    cikislar.push({ saat, urunKodu: kod, urunAdi: ad, miktar: h.miktar, raf: h.hedef_raf || '-', magaza: h.hedef_magaza || '-', personel: h.personel || 'Sistem' });
+                } else if (h.islem_turu === 'SAYIM_DUZELTME') {
+                    sayimlar.push({ tarih: saat, urun: ad, eski: '-', yeni: u ? u.mevcut_stok : '-', fark: h.miktar, gerekce: h.personel || 'Sayım' });
+                }
+            });
+
+            APP_STATE.girisHareketleri = girisler;
+            APP_STATE.cikisHareketleri = cikislar;
+            if (sayimlar.length > 0) APP_STATE.sayimHareketleri = sayimlar;
+        }
+
+        if (Array.isArray(data?.personeller) && data.personeller.length > 0) {
             const merged = [...DEFAULT_USERS];
-            dbUsers.forEach(du => { if (!merged.some(m => m.username === du.username)) merged.push(du); });
+            data.personeller.forEach(x => {
+                const normalized = {
+                    id: x.id,
+                    ad: x.ad,
+                    username: x.username,
+                    sifre: x.sifre,
+                    rol: x.rol,
+                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : [],
+                    rolTipi: x.rol_tipi || x.rolTipi || 'ozel'
+                };
+                const idx = merged.findIndex(m => m.username === normalized.username);
+                if (idx === -1) merged.push(normalized);
+                else merged[idx] = { ...merged[idx], ...normalized };
+            });
             APP_STATE.personeller = merged;
         }
-        saveState(APP_STATE);
-        if (currentUser) refreshAllUI();
-    } catch (e) { console.warn('Bulut senkronizasyon atlandı:', e); }
+
+        if (Array.isArray(data?.talepler) && data.talepler.length > 0) {
+            APP_STATE.onayTalepleri = data.talepler;
+        }
+
+        const newHash = JSON.stringify({
+            s: APP_STATE.urunler.map(u => `${u.id}:${u.mevcut_stok}:${u.raf_konumu}`),
+            g: APP_STATE.girisHareketleri.length,
+            c: APP_STATE.cikisHareketleri.length,
+            p: APP_STATE.personeller.length
+        });
+
+        if (forceRender || newHash !== lastCloudHash) {
+            lastCloudHash = newHash;
+            saveState(APP_STATE);
+            if (currentUser) refreshAllUI(true);
+        }
+    } catch (e) {
+        console.warn('Canlı senkronizasyon hatası:', e);
+    } finally {
+        isSyncing = false;
+    }
+}
+
+async function rpcStokIslem(u, islemTuru, miktar, hedefMagaza = null, personelAd = 'Sistem') {
+    if (!supabaseClient || !u) return;
+    const { data, error } = await supabaseClient.rpc('wms_stok_islem', {
+        p_urun_kodu: u.urun_kodu,
+        p_islem_turu: islemTuru,
+        p_miktar: miktar,
+        p_yeni_stok: u.mevcut_stok,
+        p_hedef_raf: u.raf_konumu,
+        p_hedef_magaza: hedefMagaza,
+        p_personel: personelAd
+    });
+
+    if (error || (data && data.ok === false)) {
+        const msg = error ? error.message : data.hata;
+        showToast(`Bulut Kayıt Hatası: ${msg}`, 'error');
+    } else {
+        await syncFromSupabase(true);
+    }
 }
 
 // ==========================================
@@ -117,7 +207,11 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
         showLoginScreen();
     }
-    syncFromSupabase();
+
+    syncFromSupabase(true);
+    setInterval(() => {
+        if (!document.hidden) syncFromSupabase(false);
+    }, 3000);
 });
 
 function showLoginScreen() {
@@ -145,6 +239,7 @@ function handleLogin(event) {
     currentUser = user;
     sessionStorage.setItem('godeer_active_user', JSON.stringify(user));
     startAppWithUser(user);
+    syncFromSupabase(true);
     showToast(`Giriş Yapıldı: ${user.ad}`, 'success');
 }
 
@@ -161,7 +256,7 @@ function startAppWithUser(user) {
     document.getElementById('header-user-role').textContent = user.rol;
     document.getElementById('header-user-avatar').textContent = user.ad.charAt(0);
     buildNavigation(user);
-    refreshAllUI();
+    refreshAllUI(false);
 }
 
 function buildNavigation(user) {
@@ -192,20 +287,27 @@ function setActiveView(viewId) {
     document.querySelectorAll('.nav-view-btn').forEach(b => b.classList.replace('bg-orange-500', 'text-blue-200'));
     const btn = document.getElementById(`nav-btn-${viewId}`);
     if (btn) { btn.classList.remove('text-blue-200'); btn.classList.add('bg-orange-500', 'text-white', 'shadow'); }
+    if (viewId === 'yonetici') renderPersoneller();
     window.lucide?.createIcons();
 }
 
-function refreshAllUI() {
+function refreshAllUI(preserveSelections = false) {
     updateKatalogFormatLabel();
-    renderDropdowns();
-    renderKatalog();
+    renderDropdowns(preserveSelections);
+    const aramaVal = document.getElementById('katalog-arama-input')?.value || '';
+    if (aramaVal.trim()) searchKatalog();
+    else renderKatalog();
     renderGirisHareketleri();
     renderCikisHareketleri();
     renderSayimHareketleri();
-    renderRafHaritasi();
+    renderRafHaritasi(document.getElementById('raf-filtre-input')?.value || '');
     renderOnayTalepleri();
     renderPersoneller();
     updateYoneticiKPI();
+    if (preserveSelections) {
+        updateCikisDetay();
+        updateSayimMevcut();
+    }
     window.lucide?.createIcons();
 }
 
@@ -218,10 +320,10 @@ function updateKatalogFormatLabel() {
 }
 
 // ==========================================
-// 4. DEPO OPERASYONLARI (GİRİŞ, KONTROL, ÇIKIŞ, YÖNETİM)
+// 4. DEPO OPERASYONLARI
 // ==========================================
 function updateGirisOneriRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('giris-urun-select').value);
+    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('giris-urun-select')?.value);
     document.getElementById('giris-oneri-raf').textContent = u ? u.raf_konumu : '--';
     document.getElementById('giris-hedef-raf').value = u ? u.raf_konumu : '';
 }
@@ -233,21 +335,27 @@ async function handleMalKabul(e) {
     const raf = document.getElementById('giris-hedef-raf').value.trim().toUpperCase();
     if (!u || isNaN(miktar) || miktar <= 0) return showToast('HATA: Geçerli ürün ve miktar giriniz!', 'error');
 
+    const personelAd = currentUser?.ad || 'Mal Kabul';
     u.mevcut_stok += miktar; u.raf_konumu = raf;
-    APP_STATE.girisHareketleri.unshift({ saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urunKodu: u.urun_kodu, urunAdi: u.urun_adi, miktar, raf, personel: currentUser?.ad || 'Mal Kabul' });
-    saveState(APP_STATE); refreshAllUI();
-    supabaseClient?.from('urunler').update({ mevcut_stok: u.mevcut_stok, raf_konumu: raf }).eq('id', u.id);
+    APP_STATE.girisHareketleri.unshift({ saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urunKodu: u.urun_kodu, urunAdi: u.urun_adi, miktar, raf, personel: personelAd });
+    saveState(APP_STATE); refreshAllUI(false);
+
+    await rpcStokIslem(u, 'GIRIS', miktar, null, personelAd);
+
     showToast(`+${miktar} adet ${u.urun_adi} -> ${raf} rafına eklendi.`, 'success');
     e.target.reset();
 }
 
 function renderGirisHareketleri() {
     let toplam = 0;
-    document.getElementById('giris-hareket-tablo').innerHTML = APP_STATE.girisHareketleri.map(h => {
-        toplam += h.miktar;
+    const el = document.getElementById('giris-hareket-tablo');
+    if (!el) return;
+    el.innerHTML = APP_STATE.girisHareketleri.map(h => {
+        toplam += Number(h.miktar) || 0;
         return `<tr class="hover:bg-slate-50"><td class="p-2.5 font-mono text-slate-500">${h.saat}</td><td class="p-2.5"><span class="font-mono font-bold block">${h.urunKodu}</span><span>${h.urunAdi}</span></td><td class="p-2.5 text-emerald-700 font-bold">+${h.miktar}</td><td class="p-2.5 font-mono font-bold text-godeer-blue">${h.raf}</td><td class="p-2.5">${h.personel}</td></tr>`;
     }).join('');
-    document.getElementById('bugun-giris-toplam').textContent = `${toplam} adet`;
+    const topEl = document.getElementById('bugun-giris-toplam');
+    if (topEl) topEl.textContent = `${toplam} adet`;
 }
 
 function switchKontrolTab(tabId) {
@@ -259,8 +367,9 @@ function switchKontrolTab(tabId) {
 }
 
 function updateTransferMevcutRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('transfer-urun-select').value);
-    document.getElementById('transfer-kaynak-raf').value = u ? `${u.raf_konumu} (${u.mevcut_stok} ad.)` : '';
+    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('transfer-urun-select')?.value);
+    const el = document.getElementById('transfer-kaynak-raf');
+    if (el) el.value = u ? `${u.raf_konumu} (${u.mevcut_stok} ad.)` : '';
 }
 
 async function handleRafTransfer(e) {
@@ -271,23 +380,28 @@ async function handleRafTransfer(e) {
     if (!u || u.raf_konumu === hedefRaf) return showToast('HATA: Hedef raf kaynak raf ile aynı olamaz!', 'error');
     if (adet > u.mevcut_stok) return showToast('HATA: Mevcut stoktan fazla transfer edilemez!', 'error');
 
+    const personelAd = currentUser?.ad || 'Stok Kontrol';
     const eski = u.raf_konumu; u.raf_konumu = hedefRaf;
-    saveState(APP_STATE); refreshAllUI();
-    supabaseClient?.from('urunler').update({ raf_konumu: hedefRaf }).eq('id', u.id);
+    saveState(APP_STATE); refreshAllUI(false);
+
+    await rpcStokIslem(u, 'TRANSFER', adet, null, personelAd);
+
     showToast(`TRANSFER: ${u.urun_adi} (${eski} -> ${hedefRaf})`, 'success');
     e.target.reset();
 }
 
 function updateSayimMevcut() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select').value);
-    document.getElementById('sayim-sistem-stok').value = u ? `${u.mevcut_stok} adet` : '';
+    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
+    const el = document.getElementById('sayim-sistem-stok');
+    if (el) el.value = u ? `${u.mevcut_stok} adet` : '';
     calculateSayimFarki();
 }
 
 function calculateSayimFarki() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select').value);
-    const val = document.getElementById('sayim-fiziki-adet').value;
+    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
+    const val = document.getElementById('sayim-fiziki-adet')?.value;
     const badge = document.getElementById('sayim-fark-badge');
+    if (!badge) return;
     if (!u || val === '') { badge.textContent = '0 adet'; return; }
     const fark = parseInt(val) - u.mevcut_stok;
     badge.textContent = fark === 0 ? 'Tam Uyumlu' : (fark > 0 ? `+${fark} Fazla` : `${fark} Eksik`);
@@ -300,28 +414,37 @@ async function handleSayimDuzeltme(e) {
     const gerekce = document.getElementById('sayim-aciklama').value.trim();
     if (!u || isNaN(fiziki)) return;
 
+    const personelAd = currentUser?.ad || 'Sayım Personeli';
     const eski = u.mevcut_stok, fark = fiziki - eski; u.mevcut_stok = fiziki;
     APP_STATE.sayimHareketleri.unshift({ tarih: 'Bugün ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urun: u.urun_adi, eski, yeni: fiziki, fark, gerekce });
-    saveState(APP_STATE); refreshAllUI();
-    supabaseClient?.from('urunler').update({ mevcut_stok: fiziki }).eq('id', u.id);
+    saveState(APP_STATE); refreshAllUI(false);
+
+    await rpcStokIslem(u, 'SAYIM_DUZELTME', fark, null, personelAd);
+
     showToast(`SAYIM GÜNCELLENDİ: ${eski} -> ${fiziki}`, 'info');
     e.target.reset();
 }
 
 function renderSayimHareketleri() {
-    document.getElementById('sayim-log-tablo').innerHTML = APP_STATE.sayimHareketleri.map(s => `<tr class="hover:bg-slate-50"><td class="p-2 text-slate-500">${s.tarih}</td><td class="p-2 font-semibold">${s.urun}</td><td class="p-2">${s.eski} &rarr; <strong>${s.yeni}</strong></td><td class="p-2 font-bold ${s.fark < 0 ? 'text-rose-600' : 'text-blue-600'}">${s.fark > 0 ? '+' : ''}${s.fark}</td><td class="p-2 italic text-slate-500">${s.gerekce}</td></tr>`).join('');
+    const el = document.getElementById('sayim-log-tablo');
+    if (!el) return;
+    el.innerHTML = APP_STATE.sayimHareketleri.map(s => `<tr class="hover:bg-slate-50"><td class="p-2 text-slate-500">${s.tarih}</td><td class="p-2 font-semibold">${s.urun}</td><td class="p-2">${s.eski} &rarr; <strong>${s.yeni}</strong></td><td class="p-2 font-bold ${s.fark < 0 ? 'text-rose-600' : 'text-blue-600'}">${s.fark > 0 ? '+' : ''}${s.fark}</td><td class="p-2 italic text-slate-500">${s.gerekce}</td></tr>`).join('');
 }
 
 function renderRafHaritasi(filtre = '') {
+    const el = document.getElementById('raf-kartlari-grid');
+    if (!el) return;
     const list = APP_STATE.urunler.filter(u => u.raf_konumu.toLowerCase().includes(filtre.toLowerCase()) || u.urun_adi.toLowerCase().includes(filtre.toLowerCase()) || u.urun_kodu.toLowerCase().includes(filtre.toLowerCase())).slice(0, 60);
-    document.getElementById('raf-kartlari-grid').innerHTML = list.map(u => `<div class="p-3 rounded-xl border bg-slate-50"><div class="flex justify-between text-xs mb-1"><span class="font-mono font-bold text-godeer-blue px-2 py-0.5 rounded bg-blue-100">${u.raf_konumu}</span><span class="font-semibold">${u.beden}</span></div><p class="font-mono text-[10px] text-slate-500">${u.urun_kodu}</p><h5 class="font-bold text-xs line-clamp-1">${u.urun_adi}</h5><div class="mt-2 flex justify-between text-xs pt-1 border-t"><span>Stok:</span><span class="font-bold ${u.mevcut_stok <= u.kritik_stok ? 'text-rose-600' : 'text-emerald-700'}">${u.mevcut_stok} ad.</span></div></div>`).join('');
+    el.innerHTML = list.map(u => `<div class="p-3 rounded-xl border bg-slate-50"><div class="flex justify-between text-xs mb-1"><span class="font-mono font-bold text-godeer-blue px-2 py-0.5 rounded bg-blue-100">${u.raf_konumu}</span><span class="font-semibold">${u.beden}</span></div><p class="font-mono text-[10px] text-slate-500">${u.urun_kodu}</p><h5 class="font-bold text-xs line-clamp-1">${u.urun_adi}</h5><div class="mt-2 flex justify-between text-xs pt-1 border-t"><span>Stok:</span><span class="font-bold ${u.mevcut_stok <= u.kritik_stok ? 'text-rose-600' : 'text-emerald-700'}">${u.mevcut_stok} ad.</span></div></div>`).join('');
 }
 const filterRafListesi = () => renderRafHaritasi(document.getElementById('raf-filtre-input').value);
 
 function updateCikisDetay() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('cikis-urun-select').value);
-    document.getElementById('cikis-raf-gosterge').textContent = u ? u.raf_konumu : '--';
-    document.getElementById('cikis-mevcut-stok').textContent = u ? `${u.mevcut_stok} adet` : '--';
+    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('cikis-urun-select')?.value);
+    const rafEl = document.getElementById('cikis-raf-gosterge');
+    const stokEl = document.getElementById('cikis-mevcut-stok');
+    if (rafEl) rafEl.textContent = u ? u.raf_konumu : '--';
+    if (stokEl) stokEl.textContent = u ? `${u.mevcut_stok} adet` : '--';
 }
 
 async function handleStokCikis(e) {
@@ -331,44 +454,59 @@ async function handleStokCikis(e) {
     const magaza = document.getElementById('cikis-hedef-magaza').value;
     if (!u || adet <= 0 || adet > u.mevcut_stok) return showToast('HATA: Yetersiz stok veya geçersiz adet!', 'error');
 
+    const personelAd = currentUser?.ad || 'Sevkiyat';
     u.mevcut_stok -= adet;
-    APP_STATE.cikisHareketleri.unshift({ saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urunKodu: u.urun_kodu, urunAdi: u.urun_adi, miktar: adet, raf: u.raf_konumu, magaza, personel: currentUser?.ad || 'Sevkiyat' });
-    saveState(APP_STATE); refreshAllUI(); updateCikisDetay();
-    supabaseClient?.from('urunler').update({ mevcut_stok: u.mevcut_stok }).eq('id', u.id);
+    APP_STATE.cikisHareketleri.unshift({ saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urunKodu: u.urun_kodu, urunAdi: u.urun_adi, miktar: adet, raf: u.raf_konumu, magaza, personel: personelAd });
+    saveState(APP_STATE); refreshAllUI(false); updateCikisDetay();
+
+    await rpcStokIslem(u, 'CIKIS', adet, magaza, personelAd);
+
     showToast(`SEVKİYAT: ${adet} adet ${magaza} için çıkış yapıldı.`, 'success');
     e.target.reset();
 }
 
 function renderCikisHareketleri() {
     let toplam = 0;
-    document.getElementById('cikis-hareket-tablo').innerHTML = APP_STATE.cikisHareketleri.map(c => {
-        toplam += c.miktar;
+    const el = document.getElementById('cikis-hareket-tablo');
+    if (!el) return;
+    el.innerHTML = APP_STATE.cikisHareketleri.map(c => {
+        toplam += Number(c.miktar) || 0;
         return `<tr class="hover:bg-slate-50"><td class="p-2.5 font-mono text-slate-500">${c.saat}</td><td class="p-2.5"><span class="font-mono font-bold block">${c.urunKodu}</span><span>${c.urunAdi}</span></td><td class="p-2.5 text-rose-600 font-bold">-${c.miktar}</td><td class="p-2.5 font-mono text-godeer-blue">${c.raf}</td><td class="p-2.5 font-medium">${c.magaza}</td><td class="p-2.5 text-slate-500">${c.personel}</td></tr>`;
     }).join('');
-    document.getElementById('bugun-cikis-toplam').textContent = `${toplam} adet`;
+    const topEl = document.getElementById('bugun-cikis-toplam');
+    if (topEl) topEl.textContent = `${toplam} adet`;
 }
 
 function updateYoneticiKPI() {
     const kritik = APP_STATE.urunler.filter(u => u.mevcut_stok <= u.kritik_stok);
-    document.getElementById('kpi-toplam-cesit').textContent = APP_STATE.urunler.length;
-    document.getElementById('kpi-toplam-stok').textContent = APP_STATE.urunler.reduce((a, u) => a + u.mevcut_stok, 0).toLocaleString('tr-TR');
-    document.getElementById('kpi-kritik-stok').textContent = kritik.length;
-    document.getElementById('kpi-bekleyen-onay').textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE').length;
-    document.getElementById('kritik-stok-tablo').innerHTML = kritik.slice(0, 15).map(u =>
-        `<tr class="hover:bg-rose-50/50">
-            <td class="p-2 font-mono font-bold text-slate-700">${u.urun_kodu}</td>
-            <td class="p-2 font-semibold text-slate-800">${u.urun_adi}</td>
-            <td class="p-2 font-black text-rose-600">${u.mevcut_stok} ad.</td>
-            <td class="p-2 font-mono text-blue-700">${u.raf_konumu}</td>
-            <td class="p-2">
-                <button onclick="tetikleSiparis('${u.urun_kodu}')" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
-            </td>
-        </tr>`
-    ).join('');
+    const kCesit = document.getElementById('kpi-toplam-cesit');
+    const kStok = document.getElementById('kpi-toplam-stok');
+    const kKritik = document.getElementById('kpi-kritik-stok');
+    const kOnay = document.getElementById('kpi-bekleyen-onay');
+    const kTablo = document.getElementById('kritik-stok-tablo');
+
+    if (kCesit) kCesit.textContent = APP_STATE.urunler.length;
+    if (kStok) kStok.textContent = APP_STATE.urunler.reduce((a, u) => a + u.mevcut_stok, 0).toLocaleString('tr-TR');
+    if (kKritik) kKritik.textContent = kritik.length;
+    if (kOnay) kOnay.textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE').length;
+    if (kTablo) {
+        kTablo.innerHTML = kritik.slice(0, 15).map(u =>
+            `<tr class="hover:bg-rose-50/50">
+                <td class="p-2 font-mono font-bold text-slate-700">${u.urun_kodu}</td>
+                <td class="p-2 font-semibold text-slate-800">${u.urun_adi}</td>
+                <td class="p-2 font-black text-rose-600">${u.mevcut_stok} ad.</td>
+                <td class="p-2 font-mono text-blue-700">${u.raf_konumu}</td>
+                <td class="p-2">
+                    <button onclick="tetikleSiparis('${u.urun_kodu}')" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
+                </td>
+            </tr>`
+        ).join('');
+    }
 }
 
 function renderOnayTalepleri() {
     const container = document.getElementById('onay-talepleri-listesi');
+    if (!container) return;
     const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE');
 
     if (bekleyenler.length === 0) {
@@ -395,7 +533,7 @@ function renderOnayTalepleri() {
             </div>
         </div>
     `).join('');
-    lucide.createIcons();
+    window.lucide?.createIcons();
 }
 
 async function onaylaTalep(id) {
@@ -403,9 +541,9 @@ async function onaylaTalep(id) {
     if (talep) {
         talep.durum = 'ONAYLANDI';
         saveState(APP_STATE);
-        refreshAllUI();
+        refreshAllUI(false);
         if (supabaseClient) {
-            try { await supabaseClient.from('onay_talepleri').update({ durum: 'ONAYLANDI' }).eq('id', id); } catch (e) {}
+            try { await supabaseClient.rpc('wms_talep_durum', { p_id: id, p_durum: 'ONAYLANDI' }); } catch (e) {}
         }
         showToast(`ONAYLANDI: "${talep.baslik}" talebi için onay verildi, sevkiyata aktarıldı.`, 'success');
     }
@@ -416,9 +554,9 @@ async function reddetTalep(id) {
     if (talep) {
         talep.durum = 'REDDEDILDI';
         saveState(APP_STATE);
-        refreshAllUI();
+        refreshAllUI(false);
         if (supabaseClient) {
-            try { await supabaseClient.from('onay_talepleri').update({ durum: 'REDDEDILDI' }).eq('id', id); } catch (e) {}
+            try { await supabaseClient.rpc('wms_talep_durum', { p_id: id, p_durum: 'REDDEDILDI' }); } catch (e) {}
         }
         showToast(`REDDEDİLDİ: "${talep.baslik}" talebi iptal edildi.`, 'info');
     }
@@ -430,11 +568,14 @@ function tetikleSiparis(kod) {
 
 function renderPersoneller() {
     const tbody = document.getElementById('personel-tablo');
-    tbody.innerHTML = APP_STATE.personeller.map(p => `
-        <tr class="hover:bg-slate-50">
+    if (!tbody) return;
+    tbody.innerHTML = APP_STATE.personeller.map(p => {
+        const alanListesi = Array.isArray(p.alanlar) ? p.alanlar.join(', ') : (p.alanlar || '');
+        return `
+        <tr class="hover:bg-slate-50 border-b border-slate-100">
             <td class="p-2.5 font-bold text-slate-800">
                 <div class="flex items-center gap-2">
-                    <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold">${p.ad.charAt(0)}</div>
+                    <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold">${p.ad.charAt(0).toUpperCase()}</div>
                     ${p.ad}
                 </div>
             </td>
@@ -443,30 +584,38 @@ function renderPersoneller() {
                 ${p.sifre}
             </td>
             <td class="p-2.5 font-semibold text-slate-700">${p.rol}</td>
-            <td class="p-2.5 text-slate-500 max-w-xs truncate" title="${p.alanlar.join(', ')}">
-                ${p.alanlar.join(', ')}
+            <td class="p-2.5 text-slate-500 max-w-xs truncate" title="${alanListesi}">
+                ${alanListesi}
             </td>
             <td class="p-2.5 text-right space-x-2">
                 <button onclick="openEditUserModal(${p.id})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs">Düzenle</button>
                 ${p.username !== 'yonetici' ? `<button onclick="silPersonel(${p.id})" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Sil</button>` : ''}
             </td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
 }
 
-function openYeniPersonelModal() { document.getElementById('modal-personel').classList.remove('hidden'); }
+function openYeniPersonelModal() {
+    const form = document.querySelector('#modal-personel form');
+    if (form) form.reset();
+    document.getElementById('modal-personel')?.classList.remove('hidden');
+}
+
 function closeYeniPersonelModal() {
-    document.getElementById('modal-personel').classList.add('hidden');
-    document.getElementById('chk-diger').checked = false;
-    document.getElementById('diger-alan-input-wrap').classList.add('hidden');
-    document.getElementById('yeni-per-diger-alan').value = '';
+    document.getElementById('modal-personel')?.classList.add('hidden');
+    const chk = document.getElementById('chk-diger');
+    if (chk) chk.checked = false;
+    document.getElementById('diger-alan-input-wrap')?.classList.add('hidden');
+    const digerInput = document.getElementById('yeni-per-diger-alan');
+    if (digerInput) digerInput.value = '';
 }
 
 function toggleDigerAlan() {
     const chk = document.getElementById('chk-diger');
     const wrap = document.getElementById('diger-alan-input-wrap');
-    if (chk.checked) wrap.classList.remove('hidden');
-    else wrap.classList.add('hidden');
+    if (chk?.checked) wrap?.classList.remove('hidden');
+    else wrap?.classList.add('hidden');
 }
 
 async function handleYeniPersonel(event) {
@@ -481,8 +630,8 @@ async function handleYeniPersonel(event) {
         alanlar.push(cb.value);
     });
 
-    if (document.getElementById('chk-diger').checked) {
-        const digerMetin = document.getElementById('yeni-per-diger-alan').value.trim();
+    if (document.getElementById('chk-diger')?.checked) {
+        const digerMetin = document.getElementById('yeni-per-diger-alan')?.value.trim();
         if (digerMetin) alanlar.push(`Özel Alan: ${digerMetin}`);
     }
 
@@ -491,28 +640,33 @@ async function handleYeniPersonel(event) {
         return;
     }
 
-    if (APP_STATE.personeller.some(p => p.username === username)) {
+    if (APP_STATE.personeller.some(p => p.username.toLowerCase() === username)) {
         showToast('HATA: Bu kullanıcı adı zaten kullanılıyor!', 'error');
         return;
     }
 
     let rolTipi = 'ozel';
-    if (rol.toLowerCase().includes('giriş') || alanlar.some(a => a.includes('Stok Girişi'))) rolTipi = 'giris';
+    if (rol.toLowerCase().includes('giriş') || alanlar.some(a => a.includes('Stok Girişi') || a.includes('Giriş'))) rolTipi = 'giris';
     else if (rol.toLowerCase().includes('kontrol') || rol.toLowerCase().includes('sayım')) rolTipi = 'kontrol';
     else if (rol.toLowerCase().includes('çıkış') || rol.toLowerCase().includes('sevkiyat')) rolTipi = 'cikis';
 
-    const yeniPersonel = { id: Date.now(), ad, username, sifre, rol, alanlar, rolTipi };
+    const yeniId = Date.now();
+    const yeniPersonel = { id: yeniId, ad, username, sifre, rol, alanlar, rolTipi };
     APP_STATE.personeller.push(yeniPersonel);
     saveState(APP_STATE);
-    refreshAllUI();
+
+    renderPersoneller();
+    refreshAllUI(false);
     closeYeniPersonelModal();
 
     if (supabaseClient) {
         try {
-            await supabaseClient.from('personeller').insert([{ ad, username, sifre, rol, alanlar, rol_tipi: rolTipi }]);
-        } catch (e) {
-            console.warn('Supabase personel ekleme hatası:', e);
-        }
+            await supabaseClient.rpc('wms_personel_islem', {
+                p_aksiyon: 'EKLE', p_id: yeniId, p_ad: ad, p_username: username,
+                p_sifre: sifre, p_rol: rol, p_alanlar: alanlar, p_rol_tipi: rolTipi
+            });
+            await syncFromSupabase(true);
+        } catch (e) {}
     }
 
     showToast(`Personel Tanımlandı: ${ad} (Kullanıcı: ${username})`, 'success');
@@ -521,10 +675,11 @@ async function handleYeniPersonel(event) {
 async function silPersonel(id) {
     APP_STATE.personeller = APP_STATE.personeller.filter(p => p.id !== id);
     saveState(APP_STATE);
-    refreshAllUI();
+    renderPersoneller();
+    refreshAllUI(false);
 
     if (supabaseClient) {
-        try { await supabaseClient.from('personeller').delete().eq('id', id); } catch (e) {}
+        try { await supabaseClient.rpc('wms_personel_islem', { p_aksiyon: 'SIL', p_id: id }); } catch (e) {}
     }
     showToast('Personel kaydı silindi.', 'info');
 }
@@ -536,11 +691,11 @@ function openEditUserModal(id) {
     document.getElementById('edit-user-ad').value = user.ad;
     document.getElementById('edit-user-username').value = user.username;
     document.getElementById('edit-user-sifre').value = user.sifre;
-    document.getElementById('modal-edit-user').classList.remove('hidden');
+    document.getElementById('modal-edit-user')?.classList.remove('hidden');
 }
 
 function closeEditUserModal() {
-    document.getElementById('modal-edit-user').classList.add('hidden');
+    document.getElementById('modal-edit-user')?.classList.add('hidden');
 }
 
 async function handleSaveEditUser(event) {
@@ -556,15 +711,16 @@ async function handleSaveEditUser(event) {
     user.sifre = newSifre;
 
     saveState(APP_STATE);
-    refreshAllUI();
+    renderPersoneller();
+    refreshAllUI(false);
     closeEditUserModal();
 
     if (supabaseClient) {
         try {
-            await supabaseClient.from('personeller').update({ username: newUsername, sifre: newSifre }).eq('id', id);
-        } catch (e) {
-            console.warn('Supabase personel güncelleme hatası:', e);
-        }
+            await supabaseClient.rpc('wms_personel_islem', {
+                p_aksiyon: 'GUNCELLE', p_id: id, p_username: newUsername, p_sifre: newSifre
+            });
+        } catch (e) {}
     }
 
     showToast(`${user.ad} için giriş bilgileri güncellendi!`, 'success');
@@ -573,24 +729,29 @@ async function handleSaveEditUser(event) {
 // ==========================================
 // 8. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
 // ==========================================
-function renderDropdowns() {
-    const girisSelect = document.getElementById('giris-urun-select');
-    const transferSelect = document.getElementById('transfer-urun-select');
-    const sayimSelect = document.getElementById('sayim-urun-select');
-    const cikisSelect = document.getElementById('cikis-urun-select');
+function renderDropdowns(preserve = false) {
+    const selects = [
+        document.getElementById('giris-urun-select'),
+        document.getElementById('transfer-urun-select'),
+        document.getElementById('sayim-urun-select'),
+        document.getElementById('cikis-urun-select')
+    ];
 
     const options = '<option value="">-- Ürün Seçiniz --</option>' + APP_STATE.urunler.map(u => `
         <option value="${u.id}">${u.urun_kodu} - ${u.urun_adi} [Stok: ${u.mevcut_stok}]</option>
     `).join('');
 
-    if (girisSelect) girisSelect.innerHTML = options;
-    if (transferSelect) transferSelect.innerHTML = options;
-    if (sayimSelect) sayimSelect.innerHTML = options;
-    if (cikisSelect) cikisSelect.innerHTML = options;
+    selects.forEach(sel => {
+        if (!sel) return;
+        const prevVal = preserve ? sel.value : '';
+        sel.innerHTML = options;
+        if (preserve && prevVal) sel.value = prevVal;
+    });
 }
 
 function renderKatalog(list = APP_STATE.urunler) {
     const tbody = document.getElementById('katalog-tablo-body');
+    if (!tbody) return;
     let filtered = [...list].sort((a, b) => a.id - b.id);
     if (aktifKategoriFiltre !== 'hepsi') {
         filtered = filtered.filter(u => u.kategori === aktifKategoriFiltre);
@@ -626,8 +787,10 @@ function filterKatalog(kategori) {
         b.classList.remove('bg-white', 'shadow-sm', 'text-slate-800');
         b.classList.add('text-slate-600');
     });
-    event.target.classList.add('bg-white', 'shadow-sm', 'text-slate-800');
-    event.target.classList.remove('text-slate-600');
+    if (event?.target) {
+        event.target.classList.add('bg-white', 'shadow-sm', 'text-slate-800');
+        event.target.classList.remove('text-slate-600');
+    }
     renderKatalog();
 }
 
@@ -647,6 +810,7 @@ function searchKatalog() {
 // ==========================================
 function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');
+    if (!container) return;
     const toast = document.createElement('div');
 
     let bg = 'bg-slate-900 text-white border border-slate-700';
@@ -666,7 +830,7 @@ function showToast(message, type = 'info') {
     toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i> <span>${message}</span>`;
 
     container.appendChild(toast);
-    lucide.createIcons();
+    window.lucide?.createIcons();
 
     setTimeout(() => {
         toast.style.opacity = '0';
