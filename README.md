@@ -8,7 +8,7 @@
 
 ## Canlı Uygulama Adresi
 
-🔗 **[https://sistem-analizi-proje.vercel.app](https://sistem-analizi-proje.vercel.app)**
+🔗 **[https://sistem-analizi-depo.vercel.app](https://sistem-analizi-depo.vercel.app)**
 
 > Kaynak kodu: [github.com/MertcanTuna/Sistem-Analizi-Proje](https://github.com/MertcanTuna/Sistem-Analizi-Proje)
 
