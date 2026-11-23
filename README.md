@@ -9,7 +9,7 @@
 ## 1. Proje Özeti
 **GODEER**, çok şubeli perakende giyim mağazalarının (Kadın, Erkek, Çocuk, Bebek) merkezi deposundaki ürün kabul, konumlandırma, raf transferi, fiziki sayım ve sevkiyat süreçlerini yöneten **mobil uyumlu ve rol tabanlı bir Depo Yönetim Sistemidir (WMS)**.
 
-Ürün kodları endüstri standardı olan **`CİNSİYET/KATEGORİ/RENK/BEDEN`** formatına göre kurgulanmıştır (Örn: `KDN/MNT/SIYAH/M`, `ERK/TSRT/LACIVERT/M`). Depo operasyonunda fiyat ve plaka gibi gereksiz detaylar arındırılmış, tamamen fiziksel stok hareketlerine odaklanılmıştır.
+Ürün kodları uluslararası perakende standardı olan **`CİNSİYET (W/M/K/B) / KATEGORİ / RENK / BEDEN`** formatına göre kurgulanmıştır ve tamamen saf İngilizce/ASCII karakterlerden oluşur (Örn: `W/COAT/BLK/M`, `M/TSH/NAV/M`, `K/COAT/NAV/6-7Y`, `B/RMP/WHT/9-12M`). Depo operasyonunda fiyat ve plaka gibi gereksiz detaylar arındırılmış, tamamen fiziksel stok hareketlerine odaklanılmıştır.
 
 ---
 

@@ -6,26 +6,26 @@
 // ==========================================
 // 1. BAŞLANGIÇ VERİLERİ (GODEER WMS STATE)
 // ==========================================
+// Ürün Kodu Formatı: W/M/K/B (Woman/Man/Kids/Baby) / KATEGORİ / RENK / BEDEN
 const DEFAULT_STATE = {
-    // Ürün Kodu Formatı: CİNSİYET/KATEGORİ/RENK/BEDEN
-    // (Fiyat ve irsaliye kaldırıldı)
+    version: '2.2',
     urunler: [
-        { id: 1, urun_kodu: 'KDN/MNT/SIYAH/M', urun_adi: 'Siyah Deri Şişme Mont', kategori: 'Kadın', alt_kategori: 'Mont', renk: 'Siyah', beden: 'M', raf_konumu: 'A-01-01', mevcut_stok: 35, kritik_stok: 8 },
-        { id: 2, urun_kodu: 'KDN/KZK/EKRU/S', urun_adi: 'Oversize Triko Kazak Ekru', kategori: 'Kadın', alt_kategori: 'Kazak', renk: 'Ekru', beden: 'S', raf_konumu: 'A-01-02', mevcut_stok: 50, kritik_stok: 10 },
-        { id: 3, urun_kodu: 'KDN/PNT/MAVI/38', urun_adi: 'Yüksek Bel Geniş Paça Jean', kategori: 'Kadın', alt_kategori: 'Pantolon', renk: 'Mavi', beden: '38', raf_konumu: 'A-02-01', mevcut_stok: 4, kritik_stok: 10 },
-        { id: 4, urun_kodu: 'KDN/ELB/DESENLI/M', urun_adi: 'Çiçek Desenli Kruvaze Elbise', kategori: 'Kadın', alt_kategori: 'Elbise', renk: 'Desenli', beden: 'M', raf_konumu: 'A-02-02', mevcut_stok: 18, kritik_stok: 5 },
-        { id: 5, urun_kodu: 'ERK/PRK/HAKI/L', urun_adi: 'Su Geçirmez Kapüşonlu Parka', kategori: 'Erkek', alt_kategori: 'Mont', renk: 'Haki', beden: 'L', raf_konumu: 'B-01-01', mevcut_stok: 22, kritik_stok: 6 },
-        { id: 6, urun_kodu: 'ERK/TSRT/LACIVERT/M', urun_adi: 'Slim Fit Polo Yaka Tişört', kategori: 'Erkek', alt_kategori: 'Tişört', renk: 'Lacivert', beden: 'M', raf_konumu: 'B-01-02', mevcut_stok: 65, kritik_stok: 15 },
-        { id: 7, urun_kodu: 'ERK/PNT/BEJ/32', urun_adi: 'Casual Chino Pantolon Bej', kategori: 'Erkek', alt_kategori: 'Pantolon', renk: 'Bej', beden: '32', raf_konumu: 'B-02-01', mevcut_stok: 3, kritik_stok: 8 },
-        { id: 8, urun_kodu: 'ERK/SWT/GRI/XL', urun_adi: 'Fermuarlı Kapüşonlu Sweatshirt', kategori: 'Erkek', alt_kategori: 'Sweatshirt', renk: 'Gri', beden: 'XL', raf_konumu: 'B-02-02', mevcut_stok: 28, kritik_stok: 5 },
-        { id: 9, urun_kodu: 'COK/MNT/LACIVERT/6-7', urun_adi: 'Dinozor Baskılı Şişme Çocuk Mont', kategori: 'Çocuk', alt_kategori: 'Mont', renk: 'Lacivert', beden: '6-7 Yaş', raf_konumu: 'C-01-01', mevcut_stok: 15, kritik_stok: 5 },
-        { id: 10, urun_kodu: 'COK/ESF/GRI/8-9', urun_adi: '2li Pamuklu Eşofman Takımı', kategori: 'Çocuk', alt_kategori: 'Eşofman', renk: 'Gri', beden: '8-9 Yaş', raf_konumu: 'C-01-02', mevcut_stok: 40, kritik_stok: 10 },
-        { id: 11, urun_kodu: 'COK/PJM/MAVI/5-6', urun_adi: 'Baskılı Pamuklu Pijama Takımı', kategori: 'Çocuk', alt_kategori: 'Pijama', renk: 'Mavi', beden: '5-6 Yaş', raf_konumu: 'C-02-01', mevcut_stok: 2, kritik_stok: 8 },
-        { id: 12, urun_kodu: 'BBK/TLM/BEYAZ/9-12', urun_adi: 'Peluş Kulaklı Bebek Tulum', kategori: 'Bebek', alt_kategori: 'Tulum', renk: 'Beyaz', beden: '9-12 Ay', raf_konumu: 'D-01-01', mevcut_stok: 30, kritik_stok: 6 },
-        { id: 13, urun_kodu: 'BBK/BDY/RENKLI/6-9', urun_adi: '3lü Organik Pamuklu Body Set', kategori: 'Bebek', alt_kategori: 'Body', renk: 'Renkli', beden: '6-9 Ay', raf_konumu: 'D-01-02', mevcut_stok: 5, kritik_stok: 10 }
+        { id: 1, urun_kodu: 'W/COAT/BLK/M', urun_adi: 'Siyah Deri Şişme Mont', kategori: 'Kadın', alt_kategori: 'Mont', renk: 'Siyah', beden: 'M', raf_konumu: 'A-01-01', mevcut_stok: 35, kritik_stok: 8 },
+        { id: 2, urun_kodu: 'W/KNIT/ECR/S', urun_adi: 'Oversize Triko Kazak Ekru', kategori: 'Kadın', alt_kategori: 'Kazak', renk: 'Ekru', beden: 'S', raf_konumu: 'A-01-02', mevcut_stok: 50, kritik_stok: 10 },
+        { id: 3, urun_kodu: 'W/JEAN/BLU/38', urun_adi: 'Yüksek Bel Geniş Paça Jean', kategori: 'Kadın', alt_kategori: 'Pantolon', renk: 'Mavi', beden: '38', raf_konumu: 'A-02-01', mevcut_stok: 4, kritik_stok: 10 },
+        { id: 4, urun_kodu: 'W/DRS/PRT/M', urun_adi: 'Çiçek Desenli Kruvaze Elbise', kategori: 'Kadın', alt_kategori: 'Elbise', renk: 'Desenli', beden: 'M', raf_konumu: 'A-02-02', mevcut_stok: 18, kritik_stok: 5 },
+        { id: 5, urun_kodu: 'M/PRK/KHA/L', urun_adi: 'Su Geçirmez Kapüşonlu Parka', kategori: 'Erkek', alt_kategori: 'Mont', renk: 'Haki', beden: 'L', raf_konumu: 'B-01-01', mevcut_stok: 22, kritik_stok: 6 },
+        { id: 6, urun_kodu: 'M/TSH/NAV/M', urun_adi: 'Slim Fit Polo Yaka Tişört', kategori: 'Erkek', alt_kategori: 'Tişört', renk: 'Lacivert', beden: 'M', raf_konumu: 'B-01-02', mevcut_stok: 65, kritik_stok: 15 },
+        { id: 7, urun_kodu: 'M/PNT/BEI/32', urun_adi: 'Casual Chino Pantolon Bej', kategori: 'Erkek', alt_kategori: 'Pantolon', renk: 'Bej', beden: '32', raf_konumu: 'B-02-01', mevcut_stok: 3, kritik_stok: 8 },
+        { id: 8, urun_kodu: 'M/SWT/GRY/XL', urun_adi: 'Fermuarlı Kapüşonlu Sweatshirt', kategori: 'Erkek', alt_kategori: 'Sweatshirt', renk: 'Gri', beden: 'XL', raf_konumu: 'B-02-02', mevcut_stok: 28, kritik_stok: 5 },
+        { id: 9, urun_kodu: 'K/COAT/NAV/6-7Y', urun_adi: 'Dinozor Baskılı Şişme Çocuk Mont', kategori: 'Çocuk', alt_kategori: 'Mont', renk: 'Lacivert', beden: '6-7 Yaş', raf_konumu: 'C-01-01', mevcut_stok: 15, kritik_stok: 5 },
+        { id: 10, urun_kodu: 'K/TRK/GRY/8-9Y', urun_adi: '2li Pamuklu Eşofman Takımı', kategori: 'Çocuk', alt_kategori: 'Eşofman', renk: 'Gri', beden: '8-9 Yaş', raf_konumu: 'C-01-02', mevcut_stok: 40, kritik_stok: 10 },
+        { id: 11, urun_kodu: 'K/PJM/BLU/5-6Y', urun_adi: 'Baskılı Pamuklu Pijama Takımı', kategori: 'Çocuk', alt_kategori: 'Pijama', renk: 'Mavi', beden: '5-6 Yaş', raf_konumu: 'C-02-01', mevcut_stok: 2, kritik_stok: 8 },
+        { id: 12, urun_kodu: 'B/RMP/WHT/9-12M', urun_adi: 'Peluş Kulaklı Bebek Tulum', kategori: 'Bebek', alt_kategori: 'Tulum', renk: 'Beyaz', beden: '9-12 Ay', raf_konumu: 'D-01-01', mevcut_stok: 30, kritik_stok: 6 },
+        { id: 13, urun_kodu: 'B/BDY/MLT/6-9M', urun_adi: '3lü Organik Pamuklu Body Set', kategori: 'Bebek', alt_kategori: 'Body', renk: 'Renkli', beden: '6-9 Ay', raf_konumu: 'D-01-02', mevcut_stok: 5, kritik_stok: 10 }
     ],
 
-    // Personel Listesi (Kullanıcı Adı ve Şifre Yönetimi Dahil)
+    // Personel Listesi
     personeller: [
         {
             id: 1,
@@ -67,14 +67,14 @@ const DEFAULT_STATE = {
 
     // Giriş Hareketleri
     girisHareketleri: [
-        { saat: '10:15', urunKodu: 'ERK/PRK/HAKI/L', urunAdi: 'Su Geçirmez Kapüşonlu Parka', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' },
-        { saat: '11:40', urunKodu: 'KDN/MNT/SIYAH/M', urunAdi: 'Siyah Deri Şişme Mont', miktar: 35, raf: 'A-01-01', personel: 'Ahmet Yılmaz' }
+        { saat: '10:15', urunKodu: 'M/PRK/KHA/L', urunAdi: 'Su Geçirmez Kapüşonlu Parka', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' },
+        { saat: '11:40', urunKodu: 'W/COAT/BLK/M', urunAdi: 'Siyah Deri Şişme Mont', miktar: 35, raf: 'A-01-01', personel: 'Ahmet Yılmaz' }
     ],
 
-    // Çıkış Hareketleri (Plaka kaldırıldı)
+    // Çıkış Hareketleri
     cikisHareketleri: [
-        { saat: '13:10', urunKodu: 'ERK/TSRT/LACIVERT/M', urunAdi: 'Slim Fit Polo Yaka Tişört', miktar: 15, raf: 'B-01-02', magaza: 'GODEER Cevahir AVM Mağazası', personel: 'Selin Kaya' },
-        { saat: '14:25', urunKodu: 'COK/ESF/GRI/8-9', urunAdi: '2li Pamuklu Eşofman Takımı', miktar: 10, raf: 'C-01-02', magaza: 'GODEER Zorlu Center Mağazası', personel: 'Selin Kaya' }
+        { saat: '13:10', urunKodu: 'M/TSH/NAV/M', urunAdi: 'Slim Fit Polo Yaka Tişört', miktar: 15, raf: 'B-01-02', magaza: 'GODEER Cevahir AVM Mağazası', personel: 'Selin Kaya' },
+        { saat: '14:25', urunKodu: 'K/TRK/GRY/8-9Y', urunAdi: '2li Pamuklu Eşofman Takımı', miktar: 10, raf: 'C-01-02', magaza: 'GODEER Zorlu Center Mağazası', personel: 'Selin Kaya' }
     ],
 
     // Sayım Düzeltme Geçmişi
@@ -90,7 +90,7 @@ const DEFAULT_STATE = {
     ]
 };
 
-// State'i localStorage'dan yükle ya da default'u kaydet
+// State yükleme & versiyon kontrolü
 function loadState() {
     const raw = localStorage.getItem('godeer_wms_state');
     if (!raw) {
@@ -98,7 +98,12 @@ function loadState() {
         return DEFAULT_STATE;
     }
     try {
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        if (!parsed.version || parsed.version !== '2.2') {
+            saveState(DEFAULT_STATE);
+            return DEFAULT_STATE;
+        }
+        return parsed;
     } catch {
         saveState(DEFAULT_STATE);
         return DEFAULT_STATE;
@@ -111,36 +116,27 @@ function saveState(newState) {
 
 let APP_STATE = loadState();
 
-// Aktif Giriş Yapan Kullanıcı Oturumu
 let currentUser = null;
 let currentActiveView = null;
 let aktifKategoriFiltre = 'hepsi';
 
-// ==========================================
-// 2. ÇOKLU SEKME / CANLI SENKRONİZASYON (Realtime)
-// ==========================================
-// Bir sekmede veya başka bir çalışan stok değiştirdiğinde
-// özellikle yöneticinin ekranında sayfa yenilenmeden anlık güncellenir!
+// Canlı Senkronizasyon (Storage Event)
 window.addEventListener('storage', (event) => {
     if (event.key === 'godeer_wms_state') {
         APP_STATE = loadState();
         if (currentUser) {
             refreshAllUI();
-            showToast('Canlı Veri Senkronize Edildi: Depo hareketleri güncellendi.', 'info');
+            showToast('Canlı Senkron: Depo stokları güncellendi.', 'info');
         }
     }
 });
 
-// ==========================================
-// 3. SAYFA BAŞLATMA VE GİRİŞ / ÇIKIŞ (AUTH)
-// ==========================================
 document.addEventListener('DOMContentLoaded', () => {
     lucide.createIcons();
     const savedUser = sessionStorage.getItem('godeer_active_user');
     if (savedUser) {
         try {
             currentUser = JSON.parse(savedUser);
-            // Güncel personellerden yetkisini doğrula
             const freshUser = APP_STATE.personeller.find(p => p.username === currentUser.username);
             if (freshUser) currentUser = freshUser;
             startAppWithUser(currentUser);
@@ -169,7 +165,7 @@ function handleLogin(event) {
     const uInput = document.getElementById('login-username').value.trim();
     const pInput = document.getElementById('login-password').value.trim();
 
-    APP_STATE = loadState(); // En taze kullanıcı listesini al
+    APP_STATE = loadState();
     const user = APP_STATE.personeller.find(p => p.username === uInput && p.sifre === pInput);
 
     if (!user) {
@@ -180,7 +176,7 @@ function handleLogin(event) {
     currentUser = user;
     sessionStorage.setItem('godeer_active_user', JSON.stringify(user));
     startAppWithUser(user);
-    showToast(`Hoş Geldiniz, ${user.ad}! (${user.rol})`, 'success');
+    showToast(`Giriş Yapıldı: ${user.ad} (${user.rol})`, 'success');
 }
 
 function handleLogout() {
@@ -192,19 +188,14 @@ function handleLogout() {
     showToast('Oturum kapatıldı.', 'info');
 }
 
-// ==========================================
-// 4. KULLANICI YETKİSİNE GÖRE EKRANLARI YÖNETME
-// ==========================================
 function startAppWithUser(user) {
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app-shell').classList.remove('hidden');
 
-    // Header Bilgileri
     document.getElementById('header-user-name').textContent = user.ad;
     document.getElementById('header-user-role').textContent = user.rol;
     document.getElementById('header-user-avatar').textContent = user.ad.charAt(0);
 
-    // Navigasyon Menüsünü Oluştur (Yalnızca yetkili olduğu ekranlar!)
     buildNavigation(user);
     refreshAllUI();
     lucide.createIcons();
@@ -214,7 +205,6 @@ function buildNavigation(user) {
     const nav = document.getElementById('nav-role-switcher');
     let navItems = [];
 
-    // Yönetici tüm ekranlara erişebilir
     if (user.rolTipi === 'yonetici') {
         navItems = [
             { id: 'yonetici', label: 'Yönetim Paneli', icon: 'shield-check' },
@@ -229,7 +219,6 @@ function buildNavigation(user) {
     } else if (user.rolTipi === 'cikis' || user.alanlar.some(a => a.includes('Stok Çıkış'))) {
         navItems = [{ id: 'cikis', label: 'Stok Çıkış & Sevkiyat', icon: 'truck' }];
     } else {
-        // Özel yetkili kullanıcı
         if (user.alanlar.some(a => a.includes('Stok Girişi'))) navItems.push({ id: 'giris', label: 'Stok Giriş', icon: 'package-plus' });
         if (user.alanlar.some(a => a.includes('Transfer') || a.includes('Sayım'))) navItems.push({ id: 'kontrol', label: 'Stok Kontrol', icon: 'clipboard-check' });
         if (user.alanlar.some(a => a.includes('Stok Çıkış'))) navItems.push({ id: 'cikis', label: 'Stok Çıkış', icon: 'truck' });
@@ -247,7 +236,6 @@ function buildNavigation(user) {
         </button>
     `).join('');
 
-    // İlk yetkili ekranı aç
     setActiveView(navItems[0].id);
 }
 
@@ -285,9 +273,7 @@ function refreshAllUI() {
     lucide.createIcons();
 }
 
-// ==========================================
 // 5. ROL 1: STOK GİRİŞİ (MAL KABUL & KONUMLANDIRMA)
-// ==========================================
 function updateGirisOneriRaf() {
     const select = document.getElementById('giris-urun-select');
     const oneriEl = document.getElementById('giris-oneri-raf');
@@ -320,7 +306,6 @@ function handleMalKabul(event) {
         return;
     }
 
-    // Stok artışı ve raf güncellemesi
     urun.mevcut_stok += miktar;
     urun.raf_konumu = hedefRaf;
 
@@ -363,9 +348,7 @@ function renderGirisHareketleri() {
     document.getElementById('bugun-giris-toplam').textContent = `${toplam} adet`;
 }
 
-// ==========================================
 // 6. ROL 2: STOK KONTROL (TRANSFER, SAYIM, SORGULAMA)
-// ==========================================
 function switchKontrolTab(tabId) {
     document.querySelectorAll('.kontrol-tab-content').forEach(el => el.classList.add('hidden'));
     document.querySelectorAll('.kontrol-tab-btn').forEach(btn => {
@@ -399,7 +382,6 @@ function handleRafTransfer(event) {
 
     if (!urun) return;
 
-    // Kötü Durum Kontrolleri
     if (urun.raf_konumu === hedefRaf) {
         showToast('HATA (Kötü Durum Engellendi): Hedef raf mevcut kaynak raf ile aynı olamaz!', 'error');
         return;
@@ -521,9 +503,7 @@ function filterRafListesi() {
     renderRafHaritasi(txt);
 }
 
-// ==========================================
 // 7. ROL 3: STOK ÇIKIŞI (SEVKİYAT & TOPLAMA)
-// ==========================================
 function updateCikisDetay() {
     const select = document.getElementById('cikis-urun-select');
     const urun = APP_STATE.urunler.find(u => u.id == select.value);
@@ -540,7 +520,6 @@ function handleStokCikis(event) {
 
     if (!urun) return;
 
-    // Kötü Durum 1: Mevcut Stoktan Fazla Çıkış Engellendi
     if (adet > urun.mevcut_stok) {
         showToast(`HATA (Kötü Durum Engellendi): Çıkış miktarı (${adet} ad.) mevcut stoktan (${urun.mevcut_stok} ad.) büyük olamaz!`, 'error');
         return;
@@ -599,9 +578,7 @@ function renderCikisHareketleri() {
     document.getElementById('bugun-cikis-toplam').textContent = `${toplam} adet`;
 }
 
-// ==========================================
 // 8. ROL 4: YÖNETİCİ EKRANI (DASHBOARD & PERSONEL YÖNETİMİ)
-// ==========================================
 function updateYoneticiKPI() {
     const toplamCesit = APP_STATE.urunler.length;
     const toplamStok = APP_STATE.urunler.reduce((acc, u) => acc + u.mevcut_stok, 0);
@@ -612,7 +589,6 @@ function updateYoneticiKPI() {
     document.getElementById('kpi-kritik-stok').textContent = kritikUrunler.length;
     document.getElementById('kpi-bekleyen-onay').textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE').length;
 
-    // Kritik Stok Tablosu
     const kritikTable = document.getElementById('kritik-stok-tablo');
     kritikTable.innerHTML = kritikUrunler.map(u => `
         <tr class="hover:bg-rose-50/50">
@@ -682,7 +658,6 @@ function tetikleSiparis(kod) {
     showToast(`Merkez Tedarik Sistemine sipariş talebi iletildi: [${kod}]`, 'info');
 }
 
-// Personel Listesi & Yönetici Tarafından Kullanıcı Adı / Şifre Atama
 function renderPersoneller() {
     const tbody = document.getElementById('personel-tablo');
     tbody.innerHTML = APP_STATE.personeller.map(p => `
@@ -709,7 +684,6 @@ function renderPersoneller() {
     `).join('');
 }
 
-// Yeni Personel Ekleme Formu
 function openYeniPersonelModal() { document.getElementById('modal-personel').classList.remove('hidden'); }
 function closeYeniPersonelModal() {
     document.getElementById('modal-personel').classList.add('hidden');
@@ -732,13 +706,11 @@ function handleYeniPersonel(event) {
     const sifre = document.getElementById('yeni-per-sifre').value.trim();
     const rol = document.getElementById('yeni-per-rol').value.trim();
 
-    // Seçilen alanları topla
     const alanlar = [];
     document.querySelectorAll('input[name="alan-chk"]:checked').forEach(cb => {
         alanlar.push(cb.value);
     });
 
-    // DİĞER seçildiyse manuel metni ekle
     if (document.getElementById('chk-diger').checked) {
         const digerMetin = document.getElementById('yeni-per-diger-alan').value.trim();
         if (digerMetin) alanlar.push(`Özel Alan: ${digerMetin}`);
@@ -749,13 +721,11 @@ function handleYeniPersonel(event) {
         return;
     }
 
-    // Kullanıcı adı benzersiz mi?
     if (APP_STATE.personeller.some(p => p.username === username)) {
         showToast('HATA: Bu kullanıcı adı zaten kullanılıyor!', 'error');
         return;
     }
 
-    // Otomatik rol tipi tayini
     let rolTipi = 'ozel';
     if (rol.toLowerCase().includes('giriş') || alanlar.some(a => a.includes('Stok Girişi'))) rolTipi = 'giris';
     else if (rol.toLowerCase().includes('kontrol') || rol.toLowerCase().includes('sayım')) rolTipi = 'kontrol';
@@ -784,7 +754,6 @@ function silPersonel(id) {
     showToast('Personel kaydı silindi.', 'info');
 }
 
-// Şifre ve Kullanıcı Adı Düzenleme (Yönetici)
 function openEditUserModal(id) {
     const user = APP_STATE.personeller.find(p => p.id === id);
     if (!user) return;
@@ -817,9 +786,7 @@ function handleSaveEditUser(event) {
     showToast(`${user.ad} için giriş bilgileri güncellendi!`, 'success');
 }
 
-// ==========================================
 // 9. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
-// ==========================================
 function renderDropdowns() {
     const girisSelect = document.getElementById('giris-urun-select');
     const transferSelect = document.getElementById('transfer-urun-select');
@@ -889,9 +856,7 @@ function searchKatalog() {
     renderKatalog(filtered);
 }
 
-// ==========================================
 // 10. BİLDİRİM / TOAST MESAJLARI
-// ==========================================
 function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');
     const toast = document.createElement('div');

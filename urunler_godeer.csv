@@ -1,14 +1,14 @@
 urun_kodu,urun_adi,kategori,alt_kategori,renk,beden,raf_konumu,mevcut_stok,kritik_stok
-KDN/MNT/SIYAH/M,Siyah Deri Şişme Mont,Kadın,Mont,Siyah,M,A-01-01,35,8
-KDN/KZK/EKRU/S,Oversize Triko Kazak Ekru,Kadın,Kazak,Ekru,S,A-01-02,50,10
-KDN/PNT/MAVI/38,Yüksek Bel Geniş Paça Jean,Kadın,Pantolon,Mavi,38,A-02-01,4,10
-KDN/ELB/DESENLI/M,Çiçek Desenli Kruvaze Elbise,Kadın,Elbise,Desenli,M,A-02-02,18,5
-ERK/PRK/HAKI/L,Su Geçirmez Kapüşonlu Parka,Erkek,Mont,Haki,L,B-01-01,22,6
-ERK/TSRT/LACIVERT/M,Slim Fit Polo Yaka Tişört,Erkek,Tişört,Lacivert,M,B-01-02,65,15
-ERK/PNT/BEJ/32,Casual Chino Pantolon Bej,Erkek,Pantolon,Bej,32,B-02-01,3,8
-ERK/SWT/GRI/XL,Fermuarlı Kapüşonlu Sweatshirt,Erkek,Sweatshirt,Gri,XL,B-02-02,28,5
-COK/MNT/LACIVERT/6-7,Dinozor Baskılı Şişme Çocuk Mont,Çocuk,Mont,Lacivert,6-7 Yaş,C-01-01,15,5
-COK/ESF/GRI/8-9,2li Pamuklu Eşofman Takımı,Çocuk,Eşofman,Gri,8-9 Yaş,C-01-02,40,10
-COK/PJM/MAVI/5-6,Baskılı Pamuklu Pijama Takımı,Çocuk,Pijama,Mavi,5-6 Yaş,C-02-01,2,8
-BBK/TLM/BEYAZ/9-12,Peluş Kulaklı Bebek Tulum,Bebek,Tulum,Beyaz,9-12 Ay,D-01-01,30,6
-BBK/BDY/RENKLI/6-9,3lü Organik Pamuklu Body Set,Bebek,Body,Renkli,6-9 Ay,D-01-02,5,10
+W/COAT/BLK/M,Siyah Deri Şişme Mont,Kadın,Mont,Siyah,M,A-01-01,35,8
+W/KNIT/ECR/S,Oversize Triko Kazak Ekru,Kadın,Kazak,Ekru,S,A-01-02,50,10
+W/JEAN/BLU/38,Yüksek Bel Geniş Paça Jean,Kadın,Pantolon,Mavi,38,A-02-01,4,10
+W/DRS/PRT/M,Çiçek Desenli Kruvaze Elbise,Kadın,Elbise,Desenli,M,A-02-02,18,5
+M/PRK/KHA/L,Su Geçirmez Kapüşonlu Parka,Erkek,Mont,Haki,L,B-01-01,22,6
+M/TSH/NAV/M,Slim Fit Polo Yaka Tişört,Erkek,Tişört,Lacivert,M,B-01-02,65,15
+M/PNT/BEI/32,Casual Chino Pantolon Bej,Erkek,Pantolon,Bej,32,B-02-01,3,8
+M/SWT/GRY/XL,Fermuarlı Kapüşonlu Sweatshirt,Erkek,Sweatshirt,Gri,XL,B-02-02,28,5
+K/COAT/NAV/6-7Y,Dinozor Baskılı Şişme Çocuk Mont,Çocuk,Mont,Lacivert,6-7 Yaş,C-01-01,15,5
+K/TRK/GRY/8-9Y,2li Pamuklu Eşofman Takımı,Çocuk,Eşofman,Gri,8-9 Yaş,C-01-02,40,10
+K/PJM/BLU/5-6Y,Baskılı Pamuklu Pijama Takımı,Çocuk,Pijama,Mavi,5-6 Yaş,C-02-01,2,8
+B/RMP/WHT/9-12M,Peluş Kulaklı Bebek Tulum,Bebek,Tulum,Beyaz,9-12 Ay,D-01-01,30,6
+B/BDY/MLT/6-9M,3lü Organik Pamuklu Body Set,Bebek,Body,Renkli,6-9 Ay,D-01-02,5,10
