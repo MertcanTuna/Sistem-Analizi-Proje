@@ -575,9 +575,34 @@ function renderDropdowns() {
 
 function renderKatalog(list = APP_STATE.urunler) {
     const tbody = document.getElementById('katalog-tablo-body');
-    let filtered = list;
+    let filtered = [...list].sort((a, b) => a.id - b.id);
     if (aktifKategoriFiltre !== 'hepsi') {
         filtered = filtered.filter(u => u.kategori === aktifKategoriFiltre);
+    }
+
+    tbody.innerHTML = filtered.map(u => {
+        let durumBadge = '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Yeterli</span>';
+        if (u.mevcut_stok === 0) {
+            durumBadge = '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold">Tükendi</span>';
+        } else if (u.mevcut_stok <= u.kritik_stok) {
+            durumBadge = '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-bold animate-pulse">Kritik Stok</span>';
+        } else if (u.mevcut_stok <= u.kritik_stok * 1.5) {
+            durumBadge = '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">Azalıyor</span>';
+        }
+
+        return `
+            <tr class="hover:bg-slate-50 border-b border-slate-100">
+                <td class="p-3 font-mono font-bold text-godeer-blue">${u.urun_kodu}</td>
+                <td class="p-3 font-semibold text-slate-600">${u.kategori}</td>
+                <td class="p-3 font-bold text-slate-800">${u.urun_adi}</td>
+                <td class="p-3 text-slate-600">${u.beden}</td>
+                <td class="p-3 font-mono font-bold text-orange-600">${u.raf_konumu}</td>
+                <td class="p-3 font-black text-sm text-slate-900">${u.mevcut_stok}</td>
+                <td class="p-3">${durumBadge}</td>
+            </tr>
+        `;
+    }).join('');
+}
     }
 
     tbody.innerHTML = filtered.map(u => {
