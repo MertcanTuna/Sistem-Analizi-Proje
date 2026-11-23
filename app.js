@@ -339,3 +339,321 @@ function updateYoneticiKPI() {
     document.getElementById('kpi-kritik-stok').textContent = kritik.length;
     document.getElementById('kpi-bekleyen-onay').textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE').length;
     document.getElementById('kritik-stok-tablo').innerHTML = kritik.slice(0, 15).map(u =>
+`<tr class="hover:bg-rose-50/50">
+            <td class="p-2 font-mono font-bold text-slate-700">${u.urun_kodu}</td>
+            <td class="p-2 font-semibold text-slate-800">${u.urun_adi}</td>
+            <td class="p-2 font-black text-rose-600">${u.mevcut_stok} ad.</td>
+            <td class="p-2 font-mono text-blue-700">${u.raf_konumu}</td>
+            <td class="p-2">
+                <button onclick="tetikleSiparis('${u.urun_kodu}')" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
+            </td>
+        </tr>`
+    ).join('');
+}
+
+function renderOnayTalepleri() {
+    const container = document.getElementById('onay-talepleri-listesi');
+    const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE');
+
+    if (bekleyenler.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400 italic py-3 text-center">Bekleyen onay talebi bulunmuyor.</p>';
+        return;
+    }
+
+    container.innerHTML = bekleyenler.map(t => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
+            <div>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded ${t.tip === 'MAGAZA_TALEBI' ? 'bg-blue-100 text-blue-800' : (t.tip === 'FABRIKA_IADE' ? 'bg-amber-100 text-amber-800' : 'bg-purple-100 text-purple-800')}">
+                    ${t.tip === 'MAGAZA_TALEBI' ? 'Mağaza Talebi' : (t.tip === 'FABRIKA_IADE' ? 'Fabrika İadesi' : 'Sezon Dönüşü')}
+                </span>
+                <h5 class="font-bold text-xs text-slate-800 mt-1">${t.baslik}</h5>
+                <p class="text-[11px] text-slate-600">${t.urun} &bull; <strong class="text-slate-800">${t.miktar} Adet</strong> &bull; <span class="text-slate-400">${t.tarih}</span></p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="onaylaTalep(${t.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Onayla
+                </button>
+                <button onclick="reddetTalep(${t.id})" class="bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i> Reddet
+                </button>
+            </div>
+        </div>
+    `).join('');
+    lucide.createIcons();
+}
+
+async function onaylaTalep(id) {
+    const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
+    if (talep) {
+        talep.durum = 'ONAYLANDI';
+        saveState(APP_STATE);
+        refreshAllUI();
+        if (supabaseClient) {
+            try { await supabaseClient.from('onay_talepleri').update({ durum: 'ONAYLANDI' }).eq('id', id); } catch (e) {}
+        }
+        showToast(`ONAYLANDI: "${talep.baslik}" talebi için onay verildi, sevkiyata aktarıldı.`, 'success');
+    }
+}
+
+async function reddetTalep(id) {
+    const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
+    if (talep) {
+        talep.durum = 'REDDEDILDI';
+        saveState(APP_STATE);
+        refreshAllUI();
+        if (supabaseClient) {
+            try { await supabaseClient.from('onay_talepleri').update({ durum: 'REDDEDILDI' }).eq('id', id); } catch (e) {}
+        }
+        showToast(`REDDEDİLDİ: "${talep.baslik}" talebi iptal edildi.`, 'info');
+    }
+}
+
+function tetikleSiparis(kod) {
+    showToast(`Merkez Tedarik Sistemine sipariş talebi iletildi: [${kod}]`, 'info');
+}
+
+function renderPersoneller() {
+    const tbody = document.getElementById('personel-tablo');
+    tbody.innerHTML = APP_STATE.personeller.map(p => `
+        <tr class="hover:bg-slate-50">
+            <td class="p-2.5 font-bold text-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold">${p.ad.charAt(0)}</div>
+                    ${p.ad}
+                </div>
+            </td>
+            <td class="p-2.5 font-mono font-bold text-godeer-blue">${p.username}</td>
+            <td class="p-2.5 font-mono text-slate-600 bg-slate-50 px-2 py-1 rounded inline-block my-1.5">
+                ${p.sifre}
+            </td>
+            <td class="p-2.5 font-semibold text-slate-700">${p.rol}</td>
+            <td class="p-2.5 text-slate-500 max-w-xs truncate" title="${p.alanlar.join(', ')}">
+                ${p.alanlar.join(', ')}
+            </td>
+            <td class="p-2.5 text-right space-x-2">
+                <button onclick="openEditUserModal(${p.id})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs">Düzenle</button>
+                ${p.username !== 'yonetici' ? `<button onclick="silPersonel(${p.id})" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Sil</button>` : ''}
+            </td>
+        </tr>
+    `).join('');
+}
+
+function openYeniPersonelModal() { document.getElementById('modal-personel').classList.remove('hidden'); }
+function closeYeniPersonelModal() {
+    document.getElementById('modal-personel').classList.add('hidden');
+    document.getElementById('chk-diger').checked = false;
+    document.getElementById('diger-alan-input-wrap').classList.add('hidden');
+    document.getElementById('yeni-per-diger-alan').value = '';
+}
+
+function toggleDigerAlan() {
+    const chk = document.getElementById('chk-diger');
+    const wrap = document.getElementById('diger-alan-input-wrap');
+    if (chk.checked) wrap.classList.remove('hidden');
+    else wrap.classList.add('hidden');
+}
+
+async function handleYeniPersonel(event) {
+    event.preventDefault();
+    const ad = document.getElementById('yeni-per-ad').value.trim();
+    const username = document.getElementById('yeni-per-username').value.trim().toLowerCase();
+    const sifre = document.getElementById('yeni-per-sifre').value.trim();
+    const rol = document.getElementById('yeni-per-rol').value.trim();
+
+    const alanlar = [];
+    document.querySelectorAll('input[name="alan-chk"]:checked').forEach(cb => {
+        alanlar.push(cb.value);
+    });
+
+    if (document.getElementById('chk-diger').checked) {
+        const digerMetin = document.getElementById('yeni-per-diger-alan').value.trim();
+        if (digerMetin) alanlar.push(`Özel Alan: ${digerMetin}`);
+    }
+
+    if (alanlar.length === 0) {
+        showToast('HATA: Lütfen personelin sorumlu olduğu en az 1 alan seçiniz!', 'error');
+        return;
+    }
+
+    if (APP_STATE.personeller.some(p => p.username === username)) {
+        showToast('HATA: Bu kullanıcı adı zaten kullanılıyor!', 'error');
+        return;
+    }
+
+    let rolTipi = 'ozel';
+    if (rol.toLowerCase().includes('giriş') || alanlar.some(a => a.includes('Stok Girişi'))) rolTipi = 'giris';
+    else if (rol.toLowerCase().includes('kontrol') || rol.toLowerCase().includes('sayım')) rolTipi = 'kontrol';
+    else if (rol.toLowerCase().includes('çıkış') || rol.toLowerCase().includes('sevkiyat')) rolTipi = 'cikis';
+
+    const yeniPersonel = { id: Date.now(), ad, username, sifre, rol, alanlar, rolTipi };
+    APP_STATE.personeller.push(yeniPersonel);
+    saveState(APP_STATE);
+    refreshAllUI();
+    closeYeniPersonelModal();
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('personeller').insert([{ ad, username, sifre, rol, alanlar, rol_tipi: rolTipi }]);
+        } catch (e) {
+            console.warn('Supabase personel ekleme hatası:', e);
+        }
+    }
+
+    showToast(`Personel Tanımlandı: ${ad} (Kullanıcı: ${username})`, 'success');
+}
+
+async function silPersonel(id) {
+    APP_STATE.personeller = APP_STATE.personeller.filter(p => p.id !== id);
+    saveState(APP_STATE);
+    refreshAllUI();
+
+    if (supabaseClient) {
+        try { await supabaseClient.from('personeller').delete().eq('id', id); } catch (e) {}
+    }
+    showToast('Personel kaydı silindi.', 'info');
+}
+
+function openEditUserModal(id) {
+    const user = APP_STATE.personeller.find(p => p.id === id);
+    if (!user) return;
+    document.getElementById('edit-user-id').value = user.id;
+    document.getElementById('edit-user-ad').value = user.ad;
+    document.getElementById('edit-user-username').value = user.username;
+    document.getElementById('edit-user-sifre').value = user.sifre;
+    document.getElementById('modal-edit-user').classList.remove('hidden');
+}
+
+function closeEditUserModal() {
+    document.getElementById('modal-edit-user').classList.add('hidden');
+}
+
+async function handleSaveEditUser(event) {
+    event.preventDefault();
+    const id = parseInt(document.getElementById('edit-user-id').value);
+    const newUsername = document.getElementById('edit-user-username').value.trim().toLowerCase();
+    const newSifre = document.getElementById('edit-user-sifre').value.trim();
+
+    const user = APP_STATE.personeller.find(p => p.id === id);
+    if (!user) return;
+
+    user.username = newUsername;
+    user.sifre = newSifre;
+
+    saveState(APP_STATE);
+    refreshAllUI();
+    closeEditUserModal();
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('personeller').update({ username: newUsername, sifre: newSifre }).eq('id', id);
+        } catch (e) {
+            console.warn('Supabase personel güncelleme hatası:', e);
+        }
+    }
+
+    showToast(`${user.ad} için giriş bilgileri güncellendi!`, 'success');
+}
+
+// ==========================================
+// 8. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
+// ==========================================
+function renderDropdowns() {
+    const girisSelect = document.getElementById('giris-urun-select');
+    const transferSelect = document.getElementById('transfer-urun-select');
+    const sayimSelect = document.getElementById('sayim-urun-select');
+    const cikisSelect = document.getElementById('cikis-urun-select');
+
+    const options = '<option value="">-- Ürün Seçiniz --</option>' + APP_STATE.urunler.map(u => `
+        <option value="${u.id}">${u.urun_kodu} - ${u.urun_adi} [Stok: ${u.mevcut_stok}]</option>
+    `).join('');
+
+    if (girisSelect) girisSelect.innerHTML = options;
+    if (transferSelect) transferSelect.innerHTML = options;
+    if (sayimSelect) sayimSelect.innerHTML = options;
+    if (cikisSelect) cikisSelect.innerHTML = options;
+}
+
+function renderKatalog(list = APP_STATE.urunler) {
+    const tbody = document.getElementById('katalog-tablo-body');
+    let filtered = list;
+    if (aktifKategoriFiltre !== 'hepsi') {
+        filtered = filtered.filter(u => u.kategori === aktifKategoriFiltre);
+    }
+
+    tbody.innerHTML = filtered.map(u => {
+        let durumBadge = '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Yeterli</span>';
+        if (u.mevcut_stok === 0) {
+            durumBadge = '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold">Tükendi</span>';
+        } else if (u.mevcut_stok <= u.kritik_stok) {
+            durumBadge = '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-bold animate-pulse">Kritik Stok</span>';
+        } else if (u.mevcut_stok <= u.kritik_stok * 1.5) {
+            durumBadge = '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">Azalıyor</span>';
+        }
+
+        return `
+            <tr class="hover:bg-slate-50 border-b border-slate-100">
+                <td class="p-3 font-mono font-bold text-godeer-blue">${u.urun_kodu}</td>
+                <td class="p-3 font-semibold text-slate-600">${u.kategori}</td>
+                <td class="p-3 font-bold text-slate-800">${u.urun_adi}</td>
+                <td class="p-3 text-slate-600">${u.beden}</td>
+                <td class="p-3 font-mono font-bold text-orange-600">${u.raf_konumu}</td>
+                <td class="p-3 font-black text-sm text-slate-900">${u.mevcut_stok}</td>
+                <td class="p-3">${durumBadge}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function filterKatalog(kategori) {
+    aktifKategoriFiltre = kategori;
+    document.querySelectorAll('.kat-btn').forEach(b => {
+        b.classList.remove('bg-white', 'shadow-sm', 'text-slate-800');
+        b.classList.add('text-slate-600');
+    });
+    event.target.classList.add('bg-white', 'shadow-sm', 'text-slate-800');
+    event.target.classList.remove('text-slate-600');
+    renderKatalog();
+}
+
+function searchKatalog() {
+    const q = document.getElementById('katalog-arama-input').value.toLowerCase();
+    const filtered = APP_STATE.urunler.filter(u =>
+        u.urun_adi.toLowerCase().includes(q) ||
+        u.urun_kodu.toLowerCase().includes(q) ||
+        u.raf_konumu.toLowerCase().includes(q) ||
+        u.kategori.toLowerCase().includes(q)
+    );
+    renderKatalog(filtered);
+}
+
+// ==========================================
+// 9. BİLDİRİM / TOAST MESAJLARI
+// ==========================================
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+
+    let bg = 'bg-slate-900 text-white border border-slate-700';
+    let icon = 'info';
+    if (type === 'error') {
+        bg = 'bg-rose-600 text-white font-bold shadow-lg';
+        icon = 'alert-triangle';
+    } else if (type === 'success') {
+        bg = 'bg-emerald-600 text-white font-semibold shadow-lg';
+        icon = 'check-circle';
+    } else if (type === 'warning') {
+        bg = 'bg-amber-600 text-white font-semibold shadow-lg';
+        icon = 'alert-octagon';
+    }
+
+    toast.className = `${bg} p-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs transition-all duration-300 transform translate-y-2 pointer-events-auto`;
+    toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i> <span>${message}</span>`;
+
+    container.appendChild(toast);
+    lucide.createIcons();
+
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 4000);
+}
