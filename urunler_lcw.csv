@@ -1,0 +1,14 @@
+urun_kodu,urun_adi,kategori,alt_kategori,beden,raf_konumu,fiyat,mevcut_stok,kritik_stok
+LCW-KDN-001,Siyah Deri Şişme Mont,Kadın,Mont,M,A-01-01,1899.90,35,8
+LCW-KDN-002,Oversize Triko Kazak Ekru,Kadın,Kazak,S,A-01-02,799.90,50,10
+LCW-KDN-003,Yüksek Bel Geniş Paça Jean,Kadın,Pantolon,38,A-02-01,899.90,4,10
+LCW-KDN-004,Çiçek Desenli Kruvaze Elbise,Kadın,Elbise,M,A-02-02,1199.90,18,5
+LCW-ERK-001,Su Geçirmez Kapüşonlu Parka,Erkek,Mont,L,B-01-01,2299.90,22,6
+LCW-ERK-002,Slim Fit Polo Yaka Tişört Lacivert,Erkek,Tişört,M,B-01-02,449.90,65,15
+LCW-ERK-003,Casual Chino Pantolon Bej,Erkek,Pantolon,32-32,B-02-01,749.90,3,8
+LCW-ERK-004,Fermuarlı Kapüşonlu Sweatshirt,Erkek,Sweatshirt,XL,B-02-02,849.90,28,5
+LCW-COK-001,Dinozor Baskılı Şişme Çocuk Mont,Çocuk,Mont,6-7 Yaş,C-01-01,1149.90,15,5
+LCW-COK-002,2li Pamuklu Eşofman Takımı,Çocuk,Eşofman,8-9 Yaş,C-01-02,599.90,40,10
+LCW-COK-003,Baskılı Pamuklu Pijama Takımı,Çocuk,Pijama,5-6 Yaş,C-02-01,399.90,2,8
+LCW-BBK-001,Peluş Kulaklı Bebek Tulum,Bebek,Tulum,9-12 Ay,D-01-01,649.90,30,6
+LCW-BBK-002,3lü Organik Pamuklu Body Set,Bebek,Body,6-9 Ay,D-01-02,349.90,5,10
