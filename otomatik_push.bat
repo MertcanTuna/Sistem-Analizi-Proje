@@ -3,34 +3,45 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 echo ===================================================
-echo           GODEER WMS - GITHUB VE VERCEL GUNCELLEME
+echo        GODEER WMS - GITHUB VE VERCEL GUNCELLEME
 echo ===================================================
 echo.
 
-echo [1/4] E-posta ve kullanici bilgileri dogrulaniyor...
 git config user.name "Mertcan Tuna"
 git config user.email "mertcantuna222@gmail.com"
 
-echo [2/4] Degisiklikler taranip hazirlaniyor...
+echo Degisiklikler hazirlaniyor...
 git add -A
 
-echo [3/4] Dogru e-posta ile kaydediliyor...
-git commit --amend --reset-author --no-edit
-if %errorlevel% neq 0 (
-    git commit -m "GODEER sistemi guncellendi (mertcantuna222@gmail.com)"
+echo.
+set /p COMMIT_MSG="Commit mesajini girin (ornek: 'Stok giris formu guncellendi'): "
+
+if "%COMMIT_MSG%"=="" (
+    echo HATA: Commit mesaji bos olamaz!
+    pause
+    exit /b 1
 )
 
-echo [4/4] GitHub ve Vercel'e gonderiliyor...
-git push -f origin main
+git commit -m "%COMMIT_MSG%"
+
+if %errorlevel% neq 0 (
+    echo Commit yapilacak degisiklik yok veya hata olustu.
+    pause
+    exit /b 1
+)
+
+echo.
+echo GitHub ve Vercel'e gonderiliyor...
+git push origin main
 
 echo.
 if %errorlevel% equ 0 (
     echo ===================================================
-    echo   ISLEM BASARILI: Vercel guncellemesi baslatildi!
+    echo   BASARILI: GitHub ve Vercel guncellendi!
     echo ===================================================
 ) else (
     echo ===================================================
-    echo   HATA: Yukleme sirasinda bir sorun olustu.
+    echo   HATA: Push sirasinda sorun olustu.
     echo ===================================================
 )
 

@@ -1,14 +1,28 @@
 /**
  * GODEER Depo ve Stok Yönetim Sistemi (WMS)
  * CENG 409 - Sistem Analizi ve Tasarımı (2026-2027)
+ * Supabase Gerçek Zamanlı Bulut Veritabanı Entegrasyonu
  */
 
 // ==========================================
-// 1. BAŞLANGIÇ VERİLERİ (GODEER WMS STATE)
+// 1. SUPABASE BULUT BAĞLANTISI YAPILANDIRMASI
 // ==========================================
-// Ürün Kodu Formatı: W/M/K/B (Woman/Man/Kids/Baby) / KATEGORİ / RENK / BEDEN
+const SUPABASE_URL = 'https://eqoegtyftvuzvmsvjcmb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_KNPIG3Le3PHV2Yb4rhKRTw_i_gvsQXT';
+
+let supabaseClient = null;
+if (window.supabase && typeof window.supabase.createClient === 'function') {
+    try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        console.log('GODEER WMS: Supabase istemcisi başarıyla bağlandı.');
+    } catch (err) {
+        console.warn('Supabase başlatılırken hata:', err);
+    }
+}
+
+// Varsayılan / Yedek Başlangıç Verileri
 const DEFAULT_STATE = {
-    version: '2.2',
+    version: '2.3',
     urunler: [
         { id: 1, urun_kodu: 'W/COAT/BLK/M', urun_adi: 'Siyah Deri Şişme Mont', kategori: 'Kadın', alt_kategori: 'Mont', renk: 'Siyah', beden: 'M', raf_konumu: 'A-01-01', mevcut_stok: 35, kritik_stok: 8 },
         { id: 2, urun_kodu: 'W/KNIT/ECR/S', urun_adi: 'Oversize Triko Kazak Ekru', kategori: 'Kadın', alt_kategori: 'Kazak', renk: 'Ekru', beden: 'S', raf_konumu: 'A-01-02', mevcut_stok: 50, kritik_stok: 10 },
@@ -24,65 +38,23 @@ const DEFAULT_STATE = {
         { id: 12, urun_kodu: 'B/RMP/WHT/9-12M', urun_adi: 'Peluş Kulaklı Bebek Tulum', kategori: 'Bebek', alt_kategori: 'Tulum', renk: 'Beyaz', beden: '9-12 Ay', raf_konumu: 'D-01-01', mevcut_stok: 30, kritik_stok: 6 },
         { id: 13, urun_kodu: 'B/BDY/MLT/6-9M', urun_adi: '3lü Organik Pamuklu Body Set', kategori: 'Bebek', alt_kategori: 'Body', renk: 'Renkli', beden: '6-9 Ay', raf_konumu: 'D-01-02', mevcut_stok: 5, kritik_stok: 10 }
     ],
-
-    // Personel Listesi
     personeller: [
-        {
-            id: 1,
-            ad: 'Mertcan Tuna',
-            username: 'yonetici',
-            sifre: '1234',
-            rol: 'Depo Müdürü / Yönetici',
-            alanlar: ['Tüm Sistem ve Yönetim', 'Personel Ekleme & Yetki Yönetimi', 'Mağaza & Fabrika İade Onay Masası'],
-            rolTipi: 'yonetici'
-        },
-        {
-            id: 2,
-            ad: 'Ahmet Yılmaz',
-            username: 'giris',
-            sifre: '1234',
-            rol: 'Stok Giriş Personeli',
-            alanlar: ['Stok Girişi & Mal Kabul (Peron-A)', 'Genel Ürün Kataloğu Görüntüleme'],
-            rolTipi: 'giris'
-        },
-        {
-            id: 3,
-            ad: 'Mehmet Demir',
-            username: 'kontrol',
-            sifre: '1234',
-            rol: 'Stok Kontrol Personeli',
-            alanlar: ['Raflar Arası Transfer', 'Fiziki Sayım & Raf Fark Düzeltme', 'Raf Sorgulama & Uyuşmazlık Kontrolü', 'Genel Ürün Kataloğu Görüntüleme'],
-            rolTipi: 'kontrol'
-        },
-        {
-            id: 4,
-            ad: 'Selin Kaya',
-            username: 'cikis',
-            sifre: '1234',
-            rol: 'Stok Çıkış Personeli',
-            alanlar: ['Stok Çıkış & Sevkiyat Yükleme (Peron-B)', 'Genel Ürün Kataloğu Görüntüleme'],
-            rolTipi: 'cikis'
-        }
+        { id: 1, ad: 'Mertcan Tuna', username: 'yonetici', sifre: '1234', rol: 'Depo Müdürü / Yönetici', alanlar: ['Tüm Sistem ve Yönetim', 'Personel Ekleme & Yetki Yönetimi', 'Mağaza & Fabrika İade Onay Masası'], rolTipi: 'yonetici' },
+        { id: 2, ad: 'Ahmet Yılmaz', username: 'giris', sifre: '1234', rol: 'Stok Giriş Personeli', alanlar: ['Stok Girişi & Mal Kabul (Peron-A)', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'giris' },
+        { id: 3, ad: 'Mehmet Demir', username: 'kontrol', sifre: '1234', rol: 'Stok Kontrol Personeli', alanlar: ['Raflar Arası Transfer', 'Fiziki Sayım & Raf Fark Düzeltme', 'Raf Sorgulama & Uyuşmazlık Kontrolü', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'kontrol' },
+        { id: 4, ad: 'Selin Kaya', username: 'cikis', sifre: '1234', rol: 'Stok Çıkış Personeli', alanlar: ['Stok Çıkış & Sevkiyat Yükleme (Peron-B)', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'cikis' }
     ],
-
-    // Giriş Hareketleri
     girisHareketleri: [
         { saat: '10:15', urunKodu: 'M/PRK/KHA/L', urunAdi: 'Su Geçirmez Kapüşonlu Parka', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' },
         { saat: '11:40', urunKodu: 'W/COAT/BLK/M', urunAdi: 'Siyah Deri Şişme Mont', miktar: 35, raf: 'A-01-01', personel: 'Ahmet Yılmaz' }
     ],
-
-    // Çıkış Hareketleri
     cikisHareketleri: [
         { saat: '13:10', urunKodu: 'M/TSH/NAV/M', urunAdi: 'Slim Fit Polo Yaka Tişört', miktar: 15, raf: 'B-01-02', magaza: 'GODEER Cevahir AVM Mağazası', personel: 'Selin Kaya' },
         { saat: '14:25', urunKodu: 'K/TRK/GRY/8-9Y', urunAdi: '2li Pamuklu Eşofman Takımı', miktar: 10, raf: 'C-01-02', magaza: 'GODEER Zorlu Center Mağazası', personel: 'Selin Kaya' }
     ],
-
-    // Sayım Düzeltme Geçmişi
     sayimHareketleri: [
         { tarih: 'Bugün 09:30', urun: 'Yüksek Bel Geniş Paça Jean', eski: 6, yeni: 4, fark: -2, gerekce: 'Askıda defolu ürün ayrıldı' }
     ],
-
-    // Yönetici Onay Bekleyen Talepler
     onayTalepleri: [
         { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Mağazası Acil Sevkiyat', urun: 'Siyah Deri Şişme Mont', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
         { id: 102, tip: 'FABRIKA_IADE', baslik: 'Üretici Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'Casual Chino Pantolon Bej', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' },
@@ -90,7 +62,6 @@ const DEFAULT_STATE = {
     ]
 };
 
-// State yükleme & versiyon kontrolü
 function loadState() {
     const raw = localStorage.getItem('godeer_wms_state');
     if (!raw) {
@@ -99,7 +70,7 @@ function loadState() {
     }
     try {
         const parsed = JSON.parse(raw);
-        if (!parsed.version || parsed.version !== '2.2') {
+        if (!parsed.version || parsed.version !== '2.3') {
             saveState(DEFAULT_STATE);
             return DEFAULT_STATE;
         }
@@ -115,24 +86,81 @@ function saveState(newState) {
 }
 
 let APP_STATE = loadState();
-
 let currentUser = null;
 let currentActiveView = null;
 let aktifKategoriFiltre = 'hepsi';
 
-// Canlı Senkronizasyon (Storage Event)
+// ==========================================
+// 2. SUPABASE SENKRONİZASYON VE CANLI DİNLEME
+// ==========================================
+async function syncFromSupabase() {
+    if (!supabaseClient) return;
+
+    try {
+        // Ürünleri Çek
+        const { data: dbUrunler, error: errUrun } = await supabaseClient.from('urunler').select('*').order('id');
+        if (!errUrun && dbUrunler && dbUrunler.length > 0) {
+            APP_STATE.urunler = dbUrunler;
+        }
+
+        // Personelleri Çek
+        const { data: dbPersoneller, error: errPer } = await supabaseClient.from('personeller').select('*').order('id');
+        if (!errPer && dbPersoneller && dbPersoneller.length > 0) {
+            APP_STATE.personeller = dbPersoneller.map(p => ({
+                ...p,
+                rolTipi: p.rol_tipi || p.rolTipi || 'ozel'
+            }));
+        }
+
+        // Onay Taleplerini Çek
+        const { data: dbOnaylar, error: errOnay } = await supabaseClient.from('onay_talepleri').select('*').order('id', { ascending: false });
+        if (!errOnay && dbOnaylar && dbOnaylar.length > 0) {
+            APP_STATE.onayTalepleri = dbOnaylar;
+        }
+
+        saveState(APP_STATE);
+        refreshAllUI();
+        console.log('Supabase: Veriler başarıyla senkronize edildi.');
+    } catch (e) {
+        console.warn('Supabase veri çekme hatası (yerel önbellek devrede):', e);
+    }
+}
+
+// Supabase Realtime Kanalı (PostgreSQL Değişikliklerini Canlı Dinleme)
+function setupSupabaseRealtime() {
+    if (!supabaseClient) return;
+    try {
+        supabaseClient.channel('schema-db-changes')
+            .on('postgres_changes', { event: '*', schema: 'public' }, () => {
+                syncFromSupabase();
+                showToast('Canlı Supabase: Veritabanı bulutta güncellendi!', 'info');
+            })
+            .subscribe();
+    } catch (e) {
+        console.warn('Realtime abonelik hatası:', e);
+    }
+}
+
+// Sekmeler Arası Yerel Senkron
 window.addEventListener('storage', (event) => {
     if (event.key === 'godeer_wms_state') {
         APP_STATE = loadState();
         if (currentUser) {
             refreshAllUI();
-            showToast('Canlı Senkron: Depo stokları güncellendi.', 'info');
         }
     }
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+// ==========================================
+// 3. SAYFA YÜKLENİNCE VE GİRİŞ / ÇIKIŞ (AUTH)
+// ==========================================
+document.addEventListener('DOMContentLoaded', async () => {
     lucide.createIcons();
+
+    // Supabase'den en güncel verileri çek ve canlı dinleyiciyi kur
+    await syncFromSupabase();
+    setupSupabaseRealtime();
+
     const savedUser = sessionStorage.getItem('godeer_active_user');
     if (savedUser) {
         try {
@@ -160,7 +188,7 @@ function quickFillLogin(username, pass) {
     handleLogin(new Event('submit'));
 }
 
-function handleLogin(event) {
+async function handleLogin(event) {
     if (event) event.preventDefault();
     const uInput = document.getElementById('login-username').value.trim();
     const pInput = document.getElementById('login-password').value.trim();
@@ -273,7 +301,9 @@ function refreshAllUI() {
     lucide.createIcons();
 }
 
-// 5. ROL 1: STOK GİRİŞİ (MAL KABUL & KONUMLANDIRMA)
+// ==========================================
+// 4. ROL 1: STOK GİRİŞİ (MAL KABUL & BULUT)
+// ==========================================
 function updateGirisOneriRaf() {
     const select = document.getElementById('giris-urun-select');
     const oneriEl = document.getElementById('giris-oneri-raf');
@@ -289,7 +319,7 @@ function updateGirisOneriRaf() {
     }
 }
 
-function handleMalKabul(event) {
+async function handleMalKabul(event) {
     event.preventDefault();
     const urunId = parseInt(document.getElementById('giris-urun-select').value);
     const miktar = parseInt(document.getElementById('giris-miktar').value);
@@ -322,7 +352,23 @@ function handleMalKabul(event) {
     saveState(APP_STATE);
     refreshAllUI();
 
-    showToast(`KABUL EDİLDİ: ${miktar} adet ${urun.urun_adi} [${urun.urun_kodu}] -> ${hedefRaf} rafına yerleştirildi.`, 'success');
+    // Supabase Buluta Gönder
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('urunler').update({ mevcut_stok: urun.mevcut_stok, raf_konumu: hedefRaf }).eq('id', urunId);
+            await supabaseClient.from('stok_hareketleri').insert([{
+                urun_id: urunId,
+                islem_turu: 'GIRIS',
+                miktar: miktar,
+                hedef_raf: hedefRaf,
+                personel: currentUser ? currentUser.ad : 'Mal Kabul'
+            }]);
+        } catch (e) {
+            console.warn('Supabase kayıt hatası:', e);
+        }
+    }
+
+    showToast(`BULUTA İŞLENDİ: +${miktar} adet ${urun.urun_adi} [${urun.urun_kodu}] -> ${hedefRaf} rafına yerleştirildi.`, 'success');
     document.getElementById('form-mal-kabul').reset();
     document.getElementById('giris-oneri-raf').textContent = '--';
 }
@@ -348,7 +394,9 @@ function renderGirisHareketleri() {
     document.getElementById('bugun-giris-toplam').textContent = `${toplam} adet`;
 }
 
-// 6. ROL 2: STOK KONTROL (TRANSFER, SAYIM, SORGULAMA)
+// ==========================================
+// 5. ROL 2: STOK KONTROL (TRANSFER, SAYIM, SORGULAMA)
+// ==========================================
 function switchKontrolTab(tabId) {
     document.querySelectorAll('.kontrol-tab-content').forEach(el => el.classList.add('hidden'));
     document.querySelectorAll('.kontrol-tab-btn').forEach(btn => {
@@ -373,7 +421,7 @@ function updateTransferMevcutRaf() {
     document.getElementById('transfer-kaynak-raf').value = urun ? `${urun.raf_konumu} (${urun.mevcut_stok} ad.)` : '';
 }
 
-function handleRafTransfer(event) {
+async function handleRafTransfer(event) {
     event.preventDefault();
     const urunId = parseInt(document.getElementById('transfer-urun-select').value);
     const adet = parseInt(document.getElementById('transfer-adet').value);
@@ -397,6 +445,24 @@ function handleRafTransfer(event) {
     saveState(APP_STATE);
     refreshAllUI();
     updateTransferMevcutRaf();
+
+    // Supabase Güncelleme
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('urunler').update({ raf_konumu: hedefRaf }).eq('id', urunId);
+            await supabaseClient.from('stok_hareketleri').insert([{
+                urun_id: urunId,
+                islem_turu: 'TRANSFER',
+                miktar: adet,
+                hedef_raf: hedefRaf,
+                aciklama: `Eski Raf: ${eskiRaf}`,
+                personel: currentUser ? currentUser.ad : 'Stok Kontrol'
+            }]);
+        } catch (e) {
+            console.warn('Supabase transfer hatası:', e);
+        }
+    }
+
     showToast(`TRANSFER BAŞARILI: ${adet} adet ${urun.urun_adi}, ${eskiRaf} &rarr; ${hedefRaf} rafına aktarıldı.`, 'success');
     document.getElementById('form-raf-transfer').reset();
 }
@@ -435,7 +501,7 @@ function calculateSayimFarki() {
     }
 }
 
-function handleSayimDuzeltme(event) {
+async function handleSayimDuzeltme(event) {
     event.preventDefault();
     const urunId = parseInt(document.getElementById('sayim-urun-select').value);
     const fiziki = parseInt(document.getElementById('sayim-fiziki-adet').value);
@@ -459,7 +525,24 @@ function handleSayimDuzeltme(event) {
 
     saveState(APP_STATE);
     refreshAllUI();
-    showToast(`SAYIM İŞLENDİ: Stok ${eski} -> ${fiziki} olarak düzeltildi (Fark: ${fark}).`, 'info');
+
+    // Supabase Güncelleme
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('urunler').update({ mevcut_stok: fiziki }).eq('id', urunId);
+            await supabaseClient.from('stok_hareketleri').insert([{
+                urun_id: urunId,
+                islem_turu: 'SAYIM_DUZELTME',
+                miktar: fark,
+                aciklama: aciklama,
+                personel: currentUser ? currentUser.ad : 'Sayım Personeli'
+            }]);
+        } catch (e) {
+            console.warn('Supabase sayım hatası:', e);
+        }
+    }
+
+    showToast(`SAYIM BULUTA İŞLENDİ: Stok ${eski} -> ${fiziki} olarak düzeltildi (Fark: ${fark}).`, 'info');
     document.getElementById('form-sayim').reset();
     document.getElementById('sayim-sistem-stok').value = '';
     calculateSayimFarki();
@@ -503,7 +586,9 @@ function filterRafListesi() {
     renderRafHaritasi(txt);
 }
 
-// 7. ROL 3: STOK ÇIKIŞI (SEVKİYAT & TOPLAMA)
+// ==========================================
+// 6. ROL 3: STOK ÇIKIŞI (SEVKİYAT & BULUT)
+// ==========================================
 function updateCikisDetay() {
     const select = document.getElementById('cikis-urun-select');
     const urun = APP_STATE.urunler.find(u => u.id == select.value);
@@ -511,7 +596,7 @@ function updateCikisDetay() {
     document.getElementById('cikis-mevcut-stok').textContent = urun ? `${urun.mevcut_stok} adet` : '--';
 }
 
-function handleStokCikis(event) {
+async function handleStokCikis(event) {
     event.preventDefault();
     const urunId = parseInt(document.getElementById('cikis-urun-select').value);
     const adet = parseInt(document.getElementById('cikis-adet').value);
@@ -546,10 +631,27 @@ function handleStokCikis(event) {
     refreshAllUI();
     updateCikisDetay();
 
+    // Supabase Güncelleme
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('urunler').update({ mevcut_stok: urun.mevcut_stok }).eq('id', urunId);
+            await supabaseClient.from('stok_hareketleri').insert([{
+                urun_id: urunId,
+                islem_turu: 'CIKIS',
+                miktar: adet,
+                hedef_raf: urun.raf_konumu,
+                hedef_magaza: magaza,
+                personel: currentUser ? currentUser.ad : 'Sevkiyat'
+            }]);
+        } catch (e) {
+            console.warn('Supabase çıkış hatası:', e);
+        }
+    }
+
     if (urun.mevcut_stok <= urun.kritik_stok) {
         showToast(`DİKKAT: ${urun.urun_adi} kritik stok seviyesine düştü! (Kalan: ${urun.mevcut_stok})`, 'warning');
     } else {
-        showToast(`SEVKİYAT TAMAM: ${adet} adet ürün ${magaza} için sevk edildi.`, 'success');
+        showToast(`SEVKİYAT TAMAMLANDI: ${adet} adet ürün ${magaza} için sevk edildi.`, 'success');
     }
 
     document.getElementById('form-stok-cikis').reset();
@@ -578,7 +680,9 @@ function renderCikisHareketleri() {
     document.getElementById('bugun-cikis-toplam').textContent = `${toplam} adet`;
 }
 
-// 8. ROL 4: YÖNETİCİ EKRANI (DASHBOARD & PERSONEL YÖNETİMİ)
+// ==========================================
+// 7. ROL 4: YÖNETİCİ EKRANI (DASHBOARD & ONAY)
+// ==========================================
 function updateYoneticiKPI() {
     const toplamCesit = APP_STATE.urunler.length;
     const toplamStok = APP_STATE.urunler.reduce((acc, u) => acc + u.mevcut_stok, 0);
@@ -634,22 +738,28 @@ function renderOnayTalepleri() {
     lucide.createIcons();
 }
 
-function onaylaTalep(id) {
+async function onaylaTalep(id) {
     const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
     if (talep) {
         talep.durum = 'ONAYLANDI';
         saveState(APP_STATE);
         refreshAllUI();
+        if (supabaseClient) {
+            try { await supabaseClient.from('onay_talepleri').update({ durum: 'ONAYLANDI' }).eq('id', id); } catch (e) {}
+        }
         showToast(`ONAYLANDI: "${talep.baslik}" talebi için onay verildi, sevkiyata aktarıldı.`, 'success');
     }
 }
 
-function reddetTalep(id) {
+async function reddetTalep(id) {
     const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
     if (talep) {
         talep.durum = 'REDDEDILDI';
         saveState(APP_STATE);
         refreshAllUI();
+        if (supabaseClient) {
+            try { await supabaseClient.from('onay_talepleri').update({ durum: 'REDDEDILDI' }).eq('id', id); } catch (e) {}
+        }
         showToast(`REDDEDİLDİ: "${talep.baslik}" talebi iptal edildi.`, 'info');
     }
 }
@@ -699,7 +809,7 @@ function toggleDigerAlan() {
     else wrap.classList.add('hidden');
 }
 
-function handleYeniPersonel(event) {
+async function handleYeniPersonel(event) {
     event.preventDefault();
     const ad = document.getElementById('yeni-per-ad').value.trim();
     const username = document.getElementById('yeni-per-username').value.trim().toLowerCase();
@@ -731,26 +841,31 @@ function handleYeniPersonel(event) {
     else if (rol.toLowerCase().includes('kontrol') || rol.toLowerCase().includes('sayım')) rolTipi = 'kontrol';
     else if (rol.toLowerCase().includes('çıkış') || rol.toLowerCase().includes('sevkiyat')) rolTipi = 'cikis';
 
-    APP_STATE.personeller.push({
-        id: Date.now(),
-        ad,
-        username,
-        sifre,
-        rol,
-        alanlar,
-        rolTipi
-    });
-
+    const yeniPersonel = { id: Date.now(), ad, username, sifre, rol, alanlar, rolTipi };
+    APP_STATE.personeller.push(yeniPersonel);
     saveState(APP_STATE);
     refreshAllUI();
     closeYeniPersonelModal();
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('personeller').insert([{ ad, username, sifre, rol, alanlar, rol_tipi: rolTipi }]);
+        } catch (e) {
+            console.warn('Supabase personel ekleme hatası:', e);
+        }
+    }
+
     showToast(`Personel Tanımlandı: ${ad} (Kullanıcı: ${username})`, 'success');
 }
 
-function silPersonel(id) {
+async function silPersonel(id) {
     APP_STATE.personeller = APP_STATE.personeller.filter(p => p.id !== id);
     saveState(APP_STATE);
     refreshAllUI();
+
+    if (supabaseClient) {
+        try { await supabaseClient.from('personeller').delete().eq('id', id); } catch (e) {}
+    }
     showToast('Personel kaydı silindi.', 'info');
 }
 
@@ -768,7 +883,7 @@ function closeEditUserModal() {
     document.getElementById('modal-edit-user').classList.add('hidden');
 }
 
-function handleSaveEditUser(event) {
+async function handleSaveEditUser(event) {
     event.preventDefault();
     const id = parseInt(document.getElementById('edit-user-id').value);
     const newUsername = document.getElementById('edit-user-username').value.trim().toLowerCase();
@@ -783,10 +898,21 @@ function handleSaveEditUser(event) {
     saveState(APP_STATE);
     refreshAllUI();
     closeEditUserModal();
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('personeller').update({ username: newUsername, sifre: newSifre }).eq('id', id);
+        } catch (e) {
+            console.warn('Supabase personel güncelleme hatası:', e);
+        }
+    }
+
     showToast(`${user.ad} için giriş bilgileri güncellendi!`, 'success');
 }
 
-// 9. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
+// ==========================================
+// 8. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
+// ==========================================
 function renderDropdowns() {
     const girisSelect = document.getElementById('giris-urun-select');
     const transferSelect = document.getElementById('transfer-urun-select');
@@ -856,7 +982,9 @@ function searchKatalog() {
     renderKatalog(filtered);
 }
 
-// 10. BİLDİRİM / TOAST MESAJLARI
+// ==========================================
+// 9. BİLDİRİM / TOAST MESAJLARI
+// ==========================================
 function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');
     const toast = document.createElement('div');
