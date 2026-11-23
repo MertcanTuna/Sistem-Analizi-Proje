@@ -20,313 +20,24 @@ if (window.supabase && typeof window.supabase.createClient === 'function') {
     }
 }
 
-// ==========================================
-// 400 ÜRÜN KATALOĞU OLUŞTURUCU (KADIN, ERKEK, ÇOCUK, BEBEK)
-// Kod Formatı: [Cinsiyet(1 Harf)]-[Kategori(1 Sayı)]-[Sıra(3 Sayı)]-[Beden(2 Sayı)]-[Renk(3 Sayı)]
-// ==========================================
-function generate400Products() {
-    const RENK_LISTESI = [
-        { kod: '101', ad: 'Beyaz' },
-        { kod: '102', ad: 'Siyah' },
-        { kod: '103', ad: 'Lacivert' },
-        { kod: '104', ad: 'Gri' },
-        { kod: '105', ad: 'Bej' },
-        { kod: '106', ad: 'Mavi' },
-        { kod: '107', ad: 'Haki' },
-        { kod: '108', ad: 'Bordo' },
-        { kod: '109', ad: 'Pembe' },
-        { kod: '110', ad: 'Taba' }
-    ];
-
-    const BEDEN_LISTESI = {
-        K: [{ kod: '01', ad: 'XS' }, { kod: '02', ad: 'S' }, { kod: '03', ad: 'M' }, { kod: '04', ad: 'L' }, { kod: '05', ad: 'XL' }],
-        E: [{ kod: '01', ad: 'XS' }, { kod: '02', ad: 'S' }, { kod: '03', ad: 'M' }, { kod: '04', ad: 'L' }, { kod: '05', ad: 'XL' }],
-        C: [{ kod: '11', ad: '3-4 Yaş' }, { kod: '12', ad: '5-6 Yaş' }, { kod: '13', ad: '7-8 Yaş' }, { kod: '14', ad: '9-10 Yaş' }, { kod: '15', ad: '11-12 Yaş' }],
-        B: [{ kod: '21', ad: '0-3 Ay' }, { kod: '22', ad: '3-6 Ay' }, { kod: '23', ad: '6-9 Ay' }, { kod: '24', ad: '9-12 Ay' }, { kod: '25', ad: '12-18 Ay' }, { kod: '26', ad: '18-24 Ay' }]
-    };
-
-    const HAM_LISTE = {
-        Kadın: [
-            // 1: Üst Giyim (1-40)
-            [1, 'Üst Giyim', 'Oversize %100 Pamuklu Basic Tişört'], [1, 'Üst Giyim', 'V Yaka Modal Karışımlı Kısa Kollu Tişört'],
-            [1, 'Üst Giyim', 'Bisiklet Yaka Fitilli Kaşkorse Tişört'], [1, 'Üst Giyim', 'Kayık Yaka Uzun Kollu Pamuklu Penye'],
-            [1, 'Üst Giyim', 'Crop Kesim Büzgülü Pamuklu Tişört'], [1, 'Üst Giyim', 'Sırt Dekolteli Bağlamalı Spor Tişört'],
-            [1, 'Üst Giyim', 'Çizgili Denizci Temalı Örme Tişört'], [1, 'Üst Giyim', 'Polo Yaka Pike Dokuma Tişört'],
-            [1, 'Üst Giyim', 'Kalın Askılı Kare Yaka Fitilli Atlet'], [1, 'Üst Giyim', 'İnce İp Askılı Saten Dokulu İçlik Atlet'],
-            [1, 'Üst Giyim', 'Halter Yaka Esnek Viskon Atlet'], [1, 'Üst Giyim', 'Asimetrik Tek Omuzlu Penye Bluz'],
-            [1, 'Üst Giyim', 'U Yaka Kısa Kollu Basic Body'], [1, 'Üst Giyim', 'Uzun Kollu Çıtçıtlı Balıkçı Yaka Body'],
-            [1, 'Üst Giyim', 'Vücudu Saran Tül Detaylı Uzun Kollu Body'], [1, 'Üst Giyim', 'Önü Düğümlü Keten Karışımlı Crop Top'],
-            [1, 'Üst Giyim', 'Minimal Nakış İşlemeli Relaxed Tişört'], [1, 'Üst Giyim', 'Yıkamalı Vintage Efektli Oversize Tişört'],
-            [1, 'Üst Giyim', 'Dantel Biyeli V Yaka Viskon Atlet'], [1, 'Üst Giyim', 'Dik Yaka Kısa Kollu Ribanalı Bluz'],
-            [1, 'Üst Giyim', 'Poplin Kumaş Klasik Düğmeli Gömlek'], [1, 'Üst Giyim', 'Oversize %100 Keten Dokuma Gömlek'],
-            [1, 'Üst Giyim', 'Gizli Patlı Saten Ofis Gömleği'], [1, 'Üst Giyim', 'Çift Cepli Yıkamalı Denim Gömlek'],
-            [1, 'Üst Giyim', 'Kareli Yumuşak Dokulu Oduncu Gömlek'], [1, 'Üst Giyim', 'Hakim Yaka Büzgülü Viskon Gömlek'],
-            [1, 'Üst Giyim', 'Kısa Kollu Kruvaze Keten Gömlek'], [1, 'Üst Giyim', 'Fırfır Yaka Brode İşlemeli Pamuklu Gömlek'],
-            [1, 'Üst Giyim', 'Çizgili Uzun Tunik Boy Poplin Gömlek'], [1, 'Üst Giyim', 'Balon Kollu Şifon Dokuma Bluz'],
-            [1, 'Üst Giyim', 'Degaje Yaka Akışkan Saten Bluz'], [1, 'Üst Giyim', 'Volanlı Omuz Açık Bluz'],
-            [1, 'Üst Giyim', 'Önü Bağcıklı Krinkıl Kumaş Bluz'], [1, 'Üst Giyim', 'Peplum Kesim Beli Kemerli Şifon Bluz'],
-            [1, 'Üst Giyim', 'Puantiyeli Fiyonk Yakalı Krep Bluz'], [1, 'Üst Giyim', 'Dantel Yakalı Uzun Kollu Dökümlü Bluz'],
-            [1, 'Üst Giyim', 'Kolu Manşetli Büzgülü Müslin Gömlek'], [1, 'Üst Giyim', 'Safari Tarzı Apoletli Keten Gömlek'],
-            [1, 'Üst Giyim', 'Transparan Kol Detaylı Şifon Gömlek'], [1, 'Üst Giyim', 'Arka Plili Rahat Kesim Oxford Gömlek'],
-            // 2: Triko & Sweatshirt (41-55)
-            [2, 'Triko & Sweatshirt', 'Bisiklet Yaka Fitilli Basic Triko Kazak'], [2, 'Triko & Sweatshirt', 'Balıkçı Yaka İnce Örme Triko Kazak'],
-            [2, 'Triko & Sweatshirt', 'Saç Örgüsü Desenli Kalın Kışlık Kazak'], [2, 'Triko & Sweatshirt', 'V Yaka Oversize Kaşmir Tuşeli Kazak'],
-            [2, 'Triko & Sweatshirt', 'Kayık Yaka Ajurlu Mevsimlik Triko'], [2, 'Triko & Sweatshirt', 'Polo Yaka Yarım Fermuarlı Triko Kazak'],
-            [2, 'Triko & Sweatshirt', 'Düğmeli Kalın Örgü Uzun Hırka'], [2, 'Triko & Sweatshirt', 'Kısa Crop Kesim Gold Düğmeli Triko Hırka'],
-            [2, 'Triko & Sweatshirt', 'Baklava Desenli Kolsuz Triko Süveter'], [2, 'Triko & Sweatshirt', 'Kapüşonlu Kanguru Cepli Şardonlu Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Fermuarlı Dik Yaka Polar Sweatshirt'], [2, 'Triko & Sweatshirt', 'Kolej Yaka Çıtçıtlı Oversize Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Bisiklet Yaka Minimal Baskılı Penye Sweatshirt'], [2, 'Triko & Sweatshirt', 'Yarım Fermuarlı Ribanalı Spor Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Yanı Yırtmaçlı Tunik Boy Şardonlu Sweatshirt'],
-            // 3: Alt Giyim (56-75)
-            [3, 'Alt Giyim', 'Yüksek Bel Straight Fit Düz Paça Jean'], [3, 'Alt Giyim', 'Mom Fit Yüksek Bel Yıkamalı Kot Pantolon'],
-            [3, 'Alt Giyim', 'Geniş Paça Palazzo Denim Pantolon'], [3, 'Alt Giyim', 'Skinny Fit Süper Esnek Toparlayıcı Jean'],
-            [3, 'Alt Giyim', 'İspanyol Paça Vintage Kot Pantolon'], [3, 'Alt Giyim', 'Kargo Cepli Bol Kesim Paraşüt Pantolon'],
-            [3, 'Alt Giyim', 'Pileli Yüksek Bel Havuç Kesim Kumaş Pantolon'], [3, 'Alt Giyim', 'Geniş Paça Kuşaklı Palazzo Kumaş Pantolon'],
-            [3, 'Alt Giyim', 'Beli Lastikli Rahat Kesim %100 Keten Pantolon'], [3, 'Alt Giyim', 'Sigaret Kesim Bilek Boy Ofis Pantolonu'],
-            [3, 'Alt Giyim', 'Beli Bağcıklı Şardonlu Jogger Eşofman Altı'], [3, 'Alt Giyim', 'Geniş Paça Fitilli Kadife Pantolon'],
-            [3, 'Alt Giyim', 'Yüksek Bel Dikişsiz Toparlayıcı Spor Tayt'], [3, 'Alt Giyim', 'İçi Polarlı Termal Kışlık Tayt'],
-            [3, 'Alt Giyim', 'Mat Suni Deri Dar Paça Tayt Pantolon'], [3, 'Alt Giyim', 'Pileli Midi Boy Kloş Şifon Etek'],
-            [3, 'Alt Giyim', 'Verev Kesim Akışkan Saten Midi Etek'], [3, 'Alt Giyim', 'Önü Yırtmaçlı Uzun Denim Kalem Etek'],
-            [3, 'Alt Giyim', 'Ekose Desenli Pileli Mini Okul Eteği'], [3, 'Alt Giyim', 'Yüksek Bel Keten Karışımlı Bermuda Şort'],
-            // 4: Elbise & Tulum (76-88)
-            [4, 'Elbise & Tulum', 'Çiçek Desenli V Yaka Şifon Midi Elbise'], [4, 'Elbise & Tulum', 'Fitilli Triko Örme Uzun Kalem Elbise'],
-            [4, 'Elbise & Tulum', 'Kuşaklı Poplin Kumaş Gömlek Elbise'], [4, 'Elbise & Tulum', 'İnce Askılı Sırt Dekolteli Saten Gece Elbisesi'],
-            [4, 'Elbise & Tulum', 'Kare Yaka Fırfır Kollu Keten Yazlık Elbise'], [4, 'Elbise & Tulum', 'Kruvaze Kesim Kemerli Krep Ofis Elbisesi'],
-            [4, 'Elbise & Tulum', 'Balon Kollu Kat Kat Volanlı Müslin Elbise'], [4, 'Elbise & Tulum', 'Bisiklet Yaka Pamuklu Penye Günlük Elbise'],
-            [4, 'Elbise & Tulum', 'Askılı Yıkamalı Denim Salopet Elbise'], [4, 'Elbise & Tulum', 'Kuşaklı Keten Karışımlı Kısa Kollu Tulum'],
-            [4, 'Elbise & Tulum', 'Uzun Kollu Kemerli Krep Gece Tulumu'], [4, 'Elbise & Tulum', 'Kapüşonlu Pamuklu Spor Sweatshirt Elbise'],
-            [4, 'Elbise & Tulum', 'Asimetrik Etek Uçlu Şifon Kokteyl Elbisesi'],
-            // 5: Dış Giyim (89-100)
-            [5, 'Dış Giyim', 'Kruvaze Yaka Kuşaklı Su İtici Trençkot'], [5, 'Dış Giyim', 'Kapitone Dolgulu Dik Yaka Şişme Mont'],
-            [5, 'Dış Giyim', 'Suni Deri Kemerli Biker Ceket'], [5, 'Dış Giyim', 'Kruvaze Gold Düğmeli Klasik Blazer Ceket'],
-            [5, 'Dış Giyim', 'Oversize Yıkamalı Klasik Kot Ceket'], [5, 'Dış Giyim', 'Kaşe Kumaş Kuşaklı Uzun Kışlık Kaban'],
-            [5, 'Dış Giyim', 'Peluş Dokulu Fermuarlı Kışlık Mont'], [5, 'Dış Giyim', 'Kapüşonlu Hafif Kapitone Şişme Yelek'],
-            [5, 'Dış Giyim', 'Su Geçirmez Rüzgarlık & Yağmurluk Parka'], [5, 'Dış Giyim', 'Tüvit Dokuma Kısa Chanel Tarzı Ceket'],
-            [5, 'Dış Giyim', 'Süet Görünümlü Püsküllü Mevsimlik Ceket'], [5, 'Dış Giyim', 'Kaz Tüyü Dolgulu Uzun Kapüşonlu Parka Mont']
-        ],
-        Erkek: [
-            // 1: Üst Giyim (1-30)
-            [1, 'Üst Giyim', 'Regular Fit %100 Pamuklu Basic Tişört'], [1, 'Üst Giyim', 'Oversize Ağır Gramajlı Pamuklu Tişört'],
-            [1, 'Üst Giyim', 'V Yaka Modal Karışımlı Kısa Kollu Tişört'], [1, 'Üst Giyim', 'Polo Yaka Pike Dokuma Kısa Kollu Tişört'],
-            [1, 'Üst Giyim', 'Uzun Kollu Bisiklet Yaka Pamuklu Penye Tişört'], [1, 'Üst Giyim', 'Fermuarlı Dik Yaka Polo Triko Tişört'],
-            [1, 'Üst Giyim', 'Çizgili Denizci Temalı Örme Tişört'], [1, 'Üst Giyim', 'Hakim Yaka Düğmeli Keten Karışımlı Tişört'],
-            [1, 'Üst Giyim', 'Kalın Askılı Pamuklu Sporcu Atleti'], [1, 'Üst Giyim', 'Kolsuz Kapüşonlu Antrenman Tişörtü'],
-            [1, 'Üst Giyim', 'Slim Fit Süprem Pamuklu İçlik Atlet'], [1, 'Üst Giyim', 'Minimal Nakış Detaylı Relaxed Tişört'],
-            [1, 'Üst Giyim', 'Yıkamalı Vintage Efektli Oversize Tişört'], [1, 'Üst Giyim', 'Nefes Alabilen Mikro Delikli Koşu Tişörtü'],
-            [1, 'Üst Giyim', 'Kontrast Biyeli Retro Spor Tişört'], [1, 'Üst Giyim', 'Slim Fit Oxford Dokuma Uzun Kollu Gömlek'],
-            [1, 'Üst Giyim', 'Regular Fit Poplin Klasik Ofis Gömleği'], [1, 'Üst Giyim', 'Oversize %100 Keten Yazlık Gömlek'],
-            [1, 'Üst Giyim', 'Çift Cepli Yıkamalı Denim Kot Gömlek'], [1, 'Üst Giyim', 'Kareli Kalın Dokulu Oduncu Gömleği'],
-            [1, 'Üst Giyim', 'Hakim Yaka Kısa Kollu Keten Gömlek'], [1, 'Üst Giyim', 'Gizli Düğmeli Saten Dokulu Davet Gömleği'],
-            [1, 'Üst Giyim', 'İnce Çizgili Düğmeli Yaka Pamuklu Gömlek'], [1, 'Üst Giyim', 'Safari Tarzı Apoletli Gabardin Gömlek'],
-            [1, 'Üst Giyim', 'Kısa Kollu Tropikal Desenli Viskon Gömlek'], [1, 'Üst Giyim', 'Fitilli Kadife Düğmeli Kışlık Gömlek'],
-            [1, 'Üst Giyim', 'Kolu Katlanabilir Apoletli Müslin Gömlek'], [1, 'Üst Giyim', 'Ekose Desenli Yumuşak Flanel Gömlek'],
-            [1, 'Üst Giyim', 'Cepsiz Minimalist İtalyan Yaka Gömlek'], [1, 'Üst Giyim', 'Rahat Kesim Kırışmaz Bambu Karışımlı Gömlek'],
-            // 2: Triko & Sweatshirt (31-50)
-            [2, 'Triko & Sweatshirt', 'Bisiklet Yaka İnce Örme Triko Kazak'], [2, 'Triko & Sweatshirt', 'V Yaka Klasik Merinos Yünü Kazak'],
-            [2, 'Triko & Sweatshirt', 'Balıkçı Yaka Fitilli Kışlık Triko Kazak'], [2, 'Triko & Sweatshirt', 'Yarım Fermuarlı Dik Yaka Triko Kazak'],
-            [2, 'Triko & Sweatshirt', 'Saç Örgüsü Desenli Kalın Kışlık Kazak'], [2, 'Triko & Sweatshirt', 'Polo Yaka Düğmeli Mevsimlik Triko'],
-            [2, 'Triko & Sweatshirt', 'Şal Yaka Kalın Örgü Düğmeli Hırka'], [2, 'Triko & Sweatshirt', 'Fermuarlı Dik Yaka Triko Hırka'],
-            [2, 'Triko & Sweatshirt', 'Baklava Desenli Kolsuz Triko Süveter'], [2, 'Triko & Sweatshirt', 'V Yaka İnce Örme Ofis Süveteri'],
-            [2, 'Triko & Sweatshirt', 'Kanguru Cepli Kapüşonlu Şardonlu Sweatshirt'], [2, 'Triko & Sweatshirt', 'Bisiklet Yaka Kalın Şardonlu Basic Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Tam Fermuarlı Kapüşonlu Spor Hırka'], [2, 'Triko & Sweatshirt', 'Yarım Fermuarlı Dik Yaka Polar Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Kolej Yaka Çıtçıtlı Oversize Sweatshirt'], [2, 'Triko & Sweatshirt', 'Minimal Göğüs Baskılı Penye Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Yanı Fermuarlı Relaxed Fit Sweatshirt'], [2, 'Triko & Sweatshirt', 'Kapüşonsuz Ribanalı Ağır Kumaş Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'İçi Polarlı Termal Outdoor Sweatshirt'], [2, 'Triko & Sweatshirt', 'Dik Yaka Renk Bloklu Retro Sweatshirt'],
-            // 3: Alt Giyim (51-74)
-            [3, 'Alt Giyim', 'Slim Fit Esnek Gabardin Chino Pantolon'], [3, 'Alt Giyim', 'Regular Fit Pamuklu Klasik Chino Pantolon'],
-            [3, 'Alt Giyim', 'Pileli Havuç Kesim Kumaş Pantolon'], [3, 'Alt Giyim', 'Dar Paça Klasik Takım Elbise Pantolonu'],
-            [3, 'Alt Giyim', 'Beli Bağcıklı Keten Karışımlı Yazlık Pantolon'], [3, 'Alt Giyim', 'Kargo Cepli Bol Kesim Gabardin Pantolon'],
-            [3, 'Alt Giyim', 'Straight Fit Düz Paça Klasik Kot Pantolon'], [3, 'Alt Giyim', 'Slim Fit Yıkamalı Esnek Jean Pantolon'],
-            [3, 'Alt Giyim', 'Tapered Fit Bileğe Daralan Kot Pantolon'], [3, 'Alt Giyim', 'Baggy Fit Geniş Paça Vintage Jean'],
-            [3, 'Alt Giyim', 'Skinny Fit Süper Esnek Siyah Jean'], [3, 'Alt Giyim', 'Fitilli Kadife Düz Paça Kışlık Pantolon'],
-            [3, 'Alt Giyim', 'Beli Lastikli Paçası Ribanalı Jogger Eşofman Altı'], [3, 'Alt Giyim', 'Düz Paça Kalın Şardonlu Pamuklu Eşofman Altı'],
-            [3, 'Alt Giyim', 'Fermuar Cepli Teknik Kumaş Antrenman Eşofmanı'], [3, 'Alt Giyim', 'Su İtici Kumaş Outdoor Trekking Pantolonu'],
-            [3, 'Alt Giyim', 'Chino Kesim Pamuklu Diz Üstü Şort'], [3, 'Alt Giyim', 'Kargo Cepli Gabardin Bermuda Şort'],
-            [3, 'Alt Giyim', 'Yıkamalı Denim Kot Bermuda Şort'], [3, 'Alt Giyim', 'Beli Bağcıklı Pamuklu Penye Eşofman Şort'],
-            [3, 'Alt Giyim', 'Hızlı Kuruyan File Astarlı Deniz Şortu'], [3, 'Alt Giyim', 'Keten Karışımlı Beli Lastikli Yazlık Şort'],
-            [3, 'Alt Giyim', 'Çift Taraflı Kullanılabilen Antrenman Şortu'], [3, 'Alt Giyim', 'Esnek Dokuma Koşu ve Fitness Şortu'],
-            // 5: Dış Giyim (75-90, 97)
-            [5, 'Dış Giyim', 'Kruvaze Yaka Kuşaklı Klasik Trençkot'], [5, 'Dış Giyim', 'Dik Yaka Kapitone Dolgulu Şişme Mont'],
-            [5, 'Dış Giyim', 'Kapüşonlu Su Geçirmez Kışlık Parka Mont'], [5, 'Dış Giyim', 'Suni Deri Fermuarlı Biker Ceket'],
-            [5, 'Dış Giyim', 'Süet Görünümlü Kolej Yaka Bomber Ceket'], [5, 'Dış Giyim', 'Yıkamalı Klasik Düğmeli Kot Ceket'],
-            [5, 'Dış Giyim', 'İçi Peluş Astarlı Sherpa Denim Ceket'], [5, 'Dış Giyim', 'Slim Fit İki Düğmeli Klasik Blazer Ceket'],
-            [5, 'Dış Giyim', 'Kareli Yün Karışımlı Spor Ceket'], [5, 'Dış Giyim', 'Kaşe Kumaş Kruvaze Uzun Kışlık Kaban'],
-            [5, 'Dış Giyim', 'Hakim Yaka Kısa Kaşe Kaban'], [5, 'Dış Giyim', 'Dik Yaka Hafif Kapitone Şişme Yelek'],
-            [5, 'Dış Giyim', 'Çok Cepli Polar Astarlı Outdoor Yelek'], [5, 'Dış Giyim', 'Su İtici Kapüşonlu Rüzgarlık Yağmurluk'],
-            [5, 'Dış Giyim', 'Kaz Tüyü Dolgulu Hafif Katlanabilir Mont'], [5, 'Dış Giyim', 'Teknik Kumaş Softshell Fermuarlı Ceket'],
-            // 4 & 6: Takım, Pijama & Aksesuar (91-100)
-            [4, 'Takım & Pijama', 'Slim Fit Yelekli Klasik Takım Elbise'], [4, 'Takım & Pijama', 'Regular Fit Keten Karışımlı Yazlık Takım Elbise'],
-            [4, 'Takım & Pijama', 'Şal Yaka Saten Detaylı Smokin Takım'], [4, 'Takım & Pijama', 'Uzun Kollu Pamuklu Düğmeli Pijama Takımı'],
-            [4, 'Takım & Pijama', 'Kısa Kollu Penye Şortlu Ev Pijama Takımı'], [4, 'Takım & Pijama', 'Kareli Flanel Kumaş Alt Pijama Pantolonu'],
-            [5, 'Dış Giyim', 'Kapüşonlu Kalın Polar Sabahlık'], [6, 'İç Giyim & Aksesuar', '3lü Paket Pamuklu Likralı Boxer'],
-            [6, 'İç Giyim & Aksesuar', '5li Paket Bambu Kısa Soket Çorap'], [6, 'İç Giyim & Aksesuar', 'Hakiki Deri Klasik Tokalı Pantolon Kemeri']
-        ],
-        Çocuk: [
-            // 1: Üst Giyim (1-24)
-            [1, 'Üst Giyim', 'Kız Çocuk %100 Pamuklu Basic Bisiklet Yaka Tişört'], [1, 'Üst Giyim', 'Erkek Çocuk Dinozor Baskılı Kısa Kollu Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk Simli Kelebek Baskılı Penye Tişört'], [1, 'Üst Giyim', 'Erkek Çocuk Çizgili Denizci Temalı Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk Fırfır Kollu Ribanalı Tişört'], [1, 'Üst Giyim', 'Erkek Çocuk Polo Yaka Pike Dokuma Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk Önü Düğümlü Crop Penye Tişört'], [1, 'Üst Giyim', 'Erkek Çocuk Uzay ve Gezegen Baskılı Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk Payetli Çift Taraflı Tasarım Tişört'], [1, 'Üst Giyim', 'Erkek Çocuk Kaykay Desenli Oversize Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk İnce Askılı Dantel Biyeli Atlet'], [1, 'Üst Giyim', 'Erkek Çocuk Pamuklu Sporcu Baskılı Atlet'],
-            [1, 'Üst Giyim', 'Kız Çocuk Uzun Kollu Çizgili Penye Bluz'], [1, 'Üst Giyim', 'Erkek Çocuk Uzun Kollu Reglan Kollu Tişört'],
-            [1, 'Üst Giyim', 'Kız Çocuk Yakası Fırfırlı Poplin Gömlek'], [1, 'Üst Giyim', 'Erkek Çocuk Kareli Yumuşak Oduncu Gömleği'],
-            [1, 'Üst Giyim', 'Kız Çocuk Çiçek Desenli Şifon Yazlık Bluz'], [1, 'Üst Giyim', 'Erkek Çocuk Hakim Yaka Keten Karışımlı Gömlek'],
-            [1, 'Üst Giyim', 'Kız Çocuk Yıkamalı Fırfırlı Denim Gömlek'], [1, 'Üst Giyim', 'Erkek Çocuk Kısa Kollu Tropikal Desenli Gömlek'],
-            [1, 'Üst Giyim', 'Kız Çocuk Düğmeli Keten Karışımlı Bluz'], [1, 'Üst Giyim', 'Erkek Çocuk Klasik Oxford Dokuma Okul Gömleği'],
-            [1, 'Üst Giyim', 'Kız Çocuk Balon Kollu Brode İşlemeli Bluz'], [1, 'Üst Giyim', 'Erkek Çocuk Çift Cepli Yıkamalı Kot Gömlek'],
-            // 2: Triko & Sweatshirt (25-42)
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Saç Örgüsü Desenli Triko Kazak'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Bisiklet Yaka Çizgili Triko Kazak'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Kalp Desenli Yumuşak Dokulu Kazak'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Yarım Fermuarlı Dik Yaka Triko'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Gold Düğmeli Kısa Triko Hırka'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Baklava Desenli Okul Süveteri'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Peluş Astarlı Kapüşonlu Hırka'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Şal Yaka Düğmeli Örgü Hırka'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Balıkçı Yaka Fitilli İnce Triko'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Renk Bloklu Kalın Kışlık Kazak'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Unicorn Baskılı Şardonlu Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Kanguru Cepli Kapüşonlu Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Fermuarlı Kulaklı Peluş Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Kolej Yaka Çıtçıtlı Sweatshirt Ceket'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Volanlı Bisiklet Yaka Penye Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Araba Baskılı Kalın Şardonlu Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Kız Çocuk Crop Kesim Renk Bloklu Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Çocuk Yarım Fermuarlı Polar Sweatshirt'],
-            // 3: Alt Giyim (43-60)
-            [3, 'Alt Giyim', 'Kız Çocuk Beli Lastikli Esnek Penye Tayt'], [3, 'Alt Giyim', 'Erkek Çocuk Kargo Cepli Gabardin Jogger Pantolon'],
-            [3, 'Alt Giyim', 'Kız Çocuk İspanyol Paça Fitilli Kadife Pantolon'], [3, 'Alt Giyim', 'Erkek Çocuk Beli Bağcıklı Yıkamalı Kot Pantolon'],
-            [3, 'Alt Giyim', 'Kız Çocuk Mom Fit Yüksek Bel Denim Pantolon'], [3, 'Alt Giyim', 'Erkek Çocuk Regular Fit Esnek Chino Pantolon'],
-            [3, 'Alt Giyim', 'Kız Çocuk İçi Polarlı Termal Kışlık Tayt'], [3, 'Alt Giyim', 'Erkek Çocuk Düz Paça Şardonlu Eşofman Altı'],
-            [3, 'Alt Giyim', 'Kız Çocuk Geniş Paça Keten Karışımlı Pantolon'], [3, 'Alt Giyim', 'Erkek Çocuk Paçası Ribanalı Spor Eşofman Altı'],
-            [3, 'Alt Giyim', 'Kız Çocuk Pileli Ekose Desenli Okul Eteği'], [3, 'Alt Giyim', 'Kız Çocuk Tül Katmanlı Simli Tütü Etek'],
-            [3, 'Alt Giyim', 'Kız Çocuk Önü Düğmeli Yıkamalı Kot Etek'], [3, 'Alt Giyim', 'Kız Çocuk Çiçek Desenli Viskon Yazlık Etek'],
-            [3, 'Alt Giyim', 'Kız Çocuk Beli Lastikli Kot Bermuda Şort'], [3, 'Alt Giyim', 'Erkek Çocuk Kargo Cepli Pamuklu Bermuda Şort'],
-            [3, 'Alt Giyim', 'Kız Çocuk Fırfırlı Keten Karışımlı Yazlık Şort'], [3, 'Alt Giyim', 'Erkek Çocuk Beli Bağcıklı Penye Eşofman Şort'],
-            // 4: Elbise & Tulum (61-70, 83-86)
-            [4, 'Elbise & Tulum', 'Kız Çocuk Tül Detaylı Prenses Parti Elbisesi'], [4, 'Elbise & Tulum', 'Kız Çocuk Çiçek Desenli Askılı Pamuklu Elbise'],
-            [4, 'Elbise & Tulum', 'Kız Çocuk Uzun Kollu Fitilli Triko Elbise'], [4, 'Elbise & Tulum', 'Kız Çocuk Fırfırlı Yıkamalı Kot Salopet Elbise'],
-            [4, 'Elbise & Tulum', 'Kız Çocuk Kareli Yakalı Kadife Kışlık Elbise'], [4, 'Elbise & Tulum', 'Kız Çocuk Kapüşonlu Pamuklu Spor Elbise'],
-            [4, 'Elbise & Tulum', 'Kız Çocuk Kuşaklı Poplin Gömlek Elbise'], [4, 'Elbise & Tulum', 'Kız Çocuk Keten Karışımlı Düğmeli Salopet Tulum'],
-            [4, 'Elbise & Tulum', 'Erkek Çocuk Askılı Yıkamalı Kot Bahçıvan Tulum'], [4, 'Elbise & Tulum', 'Kız Çocuk Çiçekli Şifon Mezuniyet ve Bayram Elbisesi'],
-            // 5: Dış Giyim (71-82, 87-88)
-            [5, 'Dış Giyim', 'Kız Çocuk Kapitone Dolgulu Şişme Kışlık Mont'], [5, 'Dış Giyim', 'Erkek Çocuk Su Geçirmez Reflektörlü Kayak Montu'],
-            [5, 'Dış Giyim', 'Kız Çocuk Suni Kürk Yakalı Kaşe Kaban'], [5, 'Dış Giyim', 'Erkek Çocuk Kapüşonlu İçi Polarlı Parka Mont'],
-            [5, 'Dış Giyim', 'Kız Çocuk Yıkamalı İşlemeli Klasik Kot Ceket'], [5, 'Dış Giyim', 'Erkek Çocuk Suni Deri Fermuarlı Biker Ceket'],
-            [5, 'Dış Giyim', 'Kız Çocuk Su İtici Kapüşonlu Rüzgarlık Yağmurluk'], [5, 'Dış Giyim', 'Erkek Çocuk Hafif Kapitone Şişme Yelek'],
-            [5, 'Dış Giyim', 'Kız Çocuk Peluş Dokulu Fermuarlı Kışlık Ceket'], [5, 'Dış Giyim', 'Erkek Çocuk Su Geçirmez Softshell Outdoor Ceket'],
-            [5, 'Dış Giyim', 'Kız Çocuk Kruvaze Yaka Kuşaklı Trençkot'], [5, 'Dış Giyim', 'Erkek Çocuk Kapüşonlu Yağmurluk Panço'],
-            [4, 'Pijama & Ev Giyim', 'Kız Çocuk Prenses Baskılı 2li Pamuklu Pijama Takımı'], [4, 'Pijama & Ev Giyim', 'Erkek Çocuk Süper Kahraman Temalı Pijama Takımı'],
-            [4, 'Pijama & Ev Giyim', 'Kız Çocuk Kısa Kollu Şortlu Yazlık Pijama Takımı'], [4, 'Pijama & Ev Giyim', 'Erkek Çocuk Kareli Flanel Kışlık Pijama Takımı'],
-            [5, 'Dış Giyim', 'Kız Çocuk Kapüşonlu Yumuşak Polar Sabahlık'], [5, 'Dış Giyim', 'Erkek Çocuk Kapüşonlu Pamuklu Havlu Bornoz'],
-            // 6: Mayo, Ayakkabı & Aksesuar (89-100)
-            [6, 'Plaj & Aksesuar', 'Kız Çocuk Fırfırlı UV Korumalı Yüzücü Mayo'], [6, 'Plaj & Aksesuar', 'Erkek Çocuk Hızlı Kuruyan Desenli Deniz Şortu'],
-            [6, 'Plaj & Aksesuar', 'Kız Çocuk 2 Parça Çiçekli Çocuk Bikini Takımı'], [6, 'Plaj & Aksesuar', 'Erkek Çocuk UV Korumalı Uzun Kollu Deniz Tişörtü'],
-            [6, 'Ayakkabı & Aksesuar', 'Kız Çocuk Kaydırmaz Tabanlı Işıklı Spor Ayakkabı'], [6, 'Ayakkabı & Aksesuar', 'Erkek Çocuk Cırt Cırtlı Günlük Yürüyüş Ayakkabısı'],
-            [6, 'Ayakkabı & Aksesuar', 'Kız Çocuk İçi Kürklü Su Geçirmez Kışlık Bot'], [6, 'Ayakkabı & Aksesuar', 'Erkek Çocuk Su Geçirmez Outdoor Trekking Botu'],
-            [6, 'Ayakkabı & Aksesuar', 'Kız Çocuk Fiyonklu Rugan Bayramlık Babet'], [6, 'Ayakkabı & Aksesuar', 'Erkek Çocuk Ortopedik Yazlık Deri Sandalet'],
-            [6, 'Ayakkabı & Aksesuar', 'Kız Çocuk 5li Renkli Pamuklu Soket Çorap Seti'], [6, 'Ayakkabı & Aksesuar', 'Erkek Çocuk Desenli Su Geçirmez Okul Sırt Çantası']
-        ],
-        Bebek: [
-            // 1: Body, Zıbın & Üst Giyim (1-5, 15-22)
-            [1, 'Üst Giyim', 'Kız Bebek %100 Organik Pamuklu Çıtçıtlı Kısa Kollu Body'], [1, 'Üst Giyim', 'Erkek Bebek Ayıcık Nakışlı Çıtçıtlı Uzun Kollu Body'],
-            [1, 'Üst Giyim', 'Kız Bebek Fırfırlı Yakalı Pamuklu Kruvaze Zıbın'], [1, 'Üst Giyim', 'Erkek Bebek Çizgili Denizci Temalı Çıtçıtlı Zıbın'],
-            [1, 'Üst Giyim', 'Kız Bebek 3lü Paket Fiyonklu İp Askılı Pamuklu Atlet Body'], [4, 'Tulum & Takım', 'Kız Bebek Çiçek Desenli Uzun Kollu Patikli Tulum'],
-            [4, 'Tulum & Takım', 'Erkek Bebek Yıldız Baskılı Fermuarlı Uyku Tulumu'], [4, 'Tulum & Takım', 'Kız Bebek Fırfırlı Fitilli Kadife Salopet Tulum'],
-            [4, 'Tulum & Takım', 'Erkek Bebek Ayıcık Cepli Yıkamalı Kot Salopet Tulum'], [4, 'Tulum & Takım', 'Erkek Bebek İçi Polarlı Peluş Kulaklı Astronot Tulum'],
-            [4, 'Tulum & Takım', 'Kız Bebek Müslin Kumaş Fırfırlı Askılı Yazlık Tulum'], [4, 'Tulum & Takım', 'Erkek Bebek Papyonlu Kısa Kollu Şortlu Tulum'],
-            [4, 'Tulum & Takım', 'Kız Bebek 5li Pamuklu Yeni Doğan Hastane Çıkışı Seti'], [4, 'Tulum & Takım', 'Erkek Bebek 10lu Organik Pamuklu Hastane Çıkışı Seti'],
-            [1, 'Üst Giyim', 'Kız Bebek Tavşan Baskılı Kısa Kollu Penye Tişört'], [1, 'Üst Giyim', 'Erkek Bebek Fil Baskılı Bisiklet Yaka Pamuklu Tişört'],
-            [1, 'Üst Giyim', 'Kız Bebek Volanlı Keten Karışımlı Yazlık Bluz'], [1, 'Üst Giyim', 'Erkek Bebek Hakim Yaka Müslin Kumaş Bebek Gömleği'],
-            [1, 'Üst Giyim', 'Kız Bebek Brode Yakalı Poplin Bebek Gömleği'], [1, 'Üst Giyim', 'Erkek Bebek Kareli Yumuşak Pamuklu Oduncu Gömleği'],
-            [1, 'Üst Giyim', 'Kız Bebek Uzun Kollu Fırfır Omuzlu Penye Bluz'], [1, 'Üst Giyim', 'Erkek Bebek Çizgili Reglan Kollu Pamuklu Tişört'],
-            // 2: Triko & Sweatshirt (23-34)
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Kalp Desenli Yumuşak Triko Kazak'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Saç Örgüsü Desenli Triko Kazak'],
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Ahşap Düğmeli Örgü Triko Hırka'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Şal Yaka Düğmeli Bebek Hırkası'],
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Ponponlu Kapüşonlu Kalın Örgü Hırka'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Baklava Desenli Triko Bebek Süveteri'],
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Peluş Astarlı Kulaklı Kapüşonlu Hırka'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Fermuarlı Dik Yaka Polar Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Kedi Baskılı İçi Şardonlu Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Dinozor Sırt Detaylı Kapüşonlu Sweatshirt'],
-            [2, 'Triko & Sweatshirt', 'Kız Bebek Volanlı Bisiklet Yaka Penye Sweatshirt'], [2, 'Triko & Sweatshirt', 'Erkek Bebek Kolej Yaka Çıtçıtlı Bebek Ceketi'],
-            // 3: Alt Giyim (35-46)
-            [3, 'Alt Giyim', 'Kız Bebek Beli Lastikli Fırfırlı Penye Tayt'], [3, 'Alt Giyim', 'Erkek Bebek Geniş Bel Lastikli Pamuklu Penye Alt'],
-            [3, 'Alt Giyim', 'Kız Bebek 2li Paket Çiçekli Pamuklu Patikli Pantolon'], [3, 'Alt Giyim', 'Erkek Bebek Kargo Cepli Yumuşak Gabardin Jogger Pantolon'],
-            [3, 'Alt Giyim', 'Kız Bebek Fitilli Kadife Rahat Kesim Bebek Pantolonu'], [3, 'Alt Giyim', 'Erkek Bebek Beli Bağcıklı Yıkamalı Yumuşak Kot Pantolon'],
-            [3, 'Alt Giyim', 'Kız Bebek İçi Polarlı Kışlık Bebek Taytı'], [3, 'Alt Giyim', 'Erkek Bebek Paçası Ribanalı Şardonlu Eşofman Altı'],
-            [3, 'Alt Giyim', 'Kız Bebek Müslin Kumaş Beli Lastikli Bloomer Şort'], [3, 'Alt Giyim', 'Erkek Bebek Keten Karışımlı Beli Bağcıklı Yazlık Şort'],
-            [3, 'Alt Giyim', 'Kız Bebek Tül Detaylı Fırfırlı Bebek Eteği'], [3, 'Alt Giyim', 'Kız Bebek Kot Görünümlü Askılı Etekli Salopet'],
-            // 4: Elbise & Takım (47-58, 66-71)
-            [4, 'Elbise & Takım', 'Kız Bebek Çiçek Desenli Külotlu Pamuklu Elbise'], [4, 'Elbise & Takım', 'Kız Bebek Tül Etekli Fiyonklu Doğum Günü Elbisesi'],
-            [4, 'Elbise & Takım', 'Kız Bebek Fitilli Triko Örme Uzun Kollu Elbise'], [4, 'Elbise & Takım', 'Kız Bebek Müslin Kumaş Fırfırlı Yazlık Bebek Elbisesi'],
-            [4, 'Elbise & Takım', 'Kız Bebek Kadife Yakalı Kışlık Bebek Elbisesi'], [4, 'Elbise & Takım', 'Kız Bebek Kot Kumaş Fırfırlı Salopet Elbise'],
-            [4, 'Elbise & Takım', 'Erkek Bebek Papyonlu Yelekli Bayramlık Takım'], [4, 'Elbise & Takım', 'Kız Bebek Bandanalı Çiçekli 2li Elbise Takımı'],
-            [4, 'Elbise & Takım', 'Erkek Bebek Kapüşonlu Sweatshirt ve Eşofman Altı Takımı'], [4, 'Elbise & Takım', 'Kız Bebek Fırfırlı Bluz ve Tayt 2li Bebek Takımı'],
-            [4, 'Elbise & Takım', 'Erkek Bebek Askılı Şort ve Gömlek 2li Yazlık Takım'], [4, 'Elbise & Takım', 'Kız Bebek Triko Kazak ve Pantolon 2li Kışlık Takım'],
-            // 5: Dış Giyim (59-65, 72)
-            [5, 'Dış Giyim', 'Kız Bebek Kapitone Dolgulu Kapüşonlu Şişme Mont'], [5, 'Dış Giyim', 'Erkek Bebek Su İtici İçi Polarlı Bebek Parkası'],
-            [5, 'Dış Giyim', 'Kız Bebek Peluş Dokulu Kulaklı Bebek Montu'], [5, 'Dış Giyim', 'Erkek Bebek Kapitone Hafif Şişme Bebek Yeleği'],
-            [5, 'Dış Giyim', 'Kız Bebek Yumuşak Dokulu Yıkamalı Bebek Kot Ceketi'], [5, 'Dış Giyim', 'Erkek Bebek Su Geçirmez Kapüşonlu Bebek Yağmurluğu'],
-            [5, 'Dış Giyim', 'Kız Bebek Kruvaze Yaka Kuşaklı Bebek Trençkotu'], [4, 'Uyku & Pijama', 'Kız Bebek 2.5 Tog Çiçekli Elyaf Dolgulu Uyku Tulumu'],
-            [4, 'Uyku & Pijama', 'Erkek Bebek 1.0 Tog Araba Desenli Müslin Uyku Tulumu'], [4, 'Uyku & Pijama', 'Kız Bebek Ayıcık Baskılı 2li Pamuklu Pijama Takımı'],
-            [4, 'Uyku & Pijama', 'Erkek Bebek Yıldız Desenli Patiksiz Pijama Takımı'], [4, 'Uyku & Pijama', 'Kız Bebek Kısa Kollu Şortlu Yazlık Pijama Takımı'],
-            [4, 'Uyku & Pijama', 'Erkek Bebek Fermuarlı Tulum Pijama'], [5, 'Dış Giyim', 'Kız Bebek Tavşan Kulaklı Kapüşonlu %100 Pamuklu Bornoz'],
-            // 6: Bebek Bakım, Patik & Aksesuar (73-100)
-            [6, 'Aksesuar & Bakım', 'Kız Bebek Fırfırlı UV Korumalı Bebek Mayosu'], [6, 'Aksesuar & Bakım', 'Erkek Bebek Hızlı Kuruyan Desenli Bebek Deniz Şortu'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek Köpekbalığı Baskılı Yıkanabilir Mayo Bezi'], [6, 'Aksesuar & Bakım', 'Kız Bebek Fiyonklu Pamuklu Penye Bebek Şapkası'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek Kulaklı Örgü Triko Kışlık Bere'], [6, 'Aksesuar & Bakım', 'Kız Bebek Geniş Siperlikli Müslin Güneş Şapkası'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek İpli Bağlamalı Pamuklu Yeni Doğan Bonesi'], [6, 'Aksesuar & Bakım', 'Kız Bebek Parmaksız İpli Yumuşak Triko Bebek Eldiveni'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek Tırmalamayı Önleyici Yeni Doğan Penye Eldiveni'], [6, 'Aksesuar & Bakım', 'Kız Bebek Çıtçıtlı 3lü Fırfırlı Salya Önlüğü'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek Kollu Su Geçirmez Baskılı Mama Önlüğü'], [6, 'Aksesuar & Bakım', 'Kız Bebek Çift Katlı %100 Pamuklu Çiçekli Ağız Mendili'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek Triko Örgü Yumuşak Bebek Battaniyesi'], [6, 'Aksesuar & Bakım', 'Kız Bebek Çift Katlı Organik Müslin Kundak Battaniyesi'],
-            [6, 'Aksesuar & Bakım', 'Erkek Bebek İçi Peluşlu Puset ve Ana Kucağı Battaniyesi'], [6, 'Ayakkabı & Patik', 'Kız Bebek Kaydırmaz Tabanlı Peluş İlk Adım Pandufu'],
-            [6, 'Ayakkabı & Patik', 'Erkek Bebek Cırt Cırtlı Yumuşak Tabanlı İlk Adım Ayakkabısı'], [6, 'Ayakkabı & Patik', 'Kız Bebek Fiyonklu Rugan Yumuşak Bebek Patiği'],
-            [6, 'Ayakkabı & Patik', 'Erkek Bebek Örgü Triko Bağcıklı Bebek Patiği'], [6, 'Ayakkabı & Patik', 'Kız Bebek İçi Kürklü Cırt Cırtlı Bebek Kışlık Botu'],
-            [6, 'Ayakkabı & Patik', 'Erkek Bebek Hava Alan Fileli İlk Adım Spor Ayakkabısı'], [6, 'Ayakkabı & Patik', 'Kız Bebek Çiçekli Yumuşak Tabanlı Yazlık Sandalet'],
-            [6, 'Ayakkabı & Patik', 'Erkek Bebek Kaydırmaz Tabanlı Havuz ve Deniz Patiği'], [6, 'Aksesuar & Bakım', 'Erkek Bebek 5li Paket Altı Kaydırmaz Bebek Soket Çorabı'],
-            [6, 'Aksesuar & Bakım', 'Kız Bebek Fiyonklu Diz Altı Pamuklu Bebek Çorabı'], [6, 'Aksesuar & Bakım', 'Kız Bebek Pamuklu Esnek Bebek Külotlu Çorabı'],
-            [6, 'Aksesuar & Bakım', 'Kız Bebek Yumuşak Lastikli Fiyonklu Bebek Saç Bandı'], [6, 'Aksesuar & Bakım', 'Kız Bebek Kapitone Çiçek Desenli Anne Bebek Bakım Çantası']
-        ]
-    };
-
-    const RAF_HARFI = { Kadın: 'A', Erkek: 'B', Çocuk: 'C', Bebek: 'D' };
-    const CINSIYET_HARFI = { Kadın: 'K', Erkek: 'E', Çocuk: 'C', Bebek: 'B' };
-
-    const sonuc = [];
-    let globalId = 1;
-
-    Object.entries(HAM_LISTE).forEach(([kategori, modeller]) => {
-        const cinsHarf = CINSIYET_HARFI[kategori];
-        const rafHarf = RAF_HARFI[kategori];
-        const bedenHavuzu = BEDEN_LISTESI[cinsHarf];
-
-        modeller.forEach((item, index) => {
-            const [grupNo, altKat, ad] = item;
-            const siraNo = String(index + 1).padStart(3, '0');
-            const seciliBeden = bedenHavuzu[index % bedenHavuzu.length];
-            const seciliRenk = RENK_LISTESI[(index + grupNo) % RENK_LISTESI.length];
-
-            const urunKodu = `${cinsHarf}-${grupNo}-${siraNo}-${seciliBeden.kod}-${seciliRenk.kod}`;
-            const rafKoridor = String(Math.floor(index / 10) + 1).padStart(2, '0');
-            const rafGoz = String((index % 10) + 1).padStart(2, '0');
-            const rafKonumu = `${rafHarf}-${rafKoridor}-${rafGoz}`;
-
-            // Bazı ürünlerde gerçekçi kritik stok uyarıları oluşması için dağılım
-            const kritikStok = 8;
-            const mevcutStok = (index % 17 === 3) ? 4 : ((index % 7 + 2) * 5);
-
-            sonuc.push({
-                id: globalId++,
-                urun_kodu: urunKodu,
-                urun_adi: `${ad} (${seciliRenk.ad})`,
-                kategori: kategori,
-                alt_kategori: altKat,
-                renk: seciliRenk.ad,
-                beden: seciliBeden.ad,
-                raf_konumu: rafKonumu,
-                mevcut_stok: mevcutStok,
-                kritik_stok: kritikStok
-            });
-        });
-    });
-
-    return sonuc;
-}
-
-// Varsayılan / Yedek Başlangıç Verileri (400 Ürün Yüklü)
+// Varsayılan / Yedek Başlangıç Verileri
 const DEFAULT_STATE = {
-    version: '2.4',
-    urunler: generate400Products(),
+    version: '2.3',
+    urunler: [
+        { id: 1, urun_kodu: 'W/COAT/BLK/M', urun_adi: 'Siyah Deri Şişme Mont', kategori: 'Kadın', alt_kategori: 'Mont', renk: 'Siyah', beden: 'M', raf_konumu: 'A-01-01', mevcut_stok: 35, kritik_stok: 8 },
+        { id: 2, urun_kodu: 'W/KNIT/ECR/S', urun_adi: 'Oversize Triko Kazak Ekru', kategori: 'Kadın', alt_kategori: 'Kazak', renk: 'Ekru', beden: 'S', raf_konumu: 'A-01-02', mevcut_stok: 50, kritik_stok: 10 },
+        { id: 3, urun_kodu: 'W/JEAN/BLU/38', urun_adi: 'Yüksek Bel Geniş Paça Jean', kategori: 'Kadın', alt_kategori: 'Pantolon', renk: 'Mavi', beden: '38', raf_konumu: 'A-02-01', mevcut_stok: 4, kritik_stok: 10 },
+        { id: 4, urun_kodu: 'W/DRS/PRT/M', urun_adi: 'Çiçek Desenli Kruvaze Elbise', kategori: 'Kadın', alt_kategori: 'Elbise', renk: 'Desenli', beden: 'M', raf_konumu: 'A-02-02', mevcut_stok: 18, kritik_stok: 5 },
+        { id: 5, urun_kodu: 'M/PRK/KHA/L', urun_adi: 'Su Geçirmez Kapüşonlu Parka', kategori: 'Erkek', alt_kategori: 'Mont', renk: 'Haki', beden: 'L', raf_konumu: 'B-01-01', mevcut_stok: 22, kritik_stok: 6 },
+        { id: 6, urun_kodu: 'M/TSH/NAV/M', urun_adi: 'Slim Fit Polo Yaka Tişört', kategori: 'Erkek', alt_kategori: 'Tişört', renk: 'Lacivert', beden: 'M', raf_konumu: 'B-01-02', mevcut_stok: 65, kritik_stok: 15 },
+        { id: 7, urun_kodu: 'M/PNT/BEI/32', urun_adi: 'Casual Chino Pantolon Bej', kategori: 'Erkek', alt_kategori: 'Pantolon', renk: 'Bej', beden: '32', raf_konumu: 'B-02-01', mevcut_stok: 3, kritik_stok: 8 },
+        { id: 8, urun_kodu: 'M/SWT/GRY/XL', urun_adi: 'Fermuarlı Kapüşonlu Sweatshirt', kategori: 'Erkek', alt_kategori: 'Sweatshirt', renk: 'Gri', beden: 'XL', raf_konumu: 'B-02-02', mevcut_stok: 28, kritik_stok: 5 },
+        { id: 9, urun_kodu: 'K/COAT/NAV/6-7Y', urun_adi: 'Dinozor Baskılı Şişme Çocuk Mont', kategori: 'Çocuk', alt_kategori: 'Mont', renk: 'Lacivert', beden: '6-7 Yaş', raf_konumu: 'C-01-01', mevcut_stok: 15, kritik_stok: 5 },
+        { id: 10, urun_kodu: 'K/TRK/GRY/8-9Y', urun_adi: '2li Pamuklu Eşofman Takımı', kategori: 'Çocuk', alt_kategori: 'Eşofman', renk: 'Gri', beden: '8-9 Yaş', raf_konumu: 'C-01-02', mevcut_stok: 40, kritik_stok: 10 },
+        { id: 11, urun_kodu: 'K/PJM/BLU/5-6Y', urun_adi: 'Baskılı Pamuklu Pijama Takımı', kategori: 'Çocuk', alt_kategori: 'Pijama', renk: 'Mavi', beden: '5-6 Yaş', raf_konumu: 'C-02-01', mevcut_stok: 2, kritik_stok: 8 },
+        { id: 12, urun_kodu: 'B/RMP/WHT/9-12M', urun_adi: 'Peluş Kulaklı Bebek Tulum', kategori: 'Bebek', alt_kategori: 'Tulum', renk: 'Beyaz', beden: '9-12 Ay', raf_konumu: 'D-01-01', mevcut_stok: 30, kritik_stok: 6 },
+        { id: 13, urun_kodu: 'B/BDY/MLT/6-9M', urun_adi: '3lü Organik Pamuklu Body Set', kategori: 'Bebek', alt_kategori: 'Body', renk: 'Renkli', beden: '6-9 Ay', raf_konumu: 'D-01-02', mevcut_stok: 5, kritik_stok: 10 }
+    ],
     personeller: [
         { id: 1, ad: 'Mertcan Tuna', username: 'yonetici', sifre: '1234', rol: 'Depo Müdürü / Yönetici', alanlar: ['Tüm Sistem ve Yönetim', 'Personel Ekleme & Yetki Yönetimi', 'Mağaza & Fabrika İade Onay Masası'], rolTipi: 'yonetici' },
         { id: 2, ad: 'Ahmet Yılmaz', username: 'giris', sifre: '1234', rol: 'Stok Giriş Personeli', alanlar: ['Stok Girişi & Mal Kabul (Peron-A)', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'giris' },
@@ -334,20 +45,20 @@ const DEFAULT_STATE = {
         { id: 4, ad: 'Selin Kaya', username: 'cikis', sifre: '1234', rol: 'Stok Çıkış Personeli', alanlar: ['Stok Çıkış & Sevkiyat Yükleme (Peron-B)', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'cikis' }
     ],
     girisHareketleri: [
-        { saat: '10:15', urunKodu: 'E-1-001-01-102', urunAdi: 'Regular Fit %100 Pamuklu Basic Tişört (Siyah)', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' },
-        { saat: '11:40', urunKodu: 'K-1-001-01-102', urunAdi: 'Oversize %100 Pamuklu Basic Tişört (Siyah)', miktar: 35, raf: 'A-01-01', personel: 'Ahmet Yılmaz' }
+        { saat: '10:15', urunKodu: 'M/PRK/KHA/L', urunAdi: 'Su Geçirmez Kapüşonlu Parka', miktar: 20, raf: 'B-01-01', personel: 'Ahmet Yılmaz' },
+        { saat: '11:40', urunKodu: 'W/COAT/BLK/M', urunAdi: 'Siyah Deri Şişme Mont', miktar: 35, raf: 'A-01-01', personel: 'Ahmet Yılmaz' }
     ],
     cikisHareketleri: [
-        { saat: '13:10', urunKodu: 'E-1-004-04-105', urunAdi: 'Polo Yaka Pike Dokuma Kısa Kollu Tişört (Bej)', miktar: 15, raf: 'B-01-04', magaza: 'GODEER Cevahir AVM Mağazası', personel: 'Selin Kaya' },
-        { saat: '14:25', urunKodu: 'C-1-002-12-103', urunAdi: 'Erkek Çocuk Dinozor Baskılı Kısa Kollu Tişört (Lacivert)', miktar: 10, raf: 'C-01-02', magaza: 'GODEER Zorlu Center Mağazası', personel: 'Selin Kaya' }
+        { saat: '13:10', urunKodu: 'M/TSH/NAV/M', urunAdi: 'Slim Fit Polo Yaka Tişört', miktar: 15, raf: 'B-01-02', magaza: 'GODEER Cevahir AVM Mağazası', personel: 'Selin Kaya' },
+        { saat: '14:25', urunKodu: 'K/TRK/GRY/8-9Y', urunAdi: '2li Pamuklu Eşofman Takımı', miktar: 10, raf: 'C-01-02', magaza: 'GODEER Zorlu Center Mağazası', personel: 'Selin Kaya' }
     ],
     sayimHareketleri: [
-        { tarih: 'Bugün 09:30', urun: 'Kayık Yaka Uzun Kollu Pamuklu Penye (Bej)', eski: 6, yeni: 4, fark: -2, gerekce: 'Askıda defolu ürün ayrıldı' }
+        { tarih: 'Bugün 09:30', urun: 'Yüksek Bel Geniş Paça Jean', eski: 6, yeni: 4, fark: -2, gerekce: 'Askıda defolu ürün ayrıldı' }
     ],
     onayTalepleri: [
-        { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Mağazası Acil Sevkiyat', urun: 'Oversize %100 Pamuklu Basic Tişört (Siyah)', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
-        { id: 102, tip: 'FABRIKA_IADE', baslik: 'Üretici Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'Slim Fit Esnek Gabardin Chino Pantolon (Bordo)', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' },
-        { id: 103, tip: 'MEVSIM_DONUSU', baslik: 'Sezon Sonu Yazlık Ürünlerin Depoya İadesi', urun: 'Polo Yaka Pike Dokuma Kısa Kollu Tişört (Bej)', miktar: 30, tarih: 'Bugün 11:00', durum: 'BEKLEMEDE' }
+        { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Mağazası Acil Sevkiyat', urun: 'Siyah Deri Şişme Mont', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
+        { id: 102, tip: 'FABRIKA_IADE', baslik: 'Üretici Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'Casual Chino Pantolon Bej', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' },
+        { id: 103, tip: 'MEVSIM_DONUSU', baslik: 'Sezon Sonu Yazlık Ürünlerin Depoya İadesi', urun: 'Slim Fit Polo Yaka Tişört', miktar: 30, tarih: 'Bugün 11:00', durum: 'BEKLEMEDE' }
     ]
 };
 
@@ -359,7 +70,7 @@ function loadState() {
     }
     try {
         const parsed = JSON.parse(raw);
-        if (!parsed.version || parsed.version !== '2.4') {
+        if (!parsed.version || parsed.version !== '2.3') {
             saveState(DEFAULT_STATE);
             return DEFAULT_STATE;
         }
@@ -388,7 +99,7 @@ async function syncFromSupabase() {
     try {
         // Ürünleri Çek
         const { data: dbUrunler, error: errUrun } = await supabaseClient.from('urunler').select('*').order('id');
-        if (!errUrun && dbUrunler && dbUrunler.length >= 400) {
+        if (!errUrun && dbUrunler && dbUrunler.length > 0) {
             APP_STATE.urunler = dbUrunler;
         }
 
@@ -1209,7 +920,7 @@ function renderDropdowns() {
     const cikisSelect = document.getElementById('cikis-urun-select');
 
     const options = '<option value="">-- Ürün Seçiniz --</option>' + APP_STATE.urunler.map(u => `
-        <option value="${u.id}">${u.urun_kodu} - ${u.urun_adi} [${u.beden}] [Stok: ${u.mevcut_stok}]</option>
+        <option value="${u.id}">${u.urun_kodu} - ${u.urun_adi} [Stok: ${u.mevcut_stok}]</option>
     `).join('');
 
     if (girisSelect) girisSelect.innerHTML = options;
