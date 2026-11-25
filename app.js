@@ -1,6 +1,6 @@
 /**
- * GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
- * Çoklu Bilgisayar Canlı Senkronizasyon Sürümü (RPC Tabanlı)
+- GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
+- Çoklu Bilgisayar Canlı Senkronizasyon Sürümü (RPC Tabanlı)
  */
 const SUPABASE_URL = 'https://eqoegtyftvuzvmsvjcmb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_KNPIG3Le3PHV2Yb4rhKRTw_i_gvsQXT';
@@ -100,6 +100,13 @@ const saveState = (s) => localStorage.setItem('godeer_wms_state', JSON.stringify
 let APP_STATE = loadState(), currentUser = null, currentActiveView = null, aktifKategoriFiltre = 'hepsi';
 let lastCloudHash = '', isSyncing = false;
 
+function formatTarihSaatTR(isoOrDate) {
+    const d = isoOrDate ? new Date(isoOrDate) : new Date();
+    const tarih = d.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const saat = d.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+    return `${tarih} ${saat}`;
+}
+
 // ==========================================
 // 2. ÇOKLU BİLGİSAYAR CANLI BULUT SENKRONİZASYONU
 // ==========================================
@@ -115,27 +122,40 @@ async function syncFromSupabase(forceRender = false) {
         }
 
         if (data?.urunler?.length > 0) {
-            APP_STATE.urunler = data.urunler;
+            const mevcutMap = new Map(APP_STATE.urunler.map(u => [u.urun_kodu, u]));
+            data.urunler.forEach(du => {
+                mevcutMap.set(du.urun_kodu, du);
+            });
+            APP_STATE.urunler = Array.from(mevcutMap.values());
         }
 
         if (Array.isArray(data?.hareketler) && data.hareketler.length > 0) {
-            const urunMap = new Map(APP_STATE.urunler.map(u => [u.id, u]));
+            const urunMap = new Map(APP_STATE.urunler.map(u => [String(u.id), u]));
             const girisler = [];
             const cikislar = [];
             const sayimlar = [];
 
             data.hareketler.forEach(h => {
-                const u = urunMap.get(h.urun_id);
-                const kod = u ? u.urun_kodu : `#${h.urun_id}`;
-                const ad = u ? u.urun_adi : 'Ürün';
-                const saat = h.created_at ? new Date(h.created_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+                const u = urunMap.get(String(h.urun_id));
+                const kod = u ? u.urun_kodu : (h.urun_kodu || `#${h.urun_id}`);
+                const ad = u ? u.urun_adi : (h.urun_adi || 'Ürün');
+                const tarihSaat = h.created_at ? formatTarihSaatTR(h.created_at) : '--.--.---- --:--';
+                const saatKisa = h.created_at ? new Date(h.created_at).toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }) : '--:--';
 
                 if (h.islem_turu === 'GIRIS') {
-                    girisler.push({ saat, urunKodu: kod, urunAdi: ad, miktar: h.miktar, raf: h.hedef_raf || '-', personel: h.personel || 'Sistem' });
+                    girisler.push({
+                        saat: tarihSaat,
+                        urunKodu: kod,
+                        urunAdi: ad,
+                        miktar: h.miktar,
+                        raf: h.hedef_raf || '-',
+                        tedarikci: h.tedarikci || h.hedef_magaza || 'Belirtilmedi',
+                        personel: h.personel || 'Sistem'
+                    });
                 } else if (h.islem_turu === 'CIKIS') {
-                    cikislar.push({ saat, urunKodu: kod, urunAdi: ad, miktar: h.miktar, raf: h.hedef_raf || '-', magaza: h.hedef_magaza || '-', personel: h.personel || 'Sistem' });
+                    cikislar.push({ saat: saatKisa, urunKodu: kod, urunAdi: ad, miktar: h.miktar, raf: h.hedef_raf || '-', magaza: h.hedef_magaza || '-', personel: h.personel || 'Sistem' });
                 } else if (h.islem_turu === 'SAYIM_DUZELTME') {
-                    sayimlar.push({ tarih: saat, urun: ad, eski: '-', yeni: u ? u.mevcut_stok : '-', fark: h.miktar, gerekce: h.personel || 'Sayım' });
+                    sayimlar.push({ tarih: tarihSaat, urun: ad, eski: '-', yeni: u ? u.mevcut_stok : '-', fark: h.miktar, gerekce: h.personel || 'Sayım' });
                 }
             });
 
@@ -144,33 +164,38 @@ async function syncFromSupabase(forceRender = false) {
             if (sayimlar.length > 0) APP_STATE.sayimHareketleri = sayimlar;
         }
 
-        // Eğer RPC personeller döndürmediyse doğrudan personeller tablosundan çek
-        let cloudPersoneller = Array.isArray(data?.personeller) ? data.personeller : [];
-        if (cloudPersoneller.length === 0) {
-            const { data: directPers, error: pErr } = await supabaseClient.from('personeller').select('*');
-            if (!pErr && Array.isArray(directPers)) cloudPersoneller = directPers;
+        // Hem RPC'den hem de doğrudan personeller tablosundan okuyarak tüm cihazlarla tam eşitle
+        let cloudPersoneller = Array.isArray(data?.personeller) ? [...data.personeller] : [];
+        const { data: directPers, error: pErr } = await supabaseClient.from('personeller').select('*');
+        if (!pErr && Array.isArray(directPers)) {
+            directPers.forEach(dp => {
+                const dpUser = (dp.username || dp.kullanici_adi || '').toLowerCase();
+                if (dpUser && !cloudPersoneller.some(cp => (cp.username || cp.kullanici_adi || '').toLowerCase() === dpUser)) {
+                    cloudPersoneller.push(dp);
+                }
+            });
         }
 
         if (cloudPersoneller.length > 0) {
             const merged = [...DEFAULT_USERS];
-            // Mevcut lokal personelleri koru
             APP_STATE.personeller.forEach(lp => {
                 if (!merged.some(m => m.username.toLowerCase() === lp.username.toLowerCase())) {
                     merged.push(lp);
                 }
             });
-            // Supabase'den gelenleri ekle/güncelle
             cloudPersoneller.forEach(x => {
+                const uname = (x.username || x.kullanici_adi || '').trim().toLowerCase();
+                if (!uname) return;
                 const normalized = {
                     id: x.id,
-                    ad: x.ad,
-                    username: x.username,
-                    sifre: x.sifre,
-                    rol: x.rol,
-                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : [],
+                    ad: x.ad || x.ad_soyad || uname,
+                    username: uname,
+                    sifre: String(x.sifre || ''),
+                    rol: x.rol || 'Depo Personeli',
+                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : ['Genel Ürün Kataloğu Görüntüleme'],
                     rolTipi: x.rol_tipi || x.rolTipi || 'ozel'
                 };
-                const idx = merged.findIndex(m => m.username.toLowerCase() === normalized.username.toLowerCase());
+                const idx = merged.findIndex(m => m.username.toLowerCase() === normalized.username);
                 if (idx === -1) merged.push(normalized);
                 else merged[idx] = { ...merged[idx], ...normalized };
             });
@@ -182,7 +207,7 @@ async function syncFromSupabase(forceRender = false) {
         }
 
         const newHash = JSON.stringify({
-            s: APP_STATE.urunler.map(u => `${u.id}:${u.mevcut_stok}:${u.raf_konumu}`),
+            s: APP_STATE.urunler.map(u => `${u.id}:${u.mevcut_stok}:${u.kritik_stok}:${u.raf_konumu}`),
             g: APP_STATE.girisHareketleri.length,
             c: APP_STATE.cikisHareketleri.length,
             p: APP_STATE.personeller.length
@@ -266,18 +291,19 @@ async function handleLogin(event) {
             const { data, error } = await supabaseClient
                 .from('personeller')
                 .select('*')
-                .ilike('username', uInput)
+                .or(`username.ilike.${uInput},kullanici_adi.ilike.${uInput}`)
                 .eq('sifre', pInput)
                 .limit(1);
             if (!error && data && data.length > 0) {
                 const x = data[0];
+                const uname = (x.username || x.kullanici_adi || uInput).trim().toLowerCase();
                 user = {
                     id: x.id,
-                    ad: x.ad,
-                    username: x.username,
-                    sifre: x.sifre,
-                    rol: x.rol,
-                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : [],
+                    ad: x.ad || x.ad_soyad || uname,
+                    username: uname,
+                    sifre: String(x.sifre),
+                    rol: x.rol || 'Depo Personeli',
+                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : ['Genel Ürün Kataloğu Görüntüleme'],
                     rolTipi: x.rol_tipi || 'ozel'
                 };
                 APP_STATE.personeller.push(user);
@@ -344,6 +370,7 @@ function setActiveView(viewId) {
     const btn = document.getElementById(`nav-btn-${viewId}`);
     if (btn) { btn.classList.remove('text-blue-200'); btn.classList.add('bg-orange-500', 'text-white', 'shadow'); }
     if (viewId === 'yonetici') renderPersoneller();
+    if (viewId === 'kontrol') renderMinStokYonetimi();
     window.lucide?.createIcons();
 }
 
@@ -358,6 +385,7 @@ function refreshAllUI(preserveSelections = false) {
     renderSayimHareketleri();
     renderTransferHareketleri();
     renderRafHaritasi(document.getElementById('raf-filtre-input')?.value || '');
+    renderMinStokYonetimi();
     renderOnayTalepleri();
     renderPersoneller();
     updateYoneticiKPI();
@@ -380,9 +408,126 @@ function updateKatalogFormatLabel() {
 // 4. DEPO OPERASYONLARI
 // ==========================================
 function updateGirisOneriRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('giris-urun-select')?.value);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('giris-urun-select')?.value));
     document.getElementById('giris-oneri-raf').textContent = u ? u.raf_konumu : '--';
     document.getElementById('giris-hedef-raf').value = u ? u.raf_konumu : '';
+}
+
+function toggleYeniUrunFormu() {
+    const mevcutForm = document.getElementById('form-mal-kabul');
+    const yeniForm = document.getElementById('form-yeni-urun-kabul');
+    const btn = document.getElementById('btn-toggle-yeni-urun');
+    const baslik = document.getElementById('giris-form-baslik');
+    if (!mevcutForm || !yeniForm) return;
+
+    const acilacak = yeniForm.classList.contains('hidden');
+    mevcutForm.classList.toggle('hidden', acilacak);
+    yeniForm.classList.toggle('hidden', !acilacak);
+
+    if (btn) {
+        btn.textContent = acilacak ? '← Mevcut Ürüne Giriş' : '+ Yeni Ürün Tanımla';
+        btn.className = acilacak
+            ? 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition shrink-0'
+            : 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition shrink-0';
+    }
+    if (baslik) {
+        baslik.innerHTML = acilacak
+            ? '<i data-lucide="package-plus" class="w-4 h-4 text-orange-600"></i> Yeni Ürün Tanımla & Kabul'
+            : '<i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i> Yeni Mal Kabul Kaydı';
+        window.lucide?.createIcons();
+    }
+}
+
+async function handleYeniUrunKabul(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btn-yeni-urun-submit');
+    if (btn && btn.disabled) return;
+
+    const kategori = document.getElementById('yeni-urun-kategori').value;
+    const urunKodu = document.getElementById('yeni-urun-kod').value.trim().toUpperCase();
+    const urunAdi = document.getElementById('yeni-urun-ad').value.trim();
+    const renk = document.getElementById('yeni-urun-renk').value.trim();
+    const beden = document.getElementById('yeni-urun-beden').value.trim().toUpperCase();
+    const raf = document.getElementById('yeni-urun-raf').value.trim().toUpperCase();
+    const minStok = parseInt(document.getElementById('yeni-urun-min-stok').value);
+    const miktar = parseInt(document.getElementById('yeni-urun-miktar').value);
+    const tedarikci = document.getElementById('yeni-urun-tedarikci').value.trim();
+
+    if (!urunKodu || !urunAdi || !renk || !beden || !raf || !tedarikci || isNaN(miktar) || miktar <= 0 || isNaN(minStok) || minStok < 0) {
+        return showToast('HATA: Lütfen tüm zorunlu alanları geçerli değerlerle doldurunuz!', 'error');
+    }
+
+    if (APP_STATE.urunler.some(x => x.urun_kodu.toLowerCase() === urunKodu.toLowerCase())) {
+        return showToast('HATA: Bu ürün kodu zaten kayıtlı! Mevcut ürün üzerinden mal kabul yapınız.', 'error');
+    }
+
+    if (btn) btn.disabled = true;
+
+    try {
+        const yeniId = APP_STATE.urunler.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
+        const tamUrunAdi = urunAdi.toLowerCase().includes(renk.toLowerCase()) ? urunAdi : `${urunAdi} (${renk})`;
+        const yeniUrun = {
+            id: yeniId,
+            urun_kodu: urunKodu,
+            urun_adi: tamUrunAdi,
+            kategori,
+            alt_kategori: 'Yeni Tanım',
+            renk,
+            beden,
+            raf_konumu: raf,
+            mevcut_stok: miktar,
+            kritik_stok: minStok
+        };
+
+        const tarihSaat = formatTarihSaatTR();
+        const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Mal Kabul Personeli';
+
+        APP_STATE.urunler.push(yeniUrun);
+        APP_STATE.girisHareketleri.unshift({
+            saat: tarihSaat,
+            urunKodu: yeniUrun.urun_kodu,
+            urunAdi: yeniUrun.urun_adi,
+            miktar,
+            raf,
+            tedarikci,
+            personel: personelAd
+        });
+
+        saveState(APP_STATE);
+        refreshAllUI(false);
+
+        if (supabaseClient) {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('urunler')
+                    .insert([{
+                        urun_kodu: yeniUrun.urun_kodu,
+                        urun_adi: yeniUrun.urun_adi,
+                        kategori: yeniUrun.kategori,
+                        alt_kategori: yeniUrun.alt_kategori,
+                        renk: yeniUrun.renk,
+                        beden: yeniUrun.beden,
+                        raf_konumu: yeniUrun.raf_konumu,
+                        mevcut_stok: yeniUrun.mevcut_stok,
+                        kritik_stok: yeniUrun.kritik_stok
+                    }])
+                    .select();
+                if (!error && data && data.length > 0) {
+                    yeniUrun.id = data[0].id;
+                    saveState(APP_STATE);
+                }
+                await rpcStokIslem(yeniUrun, 'GIRIS', miktar, tedarikci, personelAd);
+            } catch (err) {
+                console.warn('Yeni ürün bulut kayıt hatası:', err);
+            }
+        }
+
+        showToast(`YENİ ÜRÜN TANIMLANDI: ${yeniUrun.urun_kodu} (+${miktar} ad.) -> ${raf}`, 'success');
+        e.target.reset();
+        toggleYeniUrunFormu();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 
 async function handleMalKabul(e) {
@@ -390,7 +535,7 @@ async function handleMalKabul(e) {
     const btn = document.getElementById('btn-mal-kabul-submit');
     if (btn && btn.disabled) return;
 
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('giris-urun-select').value));
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('giris-urun-select').value));
     const miktar = parseInt(document.getElementById('giris-miktar').value);
     const raf = (document.getElementById('giris-hedef-raf').value || (u ? u.raf_konumu : '')).trim().toUpperCase();
     const tedarikci = (document.getElementById('giris-kaynak-tedarikci')?.value || '').trim();
@@ -401,9 +546,7 @@ async function handleMalKabul(e) {
     if (btn) btn.disabled = true;
 
     try {
-        const now = new Date();
-        const tarihSaat = now.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
-                          now.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+        const tarihSaat = formatTarihSaatTR();
         const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Mal Kabul Personeli';
 
         u.mevcut_stok += miktar;
@@ -479,21 +622,81 @@ function renderGirisHareketleri() {
 
 function switchKontrolTab(tabId) {
     document.querySelectorAll('.kontrol-tab-content').forEach(el => el.classList.add('hidden'));
-    document.querySelectorAll('.kontrol-tab-btn').forEach(b => b.className = 'kontrol-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700');
+    document.querySelectorAll('.kontrol-tab-btn').forEach(b => b.className = 'kontrol-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 flex items-center gap-1.5');
     document.getElementById(`kontrol-tab-${tabId}`)?.classList.remove('hidden');
     const btn = document.getElementById(`kontrol-tab-btn-${tabId}`);
-    if (btn) btn.className = 'kontrol-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white';
+    if (btn) btn.className = 'kontrol-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white flex items-center gap-1.5';
+    if (tabId === 'min-stok') renderMinStokYonetimi();
+    window.lucide?.createIcons();
+}
+
+function renderMinStokYonetimi() {
+    const tbody = document.getElementById('min-stok-tablo-body');
+    if (!tbody) return;
+
+    const arama = (document.getElementById('min-stok-arama-input')?.value || '').trim().toLowerCase();
+    const sadeceKritik = document.getElementById('min-stok-kritik-filtre')?.checked;
+
+    const filtered = APP_STATE.urunler.filter(u => {
+        const minStok = u.kritik_stok ?? 0;
+        if (sadeceKritik && u.mevcut_stok > minStok) return false;
+        if (!arama) return true;
+        return (
+            (u.urun_kodu || '').toLowerCase().includes(arama) ||
+            (u.urun_adi || '').toLowerCase().includes(arama) ||
+            (u.raf_konumu || '').toLowerCase().includes(arama)
+        );
+    }).sort((a, b) => a.id - b.id);
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-xs text-slate-400">Kriterlere uygun ürün bulunamadı.</td></tr>';
+        return;
+    }
+
+    const canEdit = currentUser?.rolTipi === 'yonetici' ||
+                    currentUser?.rolTipi === 'kontrol' ||
+                    (Array.isArray(currentUser?.alanlar) && currentUser.alanlar.some(a => a.includes('Sayım') || a.includes('Kontrol') || a.includes('Yönetim')));
+
+    tbody.innerHTML = filtered.map(u => {
+        const minStok = u.kritik_stok ?? 0;
+        const kritikMi = u.mevcut_stok <= minStok;
+        const durumBadge = u.mevcut_stok === 0
+            ? '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold">Tükendi</span>'
+            : (kritikMi
+                ? '<span class="bg-rose-600 text-white px-2.5 py-0.5 rounded-full font-bold animate-pulse">Kritik Stok</span>'
+                : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Yeterli</span>');
+
+        const inputCell = canEdit
+            ? `<input type="number" id="kontrol-min-input-${u.id}" min="0" value="${minStok}" class="w-16 text-xs font-bold text-center border border-slate-300 rounded-lg px-2 py-1 bg-white outline-none focus:ring-2 focus:ring-amber-500">`
+            : `<span class="font-bold text-slate-600">${minStok}</span>`;
+
+        const actionCell = canEdit
+            ? `<button type="button" onclick="updateMinStok('${u.id}', 'kontrol-min-input-')" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold">Kaydet</button>`
+            : `<span class="text-[11px] text-slate-400">Salt Okunur</span>`;
+
+        return `
+            <tr class="hover:bg-slate-50 border-b border-slate-100 ${kritikMi ? 'bg-rose-50/30' : ''}">
+                <td class="p-2.5 font-mono font-bold text-godeer-blue">${u.urun_kodu}</td>
+                <td class="p-2.5 font-semibold text-slate-800">${u.urun_adi}</td>
+                <td class="p-2.5 font-mono font-bold text-orange-600">${u.raf_konumu}</td>
+                <td class="p-2.5 font-black text-slate-900">${u.mevcut_stok} ad.</td>
+                <td class="p-2.5">${inputCell}</td>
+                <td class="p-2.5">${durumBadge}</td>
+                <td class="p-2.5 text-right">${actionCell}</td>
+            </tr>
+        `;
+    }).join('');
 }
 
 function updateTransferMevcutRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('transfer-urun-select')?.value);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('transfer-urun-select')?.value));
     const el = document.getElementById('transfer-kaynak-raf');
     if (el) el.value = u ? `${u.raf_konumu} (${u.mevcut_stok} ad.)` : '';
 }
 
 async function handleRafTransfer(e) {
     e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('transfer-urun-select').value));
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('transfer-urun-select').value));
     const adet = parseInt(document.getElementById('transfer-adet').value);
     const hedefRaf = document.getElementById('transfer-hedef-raf').value.trim().toUpperCase();
     if (!u || u.raf_konumu === hedefRaf) return showToast('HATA: Hedef raf kaynak raf ile aynı olamaz!', 'error');
@@ -519,14 +722,14 @@ async function handleRafTransfer(e) {
 }
 
 function updateSayimMevcut() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('sayim-urun-select')?.value));
     const el = document.getElementById('sayim-sistem-stok');
     if (el) el.value = u ? `${u.mevcut_stok} adet` : '';
     calculateSayimFarki();
 }
 
 function calculateSayimFarki() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('sayim-urun-select')?.value));
     const val = document.getElementById('sayim-fiziki-adet')?.value;
     const badge = document.getElementById('sayim-fark-badge');
     if (!badge) return;
@@ -537,7 +740,7 @@ function calculateSayimFarki() {
 
 async function handleSayimDuzeltme(e) {
     e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('sayim-urun-select').value));
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('sayim-urun-select').value));
     const fiziki = parseInt(document.getElementById('sayim-fiziki-adet').value);
     const gerekce = document.getElementById('sayim-aciklama').value.trim();
     if (!u || isNaN(fiziki)) return;
@@ -579,7 +782,7 @@ function renderRafHaritasi(filtre = '') {
 const filterRafListesi = () => renderRafHaritasi(document.getElementById('raf-filtre-input').value);
 
 function updateCikisDetay() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('cikis-urun-select')?.value);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('cikis-urun-select')?.value));
     const rafEl = document.getElementById('cikis-raf-gosterge');
     const stokEl = document.getElementById('cikis-mevcut-stok');
     if (rafEl) rafEl.textContent = u ? u.raf_konumu : '--';
@@ -588,7 +791,7 @@ function updateCikisDetay() {
 
 async function handleStokCikis(e) {
     e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('cikis-urun-select').value));
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(document.getElementById('cikis-urun-select').value));
     const adet = parseInt(document.getElementById('cikis-adet').value);
     const magaza = document.getElementById('cikis-hedef-magaza').value;
     if (!u || adet <= 0 || adet > u.mevcut_stok) return showToast('HATA: Yetersiz stok veya geçersiz adet!', 'error');
@@ -697,7 +900,7 @@ function renderOnayTalepleri() {
 }
 
 async function onaylaTalep(id) {
-    const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
+    const talep = APP_STATE.onayTalepleri.find(t => String(t.id) === String(id));
     if (talep) {
         talep.durum = 'ONAYLANDI';
         talep.islemTarihi = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' (Onaylandı)';
@@ -711,7 +914,7 @@ async function onaylaTalep(id) {
 }
 
 async function reddetTalep(id) {
-    const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
+    const talep = APP_STATE.onayTalepleri.find(t => String(t.id) === String(id));
     if (talep) {
         talep.durum = 'REDDEDILDI';
         talep.islemTarihi = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' (Reddedildi)';
@@ -794,8 +997,8 @@ function renderPersoneller() {
                 ${alanListesi}
             </td>
             <td class="p-2.5 text-right space-x-2">
-                <button onclick="openEditUserModal(${p.id})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs">Düzenle</button>
-                ${p.username !== 'yonetici' ? `<button onclick="silPersonel(${p.id})" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Sil</button>` : ''}
+                <button onclick="openEditUserModal('${p.id}')" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs">Düzenle</button>
+                ${p.username !== 'yonetici' ? `<button onclick="silPersonel('${p.id}')" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Sil</button>` : ''}
             </td>
         </tr>
     `;
@@ -872,8 +1075,7 @@ async function handleYeniPersonel(event) {
                 .insert([{ ad, username, sifre, rol, alanlar, rol_tipi: rolTipi }])
                 .select();
             if (!error && data && data.length > 0) {
-                // Supabase'in ürettiği gerçek ID ile güncelle
-                const idx = APP_STATE.personeller.findIndex(p => p.id === yeniId);
+                const idx = APP_STATE.personeller.findIndex(p => String(p.id) === String(yeniId));
                 if (idx !== -1) {
                     APP_STATE.personeller[idx].id = data[0].id;
                     saveState(APP_STATE);
@@ -892,7 +1094,7 @@ async function handleYeniPersonel(event) {
 }
 
 async function silPersonel(id) {
-    APP_STATE.personeller = APP_STATE.personeller.filter(p => p.id !== id);
+    APP_STATE.personeller = APP_STATE.personeller.filter(p => String(p.id) !== String(id));
     saveState(APP_STATE);
     renderPersoneller();
     refreshAllUI(false);
@@ -904,7 +1106,7 @@ async function silPersonel(id) {
 }
 
 function openEditUserModal(id) {
-    const user = APP_STATE.personeller.find(p => p.id === id);
+    const user = APP_STATE.personeller.find(p => String(p.id) === String(id));
     if (!user) return;
     document.getElementById('edit-user-id').value = user.id;
     document.getElementById('edit-user-ad').value = user.ad;
@@ -919,11 +1121,11 @@ function closeEditUserModal() {
 
 async function handleSaveEditUser(event) {
     event.preventDefault();
-    const id = parseInt(document.getElementById('edit-user-id').value);
+    const id = document.getElementById('edit-user-id').value;
     const newUsername = document.getElementById('edit-user-username').value.trim().toLowerCase();
     const newSifre = document.getElementById('edit-user-sifre').value.trim();
 
-    const user = APP_STATE.personeller.find(p => p.id === id);
+    const user = APP_STATE.personeller.find(p => String(p.id) === String(id));
     if (!user) return;
 
     user.username = newUsername;
@@ -1011,7 +1213,7 @@ function renderKatalog(list = APP_STATE.urunler) {
         const minStokCell = isYonetici
             ? `<div class="flex items-center gap-1">
                     <input type="number" id="min-stok-input-${u.id}" min="0" value="${minStok}" class="w-14 text-xs font-bold text-center border border-slate-300 rounded-lg px-1.5 py-1 bg-white outline-none focus:ring-2 focus:ring-indigo-500">
-                    <button onclick="updateMinStok(${u.id})" title="Min. Stok Kaydet" class="bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded-lg text-[10px] font-bold">Kaydet</button>
+                    <button onclick="updateMinStok('${u.id}')" title="Min. Stok Kaydet" class="bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded-lg text-[10px] font-bold">Kaydet</button>
                </div>`
             : `<span class="font-bold text-slate-600">${minStok}</span>`;
 
@@ -1030,18 +1232,21 @@ function renderKatalog(list = APP_STATE.urunler) {
     }).join('');
 }
 
-async function updateMinStok(urunId) {
-    if (currentUser?.rolTipi !== 'yonetici') {
-        return showToast('YETKİ HATASI: Minimum stok seviyesini sadece Depo Müdürü / Yönetici değiştirebilir!', 'error');
+async function updateMinStok(urunId, inputPrefix = 'min-stok-input-') {
+    const canEdit = currentUser?.rolTipi === 'yonetici' ||
+                    currentUser?.rolTipi === 'kontrol' ||
+                    (Array.isArray(currentUser?.alanlar) && currentUser.alanlar.some(a => a.includes('Sayım') || a.includes('Kontrol') || a.includes('Yönetim')));
+    if (!canEdit) {
+        return showToast('YETKİ HATASI: Minimum stok seviyesini değiştirme yetkiniz bulunmuyor!', 'error');
     }
-    const input = document.getElementById(`min-stok-input-${urunId}`);
+    const input = document.getElementById(`${inputPrefix}${urunId}`);
     if (!input) return;
     const yeniMin = parseInt(input.value);
     if (isNaN(yeniMin) || yeniMin < 0) {
         return showToast('HATA: Minimum stok seviyesi negatif (-) olamaz!', 'error');
     }
 
-    const u = APP_STATE.urunler.find(x => x.id === urunId);
+    const u = APP_STATE.urunler.find(x => String(x.id) === String(urunId));
     if (!u) return;
 
     u.kritik_stok = yeniMin;
@@ -1053,7 +1258,7 @@ async function updateMinStok(urunId) {
             const { error } = await supabaseClient
                 .from('urunler')
                 .update({ kritik_stok: yeniMin })
-                .eq('id', urunId);
+                .eq('id', u.id);
             if (error) console.warn('Min stok Supabase güncelleme hatası:', error.message);
         } catch (e) {}
     }
