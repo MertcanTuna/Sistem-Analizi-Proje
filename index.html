@@ -173,10 +173,17 @@
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <!-- Giriş Formu -->
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                        <h3 class="font-bold text-xs text-slate-700 mb-3 flex items-center gap-1.5 uppercase tracking-wider">
-                            <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
-                            Yeni Mal Kabul Kaydı
-                        </h3>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <h3 id="giris-form-baslik" class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
+                                <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
+                                Yeni Mal Kabul Kaydı
+                            </h3>
+                            <button type="button" id="btn-toggle-yeni-urun" onclick="toggleYeniUrunFormu()" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition shrink-0">
+                                + Yeni Ürün Tanımla
+                            </button>
+                        </div>
+
+                        <!-- Mevcut Kayıtlı Ürüne Mal Kabul Formu -->
                         <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" class="space-y-3">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Seç (Format: Cinsiyet/Kategori/Renk/Beden)</label>
@@ -205,6 +212,67 @@
                             <button type="submit" id="btn-mal-kabul-submit" class="w-full bg-godeer-blue hover:bg-blue-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
                                 <i data-lucide="check" class="w-4 h-4 text-orange-400"></i>
                                 <span>Fiziki Kabulü Onayla & Rafa Yerleştir</span>
+                            </button>
+                        </form>
+
+                        <!-- Stokta Tanımlanmamış Yepyeni Ürün Tanımlama & Kabul Formu -->
+                        <form id="form-yeni-urun-kabul" onsubmit="handleYeniUrunKabul(event)" class="space-y-3 hidden">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori <span class="text-rose-500">*</span></label>
+                                    <select id="yeni-urun-kategori" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                        <option value="Kadın">Kadın</option>
+                                        <option value="Erkek">Erkek</option>
+                                        <option value="Çocuk">Çocuk</option>
+                                        <option value="Bebek">Bebek</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Kodu <span class="text-rose-500">*</span></label>
+                                    <input type="text" id="yeni-urun-kod" required placeholder="Örn: W/TSH/BLK/M" class="w-full text-xs font-mono uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Adı <span class="text-rose-500">*</span></label>
+                                <input type="text" id="yeni-urun-ad" required placeholder="Örn: Oversize Pamuklu Tişört" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Renk <span class="text-rose-500">*</span></label>
+                                    <input type="text" id="yeni-urun-renk" required placeholder="Örn: Siyah" class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Beden <span class="text-rose-500">*</span></label>
+                                    <input type="text" id="yeni-urun-beden" required placeholder="Örn: M" class="w-full text-xs uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Raf Ataması <span class="text-rose-500">*</span></label>
+                                    <input type="text" id="yeni-urun-raf" required placeholder="Örn: A-01-05" class="w-full text-xs font-mono uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Min. Stok Eşiği <span class="text-rose-500">*</span></label>
+                                    <input type="number" id="yeni-urun-min-stok" min="0" value="10" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">İlk Kabul Miktarı (Adet) <span class="text-rose-500">*</span></label>
+                                <input type="number" id="yeni-urun-miktar" min="1" required placeholder="Örn: 40" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Malın Nereden Geldiği (Tedarikçi / Kaynak) <span class="text-rose-500">*</span></label>
+                                <input type="text" id="yeni-urun-tedarikci" required placeholder="Örn: Denizli Dokuma A.Ş." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                            </div>
+
+                            <button type="submit" id="btn-yeni-urun-submit" class="w-full bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
+                                <i data-lucide="package-plus" class="w-4 h-4"></i>
+                                <span>Yeni Ürünü Tanımla & Stoğa Al</span>
                             </button>
                         </form>
                     </div>
@@ -238,7 +306,7 @@
             </div>
 
             <!-- ========================================================================= -->
-            <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA)                     -->
+            <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA, MİNİMUM STOK)      -->
             <!-- ========================================================================= -->
             <div id="view-kontrol" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-amber-700 to-amber-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
@@ -247,13 +315,13 @@
                             <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
                             Stok Kontrol, Sayım ve Raf Yönetimi
                         </h2>
-                        <p class="text-xs text-amber-200 mt-0.5">Raflar arası transfer, fiziki sayım farkı düzeltme ve raf uyuşmazlık kontrolü</p>
+                        <p class="text-xs text-amber-200 mt-0.5">Raflar arası transfer, fiziki sayım farkı düzeltme, raf kontrol ve minimum stok seviyeleri</p>
                     </div>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
                 </div>
 
                 <!-- Kontrol Alt Sekmeleri -->
-                <div class="flex gap-2 border-b border-slate-200 pb-2">
+                <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
                     <button onclick="switchKontrolTab('transfer')" id="kontrol-tab-btn-transfer" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white flex items-center gap-1.5">
                         <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Raflar Arası Transfer
                     </button>
@@ -262,6 +330,9 @@
                     </button>
                     <button onclick="switchKontrolTab('raf-haritasi')" id="kontrol-tab-btn-raf-haritasi" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
                         <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Sorgulama & Uyuşmazlık
+                    </button>
+                    <button onclick="switchKontrolTab('min-stok')" id="kontrol-tab-btn-min-stok" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Minimum Stok Seviyesi
                     </button>
                 </div>
 
@@ -383,6 +454,39 @@
                         <input type="text" id="raf-filtre-input" onkeyup="filterRafListesi()" placeholder="Raf Ara (Örn: A-01-01)..." class="text-xs border rounded-lg px-3 py-1.5 outline-none">
                     </div>
                     <div id="raf-kartlari-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+                </div>
+
+                <!-- Tab 4: Minimum Stok Seviyesi Belirleme -->
+                <div id="kontrol-tab-min-stok" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-xs text-slate-700 uppercase">Ürün Bazlı Minimum Stok Seviyesi Belirleme</h3>
+                            <p class="text-[11px] text-slate-500">Kritik stok uyarı eşiğini ürün bazında belirleyin (Negatif değer girilemez)</p>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="min-stok-arama-input" oninput="renderMinStokYonetimi()" placeholder="Ürün kodu, adı veya raf ara..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
+                            <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded-lg cursor-pointer select-none shrink-0">
+                                <input type="checkbox" id="min-stok-kritik-filtre" onchange="renderMinStokYonetimi()" class="rounded text-rose-600">
+                                <span class="text-[11px] font-bold text-rose-700">Sadece Kritik</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto terminal-scroll max-h-96">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 font-semibold border-b">
+                                <tr>
+                                    <th class="p-2.5">Ürün Kodu</th>
+                                    <th class="p-2.5">Ürün Adı</th>
+                                    <th class="p-2.5">Raf</th>
+                                    <th class="p-2.5">Mevcut Stok</th>
+                                    <th class="p-2.5">Min. Stok Eşiği</th>
+                                    <th class="p-2.5">Durum</th>
+                                    <th class="p-2.5 text-right">İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="min-stok-tablo-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
