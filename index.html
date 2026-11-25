@@ -190,6 +190,11 @@
                                 <input type="number" id="giris-miktar" min="1" required placeholder="Örn: 25" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 outline-none">
                             </div>
 
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Malın Nereden Geldiği (Tedarikçi / Kaynak) <span class="text-rose-500">*</span></label>
+                                <input type="text" id="giris-kaynak-tedarikci" required placeholder="Örn: Merkez Tekstil A.Ş. / İzmir Fabrika" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                            </div>
+
                             <!-- Sabit Ürün Raf Bilgisi (Otomatik Atanır) -->
                             <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl flex items-center justify-between">
                                 <span class="text-xs text-blue-900 font-semibold">Ürünün Atanacağı Raf Konumu:</span>
@@ -197,7 +202,7 @@
                                 <input type="hidden" id="giris-hedef-raf" value="">
                             </div>
 
-                            <button type="submit" class="w-full bg-godeer-blue hover:bg-blue-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
+                            <button type="submit" id="btn-mal-kabul-submit" class="w-full bg-godeer-blue hover:bg-blue-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
                                 <i data-lucide="check" class="w-4 h-4 text-orange-400"></i>
                                 <span>Fiziki Kabulü Onayla & Rafa Yerleştir</span>
                             </button>
@@ -205,28 +210,29 @@
                     </div>
 
                     <!-- Giriş Hareketleri -->
-                    <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                        <div class="flex items-center justify-between mb-3">
+                    <div class="lg:col-span-2 bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
                                 <i data-lucide="history" class="w-4 h-4 text-emerald-600"></i>
                                 Son Mal Kabul Hareketleri
                             </h3>
                             <span class="text-xs text-slate-500">Bugünkü Giriş: <strong id="bugun-giris-toplam" class="text-emerald-700">0 adet</strong></span>
                         </div>
-                        <div class="overflow-x-auto terminal-scroll max-h-80">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 font-semibold border-b">
-                                    <tr>
-                                        <th class="p-2.5">Saat</th>
-                                        <th class="p-2.5">Ürün Kodu & Adı</th>
-                                        <th class="p-2.5">Miktar</th>
-                                        <th class="p-2.5">Yerleştirilen Raf</th>
-                                        <th class="p-2.5">Personel</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="giris-hareket-tablo" class="divide-y divide-slate-100"></tbody>
-                            </table>
+
+                        <!-- Anlık Arama ve Filtreleme Barı -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <input type="text" id="giris-log-arama" oninput="renderGirisHareketleri()" placeholder="Ürün, kod veya tedarikçi ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+                            <input type="text" id="giris-log-tarih" oninput="renderGirisHareketleri()" placeholder="Tarih (GG.AA.YYYY)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+                            <select id="giris-log-depo" onchange="renderGirisHareketleri()" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="">Tüm Depo / Raflar</option>
+                                <option value="A-">A Blok (Kadın)</option>
+                                <option value="B-">B Blok (Erkek)</option>
+                                <option value="C-">C Blok (Çocuk)</option>
+                                <option value="D-">D Blok (Bebek)</option>
+                            </select>
                         </div>
+
+                        <div id="giris-hareket-tablo" class="space-y-2 max-h-96 overflow-y-auto terminal-scroll"></div>
                     </div>
                 </div>
             </div>
@@ -632,10 +638,16 @@
                     </div>
                 </div>
 
-                <!-- Arama Çubuğu -->
-                <div class="relative">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                    <input type="text" id="katalog-arama-input" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W/COAT/BLK/M), ad veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                <!-- Arama Çubuğu ve Kritik Stok Filtresi -->
+                <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="text" id="katalog-arama-input" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W/COAT/BLK/M), ad veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <label class="flex items-center gap-2 px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl cursor-pointer select-none shrink-0">
+                        <input type="checkbox" id="katalog-kritik-filtre" onchange="renderKatalog()" class="rounded text-rose-600 focus:ring-rose-500">
+                        <span class="text-xs font-bold text-rose-700">Sadece Kritik Stokları Göster</span>
+                    </label>
                 </div>
 
                 <!-- Tablo -->
@@ -649,6 +661,7 @@
                                 <th class="p-3">Beden</th>
                                 <th class="p-3">Raf Konumu</th>
                                 <th class="p-3">Mevcut Stok</th>
+                                <th class="p-3">Min. Stok</th>
                                 <th class="p-3">Stok Durumu</th>
                             </tr>
                         </thead>
