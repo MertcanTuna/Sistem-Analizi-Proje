@@ -1254,13 +1254,15 @@ async function updateMinStok(urunId, inputPrefix = 'min-stok-input-') {
     refreshAllUI(false);
 
     if (supabaseClient) {
-        try {
-            const { error } = await supabaseClient
-                .from('urunler')
-                .update({ kritik_stok: yeniMin })
-                .eq('id', u.id);
-            if (error) console.warn('Min stok Supabase güncelleme hatası:', error.message);
-        } catch (e) {}
+        const { data, error } = await supabaseClient.rpc('wms_kritik_stok_guncelle', {
+            p_urun_kodu: u.urun_kodu,
+            p_kritik_stok: yeniMin
+        });
+        if (error || (data && data.ok === false)) {
+            const msg = error ? error.message : data.hata;
+            return showToast(`Bulut Kayıt Hatası: ${msg}`, 'error');
+        }
+        await syncFromSupabase(true);
     }
 
     showToast(`${u.urun_adi} için minimum stok seviyesi ${yeniMin} olarak güncellendi.`, 'success');
