@@ -19,7 +19,21 @@ function generate400Products() {
     };
     const KATEGORILER = [
         { ad: 'Kadın', h: 'K', raf: 'A', tipler: [[1,'Üst Giyim','Basic Tişört'],[1,'Üst Giyim','V Yaka Bluz'],[1,'Üst Giyim','Poplin Gömlek'],[1,'Üst Giyim','Keten Gömlek'],[2,'Triko & Sweat','Fitilli Kazak'],[2,'Triko & Sweat','Kapüşonlu Sweatshirt'],[3,'Alt Giyim','Straight Jean'],[3,'Alt Giyim','Palazzo Pantolon'],[4,'Elbise & Tulum','Şifon Elbise'],[5,'Dış Giyim','Kuşaklı Trençkot']] },
-        { ad: 'Erkek', h: 'E', raf: 'B', tipler: [[1,'Üst Giyim','Pamuklu Tişört'],[1,'Üst Giyim','Polo Tişört'],[1,'Üst Giyim','Oxford Gömlek'],[1,'Üst Giyim','Oduncu Gömleği'],[2,'Triko & Sweat','Merinos Kazak'],[2,'Triko & Sweat','Şardonlu Sweatshirt'],[3,'Alt Giyim','Chino Pantolon'],[3,'Alt Giyim','Slim Jean'],[4,'Takım & Pijama','Klasik Takım Elbise'],[5,'Dış Giyim','Şişme Mont']] },
+        { ad: 'Erkek', h: 'E', raf: 'B', tipler: [
+            [1,'Mont | Ceket','Kapüşonlu Şişme Mont | Ceket'],
+            [2,'Trençkot | Yağmurluk','Kruvaze Trençkot | Yağmurluk'],
+            [3,'Kazak | Hırka','Bisiklet Yaka Kazak | Hırka'],
+            [4,'Sweatshirt','Fermuarlı Kapüşonlu Sweatshirt'],
+            [5,'Tişört','Basic %100 Pamuklu Tişört'],
+            [6,'Gömlek','Klasik Oxford Gömlek'],
+            [7,'Jean','Slim Fit Jean Pantolon'],
+            [8,'Pantolon','Casual Chino Pantolon'],
+            [9,'Eşofman Altı','Lastikli Paça Eşofman Altı'],
+            [10,'Spor Giyim','Dry-Fit Antrenman Spor Giyim'],
+            [11,'Takım Elbise','Slim Fit Klasik Takım Elbise'],
+            [12,'Uyumlu Setler','Triko Eşofman Uyumlu Set'],
+            [13,'Şort | Bermuda','Kargo Cepli Keten Şort | Bermuda']
+        ] },
         { ad: 'Çocuk', h: 'C', raf: 'C', tipler: [[1,'Üst Giyim','Baskılı Çocuk Tişört'],[1,'Üst Giyim','Okul Gömleği'],[2,'Triko & Sweat','Çizgili Çocuk Triko'],[2,'Triko & Sweat','Kulaklı Peluş Sweatshirt'],[3,'Alt Giyim','Esnek Çocuk Tayt'],[3,'Alt Giyim','Kargo Jogger Pantolon'],[4,'Elbise & Tulum','Tül Prenses Elbise'],[4,'Elbise & Tulum','Kot Bahçıvan Tulum'],[5,'Dış Giyim','Su Geçirmez Kayak Montu'],[6,'Ayakkabı & Aksesuar','Işıklı Spor Ayakkabı']] },
         { ad: 'Bebek', h: 'B', raf: 'D', tipler: [[1,'Üst Giyim','Organik Çıtçıtlı Body'],[1,'Üst Giyim','Kruvaze Bebek Zıbın'],[2,'Triko & Sweat','Örgü Bebek Hırkası'],[2,'Triko & Sweat','Polar Bebek Sweatshirt'],[3,'Alt Giyim','Patikli Bebek Pantolon'],[3,'Alt Giyim','Müslin Bloomer Şort'],[4,'Tulum & Takım','Peluş Kulaklı Tulum'],[4,'Tulum & Takım','Hastane Çıkışı Seti'],[5,'Dış Giyim','Kapitone Bebek Montu'],[6,'Ayakkabı & Patik','İlk Adım Pandufu']] }
     ];
