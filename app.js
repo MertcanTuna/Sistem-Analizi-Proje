@@ -247,11 +247,39 @@ function quickFillLogin(username, pass) {
     handleLogin();
 }
 
-function handleLogin(event) {
+async function handleLogin(event) {
     if (event) event.preventDefault();
     const uInput = (document.getElementById('login-username')?.value || '').trim().toLowerCase();
     const pInput = (document.getElementById('login-password')?.value || '').trim();
-    const user = APP_STATE.personeller.find(p => p.username.toLowerCase() === uInput && String(p.sifre) === pInput);
+    let user = APP_STATE.personeller.find(p => p.username.toLowerCase() === uInput && String(p.sifre) === pInput);
+
+    // Lokal listede yoksa anlık olarak Supabase bulut veritabanından kontrol et (başka PC / mobil için)
+    if (!user && supabaseClient) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('personeller')
+                .select('*')
+                .ilike('username', uInput)
+                .eq('sifre', pInput)
+                .limit(1);
+            if (!error && data && data.length > 0) {
+                const x = data[0];
+                user = {
+                    id: x.id,
+                    ad: x.ad,
+                    username: x.username,
+                    sifre: x.sifre,
+                    rol: x.rol,
+                    alanlar: Array.isArray(x.alanlar) ? x.alanlar : [],
+                    rolTipi: x.rol_tipi || 'ozel'
+                };
+                APP_STATE.personeller.push(user);
+                saveState(APP_STATE);
+            }
+        } catch (e) {
+            console.warn('Supabase login sorgu hatası:', e);
+        }
+    }
 
     if (!user) {
         showToast('HATA: Kullanıcı adı veya şifre hatalı!', 'error');
