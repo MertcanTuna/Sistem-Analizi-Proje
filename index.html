@@ -190,14 +190,11 @@
                                 <input type="number" id="giris-miktar" min="1" required placeholder="Örn: 25" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 outline-none">
                             </div>
 
-                            <!-- Akıllı Raf Önerisi (Konumlandırma) -->
-                            <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl space-y-1">
-                                <div class="flex items-center justify-between text-xs text-blue-900 font-semibold">
-                                    <span>Önerilen Raf Konumu:</span>
-                                    <span id="giris-oneri-raf" class="font-bold text-sm text-godeer-blue">--</span>
-                                </div>
-                                <label class="block text-[11px] text-slate-500">Yerleştirilen Hedef Raf:</label>
-                                <input type="text" id="giris-hedef-raf" required placeholder="Örn: A-01-01" class="w-full text-xs font-mono font-bold uppercase border border-blue-300 rounded-lg px-2.5 py-1.5 bg-white text-blue-900 outline-none">
+                            <!-- Sabit Ürün Raf Bilgisi (Otomatik Atanır) -->
+                            <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl flex items-center justify-between">
+                                <span class="text-xs text-blue-900 font-semibold">Ürünün Atanacağı Raf Konumu:</span>
+                                <span id="giris-oneri-raf" class="font-mono font-black text-sm text-godeer-blue bg-white px-2.5 py-1 rounded-lg border border-blue-200">--</span>
+                                <input type="hidden" id="giris-hedef-raf" value="">
                             </div>
 
                             <button type="submit" class="w-full bg-godeer-blue hover:bg-blue-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
@@ -293,13 +290,27 @@
                         </form>
                     </div>
 
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-2">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase">Sistem Kötü Durum Doğrulaması</h3>
-                        <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
-                            <p class="font-bold">⚠️ Otomatik Engellenen Hatalar:</p>
-                            <p>&bull; Kaynak ve Hedef raf aynı seçilemez.</p>
-                            <p>&bull; Rafta olan mevcut adetten fazla transfer yapılamaz.</p>
-                            <p>&bull; Yapılan her transfer anında diğer tüm çalışan ekranlarına ve yöneticinin paneline yansır.</p>
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <h3 class="font-bold text-xs text-slate-700 uppercase flex items-center gap-1.5">
+                            <i data-lucide="history" class="w-4 h-4 text-amber-600"></i>
+                            Geçmiş Transfer Hareketleri
+                        </h3>
+                        <div class="overflow-x-auto terminal-scroll max-h-60">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                    <tr>
+                                        <th class="p-2">Saat</th>
+                                        <th class="p-2">Ürün</th>
+                                        <th class="p-2">Kaynak &rarr; Hedef</th>
+                                        <th class="p-2">Adet</th>
+                                        <th class="p-2">Personel</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transfer-log-tablo" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <div class="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900">
+                            <strong>⚠️ Kural:</strong> Kaynak ve Hedef raf aynı olamaz, mevcut stoktan fazla transfer yapılamaz.
                         </div>
                     </div>
                 </div>
@@ -350,6 +361,7 @@
                                         <th class="p-2">Eski &rarr; Yeni</th>
                                         <th class="p-2">Fark</th>
                                         <th class="p-2">Gerekçe</th>
+                                        <th class="p-2">Personel</th>
                                     </tr>
                                 </thead>
                                 <tbody id="sayim-log-tablo" class="divide-y divide-slate-100"></tbody>
@@ -531,7 +543,14 @@
                             </h3>
                             <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Onay Bekliyor</span>
                         </div>
-                        <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-72 overflow-y-auto terminal-scroll"></div>
+                        <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-60 overflow-y-auto terminal-scroll"></div>
+                        <div class="pt-3 border-t border-slate-100">
+                            <h4 class="font-bold text-[11px] text-slate-500 uppercase mb-2 flex items-center gap-1">
+                                <i data-lucide="history" class="w-3.5 h-3.5 text-slate-400"></i>
+                                Tedarik & Onay İşlem Geçmişi
+                            </h4>
+                            <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-40 overflow-y-auto terminal-scroll text-[11px]"></div>
+                        </div>
                     </div>
 
                     <!-- Kritik Stok Takibi -->
@@ -765,6 +784,37 @@
                     <input type="text" id="edit-user-sifre" required class="w-full border rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
                 <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-2 rounded-xl mt-2">Güncelle ve Kaydet</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: TEDARİK İSTEĞİ OLUŞTURMA -->
+    <div id="modal-tedarik" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 border border-slate-200">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i data-lucide="package-plus" class="w-4 h-4 text-rose-600"></i>
+                    Merkez Tedarik İsteği Oluştur
+                </h4>
+                <button onclick="closeTedarikModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="handleTedarikGonder(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Ürün Kodu / Adı</label>
+                    <input type="text" id="tedarik-urun-bilgi" required placeholder="Örn: M/COAT/BLK/L - Şişme Mont" class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">İstenen Miktar (Adet)</label>
+                    <input type="number" id="tedarik-miktar" min="1" required placeholder="Örn: 50" class="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Talep Açıklaması / Not</label>
+                    <input type="text" id="tedarik-not" placeholder="Örn: Kritik stok altına düştü, acil tedarik" class="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeTedarikModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
+                    <button type="submit" class="w-2/3 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl transition shadow">Tedarik Talebini Gönder</button>
+                </div>
             </form>
         </div>
     </div>

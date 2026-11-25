@@ -314,6 +314,7 @@ function refreshAllUI(preserveSelections = false) {
     renderGirisHareketleri();
     renderCikisHareketleri();
     renderSayimHareketleri();
+    renderTransferHareketleri();
     renderRafHaritasi(document.getElementById('raf-filtre-input')?.value || '');
     renderOnayTalepleri();
     renderPersoneller();
@@ -396,7 +397,16 @@ async function handleRafTransfer(e) {
 
     const personelAd = currentUser?.ad || 'Stok Kontrol';
     const eski = u.raf_konumu; u.raf_konumu = hedefRaf;
-    saveState(APP_STATE); refreshAllUI(false);
+    if (!APP_STATE.transferHareketleri) APP_STATE.transferHareketleri = [];
+    APP_STATE.transferHareketleri.unshift({
+        saat: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+        urun: u.urun_adi,
+        kaynak: eski,
+        hedef: hedefRaf,
+        adet: adet,
+        personel: personelAd
+    });
+    saveState(APP_STATE); refreshAllUI(false); renderTransferHareketleri();
 
     await rpcStokIslem(u, 'TRANSFER', adet, null, personelAd);
 
@@ -430,7 +440,7 @@ async function handleSayimDuzeltme(e) {
 
     const personelAd = currentUser?.ad || 'Sayım Personeli';
     const eski = u.mevcut_stok, fark = fiziki - eski; u.mevcut_stok = fiziki;
-    APP_STATE.sayimHareketleri.unshift({ tarih: 'Bugün ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urun: u.urun_adi, eski, yeni: fiziki, fark, gerekce });
+    APP_STATE.sayimHareketleri.unshift({ tarih: 'Bugün ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), urun: u.urun_adi, eski, yeni: fiziki, fark, gerekce, personel: personelAd });
     saveState(APP_STATE); refreshAllUI(false);
 
     await rpcStokIslem(u, 'SAYIM_DUZELTME', fark, null, personelAd);
@@ -439,10 +449,21 @@ async function handleSayimDuzeltme(e) {
     e.target.reset();
 }
 
+function renderTransferHareketleri() {
+    const el = document.getElementById('transfer-log-tablo');
+    if (!el) return;
+    const list = APP_STATE.transferHareketleri || [];
+    if (list.length === 0) {
+        el.innerHTML = '<tr><td colspan="5" class="p-3 text-center text-slate-400">Henüz transfer hareketi yok</td></tr>';
+        return;
+    }
+    el.innerHTML = list.map(t => `<tr class="hover:bg-slate-50"><td class="p-2 text-slate-500">${t.saat}</td><td class="p-2 font-semibold">${t.urun}</td><td class="p-2 font-mono text-[11px]"><span class="text-slate-500">${t.kaynak}</span> &rarr; <strong class="text-amber-700">${t.hedef}</strong></td><td class="p-2 font-bold">${t.adet} ad.</td><td class="p-2 text-slate-600">${t.personel || '-'}</td></tr>`).join('');
+}
+
 function renderSayimHareketleri() {
     const el = document.getElementById('sayim-log-tablo');
     if (!el) return;
-    el.innerHTML = APP_STATE.sayimHareketleri.map(s => `<tr class="hover:bg-slate-50"><td class="p-2 text-slate-500">${s.tarih}</td><td class="p-2 font-semibold">${s.urun}</td><td class="p-2">${s.eski} &rarr; <strong>${s.yeni}</strong></td><td class="p-2 font-bold ${s.fark < 0 ? 'text-rose-600' : 'text-blue-600'}">${s.fark > 0 ? '+' : ''}${s.fark}</td><td class="p-2 italic text-slate-500">${s.gerekce}</td></tr>`).join('');
+    el.innerHTML = APP_STATE.sayimHareketleri.map(s => `<tr class="hover:bg-slate-50"><td class="p-2 text-slate-500">${s.tarih}</td><td class="p-2 font-semibold">${s.urun}</td><td class="p-2">${s.eski} &rarr; <strong>${s.yeni}</strong></td><td class="p-2 font-bold ${s.fark < 0 ? 'text-rose-600' : 'text-blue-600'}">${s.fark > 0 ? '+' : ''}${s.fark}</td><td class="p-2 italic text-slate-500">${s.gerekce}</td><td class="p-2 text-slate-600">${s.personel || '-'}</td></tr>`).join('');
 }
 
 function renderRafHaritasi(filtre = '') {
@@ -520,33 +541,54 @@ function updateYoneticiKPI() {
 
 function renderOnayTalepleri() {
     const container = document.getElementById('onay-talepleri-listesi');
-    if (!container) return;
-    const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE');
+    if (container) {
+        const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE');
 
-    if (bekleyenler.length === 0) {
-        container.innerHTML = '<p class="text-xs text-slate-400 italic py-3 text-center">Bekleyen onay talebi bulunmuyor.</p>';
-        return;
+        if (bekleyenler.length === 0) {
+            container.innerHTML = '<p class="text-xs text-slate-400 italic py-3 text-center">Bekleyen onay talebi bulunmuyor.</p>';
+        } else {
+            container.innerHTML = bekleyenler.map(t => `
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
+                    <div>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded ${t.tip === 'MAGAZA_TALEBI' ? 'bg-blue-100 text-blue-800' : (t.tip === 'TEDARIK_TALEBI' ? 'bg-rose-100 text-rose-800' : (t.tip === 'FABRIKA_IADE' ? 'bg-amber-100 text-amber-800' : 'bg-purple-100 text-purple-800'))}">
+                            ${t.tip === 'MAGAZA_TALEBI' ? 'Mağaza Talebi' : (t.tip === 'TEDARIK_TALEBI' ? 'Tedarik İsteği' : (t.tip === 'FABRIKA_IADE' ? 'Fabrika İadesi' : 'Sezon Dönüşü'))}
+                        </span>
+                        <h5 class="font-bold text-xs text-slate-800 mt-1">${t.baslik}</h5>
+                        <p class="text-[11px] text-slate-600">${t.urun} &bull; <strong class="text-slate-800">${t.miktar} Adet</strong> &bull; <span class="text-slate-400">${t.tarih}</span></p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="onaylaTalep(${t.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
+                            <i data-lucide="check" class="w-3.5 h-3.5"></i> Onayla
+                        </button>
+                        <button onclick="reddetTalep(${t.id})" class="bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i> Reddet
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
     }
 
-    container.innerHTML = bekleyenler.map(t => `
-        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
-            <div>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded ${t.tip === 'MAGAZA_TALEBI' ? 'bg-blue-100 text-blue-800' : (t.tip === 'FABRIKA_IADE' ? 'bg-amber-100 text-amber-800' : 'bg-purple-100 text-purple-800')}">
-                    ${t.tip === 'MAGAZA_TALEBI' ? 'Mağaza Talebi' : (t.tip === 'FABRIKA_IADE' ? 'Fabrika İadesi' : 'Sezon Dönüşü')}
-                </span>
-                <h5 class="font-bold text-xs text-slate-800 mt-1">${t.baslik}</h5>
-                <p class="text-[11px] text-slate-600">${t.urun} &bull; <strong class="text-slate-800">${t.miktar} Adet</strong> &bull; <span class="text-slate-400">${t.tarih}</span></p>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button onclick="onaylaTalep(${t.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
-                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Onayla
-                </button>
-                <button onclick="reddetTalep(${t.id})" class="bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">
-                    <i data-lucide="x" class="w-3.5 h-3.5"></i> Reddet
-                </button>
-            </div>
-        </div>
-    `).join('');
+    const gecmisEl = document.getElementById('onay-gecmis-listesi');
+    if (gecmisEl) {
+        const gecmis = APP_STATE.onayTalepleri.filter(t => t.durum !== 'BEKLEMEDE');
+        if (gecmis.length === 0) {
+            gecmisEl.innerHTML = '<p class="text-[11px] text-slate-400 italic py-2">Henüz sonuçlanan bir onay veya tedarik işlemi yok.</p>';
+        } else {
+            gecmisEl.innerHTML = gecmis.map(t => `
+                <div class="p-2 rounded-lg border border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+                    <div class="truncate">
+                        <span class="font-semibold text-slate-700">${t.urun}</span>
+                        <span class="text-slate-500"> (${t.miktar} ad.)</span>
+                        <span class="text-slate-400 ml-1">&bull; ${t.islemTarihi || t.tarih}</span>
+                    </div>
+                    <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded ${t.durum === 'ONAYLANDI' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                        ${t.durum === 'ONAYLANDI' ? 'ONAYLANDI' : 'REDDEDİLDİ'}
+                    </span>
+                </div>
+            `).join('');
+        }
+    }
     window.lucide?.createIcons();
 }
 
@@ -554,12 +596,13 @@ async function onaylaTalep(id) {
     const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
     if (talep) {
         talep.durum = 'ONAYLANDI';
+        talep.islemTarihi = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' (Onaylandı)';
         saveState(APP_STATE);
         refreshAllUI(false);
         if (supabaseClient) {
             try { await supabaseClient.rpc('wms_talep_durum', { p_id: id, p_durum: 'ONAYLANDI' }); } catch (e) {}
         }
-        showToast(`ONAYLANDI: "${talep.baslik}" talebi için onay verildi, sevkiyata aktarıldı.`, 'success');
+        showToast(`ONAYLANDI: "${talep.baslik}" talebi için onay verildi.`, 'success');
     }
 }
 
@@ -567,6 +610,7 @@ async function reddetTalep(id) {
     const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
     if (talep) {
         talep.durum = 'REDDEDILDI';
+        talep.islemTarihi = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' (Reddedildi)';
         saveState(APP_STATE);
         refreshAllUI(false);
         if (supabaseClient) {
@@ -577,7 +621,51 @@ async function reddetTalep(id) {
 }
 
 function tetikleSiparis(kod) {
-    showToast(`Merkez Tedarik Sistemine sipariş talebi iletildi: [${kod}]`, 'info');
+    const u = APP_STATE.urunler.find(x => x.urun_kodu === kod);
+    const inputUrun = document.getElementById('tedarik-urun-bilgi');
+    const inputMiktar = document.getElementById('tedarik-miktar');
+    const inputNot = document.getElementById('tedarik-not');
+    if (inputUrun) inputUrun.value = u ? `${u.urun_kodu} - ${u.urun_adi}` : (kod || '');
+    if (inputMiktar) inputMiktar.value = 50;
+    if (inputNot) inputNot.value = 'Kritik stok altına düştü, acil tedarik talebi';
+    document.getElementById('modal-tedarik')?.classList.remove('hidden');
+}
+
+function closeTedarikModal() {
+    document.getElementById('modal-tedarik')?.classList.add('hidden');
+}
+
+async function handleTedarikGonder(event) {
+    event.preventDefault();
+    const urunBilgi = document.getElementById('tedarik-urun-bilgi').value.trim();
+    const miktar = parseInt(document.getElementById('tedarik-miktar').value);
+    const not = document.getElementById('tedarik-not').value.trim() || 'Merkez Tedarik Talebi';
+    if (!urunBilgi || isNaN(miktar) || miktar < 1) return;
+
+    const yeniTalep = {
+        id: Date.now(),
+        tip: 'TEDARIK_TALEBI',
+        baslik: `Tedarik İsteği: ${not}`,
+        urun: urunBilgi,
+        miktar: miktar,
+        tarih: 'Bugün ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+        durum: 'BEKLEMEDE'
+    };
+
+    APP_STATE.onayTalepleri.unshift(yeniTalep);
+    saveState(APP_STATE);
+    refreshAllUI(false);
+    closeTedarikModal();
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('onay_talepleri').insert([{
+                tip: yeniTalep.tip, baslik: yeniTalep.baslik, urun: yeniTalep.urun, miktar: yeniTalep.miktar, durum: 'BEKLEMEDE'
+            }]);
+        } catch (e) {}
+    }
+
+    showToast(`Tedarik isteği oluşturuldu ve onay masasına iletildi: ${urunBilgi} (${miktar} ad.)`, 'success');
 }
 
 function renderPersoneller() {
@@ -675,12 +763,23 @@ async function handleYeniPersonel(event) {
 
     if (supabaseClient) {
         try {
-            await supabaseClient.rpc('wms_personel_islem', {
-                p_aksiyon: 'EKLE', p_id: yeniId, p_ad: ad, p_username: username,
-                p_sifre: sifre, p_rol: rol, p_alanlar: alanlar, p_rol_tipi: rolTipi
-            });
-            await syncFromSupabase(true);
-        } catch (e) {}
+            const { data, error } = await supabaseClient
+                .from('personeller')
+                .insert([{ ad, username, sifre, rol, alanlar, rol_tipi: rolTipi }])
+                .select();
+            if (!error && data && data.length > 0) {
+                // Supabase'in ürettiği gerçek ID ile güncelle
+                const idx = APP_STATE.personeller.findIndex(p => p.id === yeniId);
+                if (idx !== -1) {
+                    APP_STATE.personeller[idx].id = data[0].id;
+                    saveState(APP_STATE);
+                }
+            } else if (error) {
+                console.warn('Supabase personel ekleme hatası:', error.message);
+            }
+        } catch (e) {
+            console.warn('Supabase bağlantı hatası:', e);
+        }
     }
 
     showToast(`Personel Tanımlandı: ${ad} (Kullanıcı: ${username})`, 'success');
@@ -769,6 +868,20 @@ function renderKatalog(list = APP_STATE.urunler) {
     let filtered = [...list].sort((a, b) => a.id - b.id);
     if (aktifKategoriFiltre !== 'hepsi') {
         filtered = filtered.filter(u => u.kategori === aktifKategoriFiltre);
+    }
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7" class="p-8 text-center">
+                    <div class="inline-flex flex-col items-center gap-1.5 text-rose-600 bg-rose-50 border border-rose-200 px-5 py-3 rounded-2xl">
+                        <span class="font-bold text-sm">⚠️ Ürün bulunamadı</span>
+                        <span class="text-xs text-slate-500">Aradığınız ürün adı veya kodu ile eşleşen bir kayıt depo kataloğunda yer almıyor.</span>
+                    </div>
+                </td>
+            </tr>
+        `;
+        return;
     }
 
     tbody.innerHTML = filtered.map(u => {
