@@ -144,7 +144,14 @@ async function syncFromSupabase(forceRender = false) {
             if (sayimlar.length > 0) APP_STATE.sayimHareketleri = sayimlar;
         }
 
-        if (Array.isArray(data?.personeller) && data.personeller.length > 0) {
+        // Eğer RPC personeller döndürmediyse doğrudan personeller tablosundan çek
+        let cloudPersoneller = Array.isArray(data?.personeller) ? data.personeller : [];
+        if (cloudPersoneller.length === 0) {
+            const { data: directPers, error: pErr } = await supabaseClient.from('personeller').select('*');
+            if (!pErr && Array.isArray(directPers)) cloudPersoneller = directPers;
+        }
+
+        if (cloudPersoneller.length > 0) {
             const merged = [...DEFAULT_USERS];
             // Mevcut lokal personelleri koru
             APP_STATE.personeller.forEach(lp => {
@@ -153,7 +160,7 @@ async function syncFromSupabase(forceRender = false) {
                 }
             });
             // Supabase'den gelenleri ekle/güncelle
-            data.personeller.forEach(x => {
+            cloudPersoneller.forEach(x => {
                 const normalized = {
                     id: x.id,
                     ad: x.ad,
@@ -811,9 +818,11 @@ async function handleYeniPersonel(event) {
                 }
             } else if (error) {
                 console.warn('Supabase personel ekleme hatası:', error.message);
+                showToast(`Bulut Kayıt Hatası (Supabase): ${error.message}`, 'error');
             }
         } catch (e) {
             console.warn('Supabase bağlantı hatası:', e);
+            showToast(`Bulut Bağlantı Hatası: ${e.message || e}`, 'error');
         }
     }
 
