@@ -146,6 +146,13 @@ async function syncFromSupabase(forceRender = false) {
 
         if (Array.isArray(data?.personeller) && data.personeller.length > 0) {
             const merged = [...DEFAULT_USERS];
+            // Mevcut lokal personelleri koru
+            APP_STATE.personeller.forEach(lp => {
+                if (!merged.some(m => m.username.toLowerCase() === lp.username.toLowerCase())) {
+                    merged.push(lp);
+                }
+            });
+            // Supabase'den gelenleri ekle/güncelle
             data.personeller.forEach(x => {
                 const normalized = {
                     id: x.id,
@@ -156,7 +163,7 @@ async function syncFromSupabase(forceRender = false) {
                     alanlar: Array.isArray(x.alanlar) ? x.alanlar : [],
                     rolTipi: x.rol_tipi || x.rolTipi || 'ozel'
                 };
-                const idx = merged.findIndex(m => m.username === normalized.username);
+                const idx = merged.findIndex(m => m.username.toLowerCase() === normalized.username.toLowerCase());
                 if (idx === -1) merged.push(normalized);
                 else merged[idx] = { ...merged[idx], ...normalized };
             });
