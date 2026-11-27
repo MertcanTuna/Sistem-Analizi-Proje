@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GODEER - Depo ve Stok Yönetim Sistemi</title>
-    <!-- GODEER Favicon (Mavi GO Logosu ile 404 Hatasını Önler) -->
+    <!-- GODEER Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230B1E3F'/><text x='50%' y='55%' dominant-baseline='central' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='42' fill='%233B82F6'>GO</text></svg>">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -26,7 +26,7 @@
     </script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Supabase JS CDN (Canlı Veritabanı Kütüphanesi) -->
+    <!-- Supabase JS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         .terminal-scroll::-webkit-scrollbar {
@@ -45,11 +45,10 @@
     <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
     <!-- ========================================================================= -->
-    <!-- 1. GİRİŞ EKRANI (LOGIN SCREEN) - Varsayılan Açılış Ekranı                  -->
+    <!-- 1. GİRİŞ EKRANI (LOGIN SCREEN)                                            -->
     <!-- ========================================================================= -->
     <div id="login-screen" class="fixed inset-0 bg-gradient-to-br from-godeer-blue via-slate-900 to-slate-950 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl border border-slate-700/50 space-y-5 animate-fade-in">
-            <!-- Brand -->
             <div class="text-center space-y-1">
                 <div class="inline-flex items-center justify-center bg-godeer-blue text-white font-black text-2xl tracking-wider px-4 py-1.5 rounded-2xl shadow-md border border-blue-500/40">
                     <span class="text-blue-500 font-black">GO</span>DEER
@@ -58,7 +57,6 @@
                 <p class="text-xs text-slate-500">Görev ekranınıza erişmek için kullanıcı adı ve şifrenizi girin</p>
             </div>
 
-            <!-- Login Form -->
             <form onsubmit="handleLogin(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Kullanıcı Adı</label>
@@ -82,7 +80,6 @@
                 </button>
             </form>
 
-            <!-- Hızlı Test Girişi (Hocanın tek tıkla test edebilmesi için) -->
             <div class="pt-3 border-t border-slate-100">
                 <p class="text-[11px] font-semibold text-slate-400 text-center mb-2">Hızlı Test Girişleri (Tek Tıkla Doldur):</p>
                 <div class="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -104,14 +101,13 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- 2. ANA UYGULAMA KABUĞU (GİRİŞ YAPILDIKTAN SONRA GÖRÜNÜR)                 -->
+    <!-- 2. ANA UYGULAMA KABUĞU                                                    -->
     <!-- ========================================================================= -->
     <div id="app-shell" class="min-h-screen flex flex-col hidden">
 
         <!-- Top Header -->
         <header class="bg-godeer-blue text-white shadow-lg sticky top-0 z-40 border-b border-slate-700">
             <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                <!-- Brand -->
                 <div class="flex items-center space-x-3">
                     <div class="bg-white text-godeer-blue font-black px-2.5 py-1 rounded-xl text-base tracking-wider shadow">
                         <span class="text-blue-600 font-black">GO</span>DEER
@@ -128,12 +124,8 @@
                     </div>
                 </div>
 
-                <!-- Navigation Tabs (Yetkiye Göre Gösterilir) -->
-                <nav id="nav-role-switcher" class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-700 overflow-x-auto text-xs">
-                    <!-- Dinamik olarak giriş yapan kullanıcının yetkisine göre dolacak -->
-                </nav>
+                <nav id="nav-role-switcher" class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-700 overflow-x-auto text-xs"></nav>
 
-                <!-- User Profile & Logout -->
                 <div class="flex items-center gap-2">
                     <div class="bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700 flex items-center gap-2 text-xs">
                         <div class="w-5 h-5 rounded-full bg-orange-500 text-white font-bold flex items-center justify-center text-[10px]" id="header-user-avatar">
@@ -165,7 +157,7 @@
                             <i data-lucide="package-plus" class="w-5 h-5 text-orange-400"></i>
                             Stok Girişi & Mal Kabul (Peron-A)
                         </h2>
-                        <p class="text-xs text-blue-200 mt-0.5">Depoya gelen kıyafetlerin fiziki kabulü ve raf konumlandırması</p>
+                        <p class="text-xs text-blue-200 mt-0.5">Depoya gelen kıyafetlerin çoklu beden seçimiyle fiziki kabulü ve raf konumlandırması</p>
                     </div>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Fiziki Mal Kabul</span>
                 </div>
@@ -178,23 +170,33 @@
                                 <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
                                 Yeni Mal Kabul Kaydı
                             </h3>
-                            <button type="button" id="btn-toggle-yeni-urun" onclick="toggleYeniUrunFormu()" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition shrink-0">
+                            <button type="button" id="btn-toggle-yeni-urun" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition shrink-0">
                                 + Yeni Ürün Tanımla
                             </button>
                         </div>
 
-                        <!-- Mevcut Kayıtlı Ürüne Mal Kabul Formu -->
-                        <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" class="space-y-3">
+                        <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" novalidate class="space-y-3">
                             <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Seç (Format: Cinsiyet/Kategori/Renk/Beden)</label>
-                                <select id="giris-urun-select" onchange="updateGirisOneriRaf()" required class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none">
-                                    <option value="">-- Ürün Seçiniz --</option>
-                                </select>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Ana Ürün Seç (Format: CİNSİYET-KATEGORİ-RENK)</label>
+                                <div class="flex gap-1.5">
+                                    <select id="giris-urun-select" onchange="onAnaUrunSecildi('giris')" class="flex-1 min-w-0 text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="">-- Ana Ürün Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openBedenModal('giris')" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">Ürün seçtiğinizde çoktan seçmeli beden & adet penceresi açılır.</p>
                             </div>
 
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">Kabul Miktarı (Adet)</label>
-                                <input type="number" id="giris-miktar" min="1" required placeholder="Örn: 25" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 outline-none">
+                            <!-- Mal Kabul Listesi (Çoklu Ürün ve Beden) -->
+                            <div id="giris-sepet-box" class="p-3 rounded-xl border border-slate-200 bg-slate-50 w-full">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <span class="text-xs font-bold text-slate-700">Mal Kabul Listesi (Seçilen Bedenler)</span>
+                                    <button type="button" onclick="openBedenModal('giris')" class="text-[11px] font-bold text-blue-600 hover:text-blue-800">+ Beden Ekle / Düzenle</button>
+                                </div>
+                                <div id="giris-sepet-liste" class="space-y-1.5"></div>
                             </div>
 
                             <div>
@@ -202,77 +204,9 @@
                                 <input type="text" id="giris-kaynak-tedarikci" required placeholder="Örn: Merkez Tekstil A.Ş. / İzmir Fabrika" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
                             </div>
 
-                            <!-- Sabit Ürün Raf Bilgisi (Otomatik Atanır) -->
-                            <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl flex items-center justify-between">
-                                <span class="text-xs text-blue-900 font-semibold">Ürünün Atanacağı Raf Konumu:</span>
-                                <span id="giris-oneri-raf" class="font-mono font-black text-sm text-godeer-blue bg-white px-2.5 py-1 rounded-lg border border-blue-200">--</span>
-                                <input type="hidden" id="giris-hedef-raf" value="">
-                            </div>
-
                             <button type="submit" id="btn-mal-kabul-submit" class="w-full bg-godeer-blue hover:bg-blue-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
                                 <i data-lucide="check" class="w-4 h-4 text-orange-400"></i>
                                 <span>Fiziki Kabulü Onayla & Rafa Yerleştir</span>
-                            </button>
-                        </form>
-
-                        <!-- Stokta Tanımlanmamış Yepyeni Ürün Tanımlama & Kabul Formu -->
-                        <form id="form-yeni-urun-kabul" onsubmit="handleYeniUrunKabul(event)" class="space-y-3 hidden">
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori <span class="text-rose-500">*</span></label>
-                                    <select id="yeni-urun-kategori" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                        <option value="Kadın">Kadın</option>
-                                        <option value="Erkek">Erkek</option>
-                                        <option value="Çocuk">Çocuk</option>
-                                        <option value="Bebek">Bebek</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Kodu <span class="text-rose-500">*</span></label>
-                                    <input type="text" id="yeni-urun-kod" required placeholder="Örn: W/TSH/BLK/M" class="w-full text-xs font-mono uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">Ürün Adı <span class="text-rose-500">*</span></label>
-                                <input type="text" id="yeni-urun-ad" required placeholder="Örn: Oversize Pamuklu Tişört" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none">
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Renk <span class="text-rose-500">*</span></label>
-                                    <input type="text" id="yeni-urun-renk" required placeholder="Örn: Siyah" class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Beden <span class="text-rose-500">*</span></label>
-                                    <input type="text" id="yeni-urun-beden" required placeholder="Örn: M" class="w-full text-xs uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Raf Ataması <span class="text-rose-500">*</span></label>
-                                    <input type="text" id="yeni-urun-raf" required placeholder="Örn: A-01-05" class="w-full text-xs font-mono uppercase border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Min. Stok Eşiği <span class="text-rose-500">*</span></label>
-                                    <input type="number" id="yeni-urun-min-stok" min="0" value="10" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none">
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">İlk Kabul Miktarı (Adet) <span class="text-rose-500">*</span></label>
-                                <input type="number" id="yeni-urun-miktar" min="1" required placeholder="Örn: 40" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none">
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">Malın Nereden Geldiği (Tedarikçi / Kaynak) <span class="text-rose-500">*</span></label>
-                                <input type="text" id="yeni-urun-tedarikci" required placeholder="Örn: Denizli Dokuma A.Ş." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
-                            </div>
-
-                            <button type="submit" id="btn-yeni-urun-submit" class="w-full bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
-                                <i data-lucide="package-plus" class="w-4 h-4"></i>
-                                <span>Yeni Ürünü Tanımla & Stoğa Al</span>
                             </button>
                         </form>
                     </div>
@@ -287,7 +221,6 @@
                             <span class="text-xs text-slate-500">Bugünkü Giriş: <strong id="bugun-giris-toplam" class="text-emerald-700">0 adet</strong></span>
                         </div>
 
-                        <!-- Anlık Arama ve Filtreleme Barı -->
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                             <input type="text" id="giris-log-arama" oninput="renderGirisHareketleri()" placeholder="Ürün, kod veya tedarikçi ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
                             <input type="text" id="giris-log-tarih" oninput="renderGirisHareketleri()" placeholder="Tarih (GG.AA.YYYY)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
@@ -315,7 +248,7 @@
                             <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
                             Stok Kontrol, Sayım ve Raf Yönetimi
                         </h2>
-                        <p class="text-xs text-amber-200 mt-0.5">Raflar arası transfer, fiziki sayım farkı düzeltme, raf kontrol ve minimum stok seviyeleri</p>
+                        <p class="text-xs text-amber-200 mt-0.5">Raflar arası çoklu beden transferi, fiziki sayım farkı düzeltme, raf kontrol ve minimum stok seviyeleri</p>
                     </div>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
                 </div>
@@ -340,29 +273,37 @@
                 <div id="kontrol-tab-transfer" class="kontrol-tab-content grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                         <h3 class="font-bold text-xs text-slate-700 uppercase">Raflar Arası Transfer İşlemi</h3>
-                        <form id="form-raf-transfer" onsubmit="handleRafTransfer(event)" class="space-y-3 text-xs">
+                        <form id="form-raf-transfer" onsubmit="handleRafTransfer(event)" novalidate class="space-y-3 text-xs">
                             <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Transfer Edilecek Ürün</label>
-                                <select id="transfer-urun-select" onchange="updateTransferMevcutRaf()" required class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none">
-                                    <option value="">-- Ürün Seçiniz --</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block font-semibold text-slate-600 mb-1">Mevcut Kaynak Raf</label>
-                                    <input type="text" id="transfer-kaynak-raf" readonly class="w-full font-mono font-bold bg-slate-100 border rounded-lg px-2.5 py-2 text-slate-600">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-600 mb-1">Taşınacak Adet</label>
-                                    <input type="number" id="transfer-adet" min="1" required placeholder="Örn: 10" class="w-full border rounded-xl px-3 py-2 bg-slate-50 outline-none">
+                                <label class="block font-semibold text-slate-600 mb-1">Transfer Edilecek Ana Ürün</label>
+                                <div class="flex gap-1.5">
+                                    <select id="transfer-urun-select" onchange="onAnaUrunSecildi('transfer')" class="flex-1 min-w-0 font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-amber-500">
+                                        <option value="">-- Ana Ürün Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openBedenModal('transfer')" class="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
                                 </div>
                             </div>
+
+                            <!-- Seçilen Bedenler Özeti -->
+                            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/40 space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-amber-900">Transfer Edilecek Bedenler</span>
+                                    <button type="button" onclick="openBedenModal('transfer')" class="text-[11px] font-bold text-amber-700 hover:underline">Bedenleri Düzenle</button>
+                                </div>
+                                <div id="transfer-secili-bedenler-ozet" class="space-y-1">
+                                    <p class="text-[11px] text-slate-400 italic">Henüz beden seçilmedi. Ana ürün seçerek açılan pencereden bedenleri işaretleyin.</p>
+                                </div>
+                            </div>
+
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Hedef Raf Konumu</label>
-                                <input type="text" id="transfer-hedef-raf" required placeholder="Örn: B-02-01" class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-amber-50/50 outline-none">
+                                <input type="text" id="transfer-hedef-raf" required placeholder="Örn: B-02-01" class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-amber-50/50 outline-none focus:ring-2 focus:ring-amber-500">
                             </div>
                             <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center gap-2">
-                                <i data-lucide="check" class="w-4 h-4"></i> Transferi Gerçekleştir
+                                <i data-lucide="check" class="w-4 h-4"></i> Seçili Bedenlerin Transferini Gerçekleştir
                             </button>
                         </form>
                     </div>
@@ -395,34 +336,38 @@
                 <!-- Tab 2: Sayım -->
                 <div id="kontrol-tab-sayim" class="kontrol-tab-content grid grid-cols-1 md:grid-cols-2 gap-4 hidden">
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase">Fiziki Sayım Girişi</h3>
-                        <form id="form-sayim" onsubmit="handleSayimDuzeltme(event)" class="space-y-3 text-xs">
+                        <h3 class="font-bold text-xs text-slate-700 uppercase">Fiziki Sayım Girişi (Çoklu Beden)</h3>
+                        <form id="form-sayim" onsubmit="handleSayimDuzeltme(event)" novalidate class="space-y-3 text-xs">
                             <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Sayılan Ürün</label>
-                                <select id="sayim-urun-select" onchange="updateSayimMevcut()" required class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none">
-                                    <option value="">-- Ürün Seçiniz --</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block font-semibold text-slate-600 mb-1">Sistemdeki Stok</label>
-                                    <input type="text" id="sayim-sistem-stok" readonly class="w-full font-bold bg-slate-100 border rounded-xl px-3 py-2 text-slate-600">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-600 mb-1">Fiziki Sayılan Miktar</label>
-                                    <input type="number" id="sayim-fiziki-adet" min="0" required oninput="calculateSayimFarki()" placeholder="Gerçek adet" class="w-full border rounded-xl px-3 py-2 bg-slate-50 outline-none">
+                                <label class="block font-semibold text-slate-600 mb-1">Sayılan Ana Ürün</label>
+                                <div class="flex gap-1.5">
+                                    <select id="sayim-urun-select" onchange="onAnaUrunSecildi('sayim')" class="flex-1 min-w-0 font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="">-- Ana Ürün Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openBedenModal('sayim')" class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
                                 </div>
                             </div>
-                            <div class="p-2.5 bg-slate-50 border rounded-xl flex items-center justify-between text-xs">
-                                <span class="font-semibold text-slate-600">Tespit Edilen Sayım Farkı:</span>
-                                <span id="sayim-fark-badge" class="font-bold px-2 py-0.5 rounded text-slate-700">0 adet</span>
+
+                            <!-- Sayım Yapılan Bedenler Özeti -->
+                            <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-indigo-900">Sayım Girilen Bedenler & Farklar</span>
+                                    <button type="button" onclick="openBedenModal('sayim')" class="text-[11px] font-bold text-indigo-700 hover:underline">Bedenleri Düzenle</button>
+                                </div>
+                                <div id="sayim-secili-bedenler-ozet" class="space-y-1">
+                                    <p class="text-[11px] text-slate-400 italic">Henüz sayım bedeni seçilmedi. Ana ürün seçerek açılan pencereden fiziki adetleri girin.</p>
+                                </div>
                             </div>
+
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Gerekçe / Sayım Notu</label>
-                                <input type="text" id="sayim-aciklama" required placeholder="Örn: Askıda defolu ürün ayrıldı" class="w-full border rounded-xl px-3 py-2 bg-slate-50 outline-none">
+                                <input type="text" id="sayim-aciklama" required placeholder="Örn: Askıda defolu ürün ayrıldı" class="w-full border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-indigo-500">
                             </div>
                             <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition">
-                                Sayım Farkını Sisteme İşle
+                                Seçili Bedenlerin Sayım Farkını Sisteme İşle
                             </button>
                         </form>
                     </div>
@@ -460,8 +405,8 @@
                 <div id="kontrol-tab-min-stok" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                            <h3 class="font-bold text-xs text-slate-700 uppercase">Ürün Bazlı Minimum Stok Seviyesi Belirleme</h3>
-                            <p class="text-[11px] text-slate-500">Kritik stok uyarı eşiğini ürün bazında belirleyin (Negatif değer girilemez)</p>
+                            <h3 class="font-bold text-xs text-slate-700 uppercase">Ürün & Beden Bazlı Minimum Stok Seviyesi Belirleme</h3>
+                            <p class="text-[11px] text-slate-500">Kritik stok uyarı eşiğini beden bazında belirleyin (Negatif değer girilemez)</p>
                         </div>
                         <div class="flex flex-col sm:flex-row gap-2">
                             <input type="text" id="min-stok-arama-input" oninput="renderMinStokYonetimi()" placeholder="Ürün kodu, adı veya raf ara..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
@@ -477,6 +422,7 @@
                                 <tr>
                                     <th class="p-2.5">Ürün Kodu</th>
                                     <th class="p-2.5">Ürün Adı</th>
+                                    <th class="p-2.5">Beden</th>
                                     <th class="p-2.5">Raf</th>
                                     <th class="p-2.5">Mevcut Stok</th>
                                     <th class="p-2.5">Min. Stok Eşiği</th>
@@ -500,13 +446,13 @@
                             <i data-lucide="truck" class="w-5 h-5 text-emerald-300"></i>
                             Stok Çıkışı & Sevkiyat Yükleme (Peron-B)
                         </h2>
-                        <p class="text-xs text-emerald-200 mt-0.5">Mağazalara sevk edilecek ürünlerin raflardan toplanması ve sevkiyat kaydı</p>
+                        <p class="text-xs text-emerald-200 mt-0.5">Mağazalara sevk edilecek ürünlerin çoklu beden seçimiyle toplanması ve sevkiyat kaydı</p>
                     </div>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Sevkiyat Çıkış</span>
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <!-- Bekleyen Çıkış Emirleri (Yönetici Onaylı İşlemler) -->
+                    <!-- Bekleyen Çıkış Emirleri -->
                     <div class="lg:col-span-3 bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 uppercase flex items-center gap-1.5">
@@ -516,9 +462,7 @@
                             </h3>
                             <span class="text-[11px] text-amber-700">Yönetici tarafından onaylanan siparişler buraya düşer</span>
                         </div>
-                        <div id="cikis-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            <!-- JS ile doldurulacak -->
-                        </div>
+                        <div id="cikis-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
                     </div>
 
                     <!-- Çıkış Formu -->
@@ -527,26 +471,28 @@
                             <i data-lucide="arrow-up-right" class="w-4 h-4 text-emerald-600"></i>
                             Sevkiyat Çıkış Emri
                         </h3>
-                        <form id="form-stok-cikis" onsubmit="handleStokCikis(event)" class="space-y-3 text-xs">
+                        <form id="form-stok-cikis" onsubmit="handleStokCikis(event)" novalidate class="space-y-3 text-xs">
                             <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Sevk Edilecek Ürün</label>
-                                <select id="cikis-urun-select" onchange="updateCikisDetay()" required class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none">
-                                    <option value="">-- Ürün Seçiniz --</option>
-                                </select>
+                                <label class="block font-semibold text-slate-600 mb-1">Sevk Edilecek Ana Ürün</label>
+                                <div class="flex gap-1.5">
+                                    <select id="cikis-urun-select" onchange="onAnaUrunSecildi('cikis')" class="flex-1 min-w-0 font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="">-- Ana Ürün Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openBedenModal('cikis')" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">Ürün seçtiğinizde mevcut raflı bedenler çoktan seçmeli olarak açılır.</p>
                             </div>
 
-                            <div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex items-center justify-between">
-                                <span class="text-emerald-900 font-semibold">Alınacağı Raf:</span>
-                                <span id="cikis-raf-gosterge" class="font-bold text-sm text-emerald-800">--</span>
-                            </div>
-                            <div class="bg-slate-50 border p-2 rounded-xl flex items-center justify-between">
-                                <span class="text-slate-600">Mevcut Depo Stoğu:</span>
-                                <span id="cikis-mevcut-stok" class="font-bold text-slate-800">--</span>
-                            </div>
-
-                            <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Çıkış Adedi</label>
-                                <input type="number" id="cikis-adet" min="1" required placeholder="Örn: 10" class="w-full border rounded-xl px-3 py-2 bg-slate-50 outline-none">
+                            <!-- Sevkiyat Listesi (Çoklu Ürün ve Beden) -->
+                            <div id="cikis-sepet-box" class="p-3 rounded-xl border border-slate-200 bg-slate-50 w-full">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <span class="text-xs font-bold text-slate-700">Sevkiyat Listesi (Seçilen Bedenler)</span>
+                                    <button type="button" onclick="openBedenModal('cikis')" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900">+ Beden Ekle / Düzenle</button>
+                                </div>
+                                <div id="cikis-sepet-liste" class="space-y-1.5"></div>
                             </div>
 
                             <div>
@@ -581,7 +527,7 @@
                                 <thead class="bg-slate-50 text-slate-600 border-b">
                                     <tr>
                                         <th class="p-2.5">Saat</th>
-                                        <th class="p-2.5">Ürün</th>
+                                        <th class="p-2.5">Ürün & Beden</th>
                                         <th class="p-2.5">Miktar</th>
                                         <th class="p-2.5">Toplanan Raf</th>
                                         <th class="p-2.5">Hedef Şube</th>
@@ -596,7 +542,7 @@
             </div>
 
             <!-- ========================================================================= -->
-            <!-- EKRAN 4: YÖNETİCİ EKRANI (DASHBOARD, ONAY/RED & PERSONEL YÖNETİMİ)        -->
+            <!-- EKRAN 4: YÖNETİCİ EKRANI                                                  -->
             <!-- ========================================================================= -->
             <div id="view-yonetici" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex items-center justify-between border border-slate-700">
@@ -614,9 +560,9 @@
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
                         <div>
-                            <p class="text-xs text-slate-500">Toplam Ürün Çeşidi</p>
+                            <p class="text-xs text-slate-500">Toplam Ana Model / Varyant</p>
                             <h4 id="kpi-toplam-cesit" class="text-2xl font-black text-slate-800 mt-1">0</h4>
-                            <span class="text-[10px] text-blue-600 font-semibold">Aktif Model</span>
+                            <span id="kpi-toplam-varyant-alt" class="text-[10px] text-blue-600 font-semibold">Aktif Model & Beden</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                             <i data-lucide="package" class="w-5 h-5"></i>
@@ -638,7 +584,7 @@
                         <div>
                             <p class="text-xs text-rose-600 font-semibold">Kritik Stok Uyarısı</p>
                             <h4 id="kpi-kritik-stok" class="text-2xl font-black text-rose-700 mt-1">0</h4>
-                            <span class="text-[10px] text-rose-500 font-medium">Eşiğin altındakiler</span>
+                            <span class="text-[10px] text-rose-500 font-medium">Beden bazlı eşik altı</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
                             <i data-lucide="alert-octagon" class="w-5 h-5"></i>
@@ -659,7 +605,6 @@
 
                 <!-- Onay Masası & Kritik Stok -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <!-- Mağaza & İade Onay/Red Masası -->
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
@@ -678,11 +623,10 @@
                         </div>
                     </div>
 
-                    <!-- Kritik Stok Takibi -->
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                         <h3 class="font-bold text-xs text-rose-700 uppercase flex items-center gap-1.5">
                             <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i>
-                            Kritik Stok Seviyesi Alarmları (Eşik Altı)
+                            Kritik Stok Seviyesi Alarmları (Beden Bazlı)
                         </h3>
                         <div class="overflow-x-auto terminal-scroll max-h-64">
                             <table class="w-full text-left text-xs">
@@ -690,6 +634,7 @@
                                     <tr>
                                         <th class="p-2">Kod</th>
                                         <th class="p-2">Ürün Adı</th>
+                                        <th class="p-2">Beden</th>
                                         <th class="p-2">Kalan</th>
                                         <th class="p-2">Raf</th>
                                         <th class="p-2">İşlem</th>
@@ -701,7 +646,7 @@
                     </div>
                 </div>
 
-                <!-- Personel Yönetimi & Yetkilendirme (Yöneticinin Kullanıcı Adı/Şifre ve Yetki Atama Masası) -->
+                <!-- Personel Yönetimi & Yetkilendirme -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
                         <div>
@@ -735,7 +680,7 @@
             </div>
 
             <!-- ========================================================================= -->
-            <!-- ORTAK EKRAN: GENEL ÜRÜN KATALOĞU (TÜM ROLLERE AÇIK STOK GÖRÜNÜMÜ)         -->
+            <!-- ORTAK EKRAN: GENEL ÜRÜN KATALOĞU (BEDENLER AYRI SATIRLARDA GÖRÜNÜR)       -->
             <!-- ========================================================================= -->
             <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
@@ -744,10 +689,9 @@
                             <i data-lucide="layout-grid" class="w-4 h-4 text-godeer-blue"></i>
                             GODEER Depo Stok & Raf Kataloğu
                         </h3>
-                        <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET/KATEGORİ/RENK/BEDEN</code></p>
+                        <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Stok durumu beden bazında ayrı satırlarda izlenir</p>
                     </div>
 
-                    <!-- Kategori Filtre Butonları -->
                     <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
                         <button onclick="filterKatalog('hepsi')" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
                         <button onclick="filterKatalog('Kadın')" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
@@ -757,11 +701,10 @@
                     </div>
                 </div>
 
-                <!-- Arama Çubuğu ve Kritik Stok Filtresi -->
                 <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
                     <div class="relative flex-1">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="text" id="katalog-arama-input" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W/COAT/BLK/M), ad veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                        <input type="text" id="katalog-arama-input" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W-COAT-BLK), ad, beden veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
                     </div>
                     <label class="flex items-center gap-2 px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl cursor-pointer select-none shrink-0">
                         <input type="checkbox" id="katalog-kritik-filtre" onchange="renderKatalog()" class="rounded text-rose-600 focus:ring-rose-500">
@@ -769,12 +712,11 @@
                     </label>
                 </div>
 
-                <!-- Tablo -->
                 <div class="overflow-x-auto terminal-scroll max-h-96">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-50 text-slate-600 font-semibold border-b">
                             <tr>
-                                <th class="p-3">Ürün Kodu (Cinsiyet/Kategori/Renk/Beden)</th>
+                                <th class="p-3">Ürün Kodu</th>
                                 <th class="p-3">Kategori</th>
                                 <th class="p-3">Ürün Adı</th>
                                 <th class="p-3">Beden</th>
@@ -782,6 +724,7 @@
                                 <th class="p-3">Mevcut Stok</th>
                                 <th class="p-3">Min. Stok</th>
                                 <th class="p-3">Stok Durumu</th>
+                                <th class="p-3">İşlem</th>
                             </tr>
                         </thead>
                         <tbody id="katalog-tablo-body" class="divide-y divide-slate-100"></tbody>
@@ -797,7 +740,71 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- MODAL: YENİ PERSONEL EKLEME & YETKİLENDİRME (DİĞER SEÇENEKLİ)             -->
+    <!-- MODAL: ÇOKTAN SEÇMELİ BEDEN & ADET PENCERESİ (GİRİŞ / ÇIKIŞ / TRANSFER / SAYIM) -->
+    <!-- ========================================================================= -->
+    <div id="modal-beden-secim" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col border border-slate-200">
+            <!-- Başlık -->
+            <div class="flex items-start justify-between gap-3 border-b pb-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="beden-modal-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800 uppercase">Mal Kabul</span>
+                        <h4 id="beden-modal-baslik" class="font-bold text-sm text-slate-800">Çoktan Seçmeli Beden Seçimi</h4>
+                    </div>
+                    <p id="beden-modal-alt-bilgi" class="text-xs text-slate-500 mt-1 font-mono">--</p>
+                </div>
+                <button type="button" onclick="closeBedenModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Hızlı Kontrol Çubuğu -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200 text-xs">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleTumBedenlerModal(true)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700">Tümünü Seç</button>
+                    <button type="button" onclick="toggleTumBedenlerModal(false)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-semibold text-slate-500">Temizle</button>
+                </div>
+                <div id="beden-modal-toplu-adet-wrap" class="flex items-center gap-1.5">
+                    <span class="text-[11px] font-semibold text-slate-500">Seçililere Adet:</span>
+                    <input type="number" id="beden-modal-toplu-adet" min="1" placeholder="Örn: 10" class="w-20 text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white outline-none focus:ring-2 focus:ring-blue-500">
+                    <button type="button" onclick="uygulaTopluAdetModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px]">Uygula</button>
+                </div>
+            </div>
+
+            <!-- Beden Listesi -->
+            <div class="overflow-y-auto terminal-scroll flex-1 border border-slate-200 rounded-2xl">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 text-slate-600 font-semibold border-b sticky top-0">
+                        <tr>
+                            <th class="p-2.5 w-10 text-center">Seç</th>
+                            <th class="p-2.5">Beden</th>
+                            <th class="p-2.5">Raf Konumu</th>
+                            <th class="p-2.5">Mevcut Stok</th>
+                            <th id="beden-modal-input-kolon-baslik" class="p-2.5 w-36">Miktar (Adet)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="beden-modal-tablo-body" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+
+            <!-- Alt Özet & Onay -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                <div id="beden-modal-ozet" class="text-xs font-bold text-slate-600">
+                    Seçili: 0 Beden
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeBedenModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">İptal</button>
+                    <button type="button" id="btn-beden-modal-onayla" onclick="confirmBedenModal()" class="px-5 py-2 rounded-xl bg-godeer-blue hover:bg-blue-900 text-white font-bold text-xs shadow flex items-center gap-1.5">
+                        <i data-lucide="check-circle" class="w-4 h-4 text-orange-400"></i>
+                        <span>Seçilen Bedenleri Uygula</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL: YENİ PERSONEL EKLEME & YETKİLENDİRME                               -->
     <!-- ========================================================================= -->
     <div id="modal-personel" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto terminal-scroll border border-slate-200">
@@ -832,7 +839,6 @@
                     </div>
                 </div>
 
-                <!-- Sorumlu Olduğu Alanlar (Çoklu Seçim + DİĞER) -->
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Sorumlu Olduğu Alanlar (Yetkiler)</label>
                     <div class="space-y-1.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
@@ -873,7 +879,6 @@
                             <span>9. Personel Ekleme & Yetki Yönetimi</span>
                         </label>
 
-                        <!-- DİĞER SEÇENEĞİ -->
                         <div class="pt-2 border-t border-slate-200">
                             <label class="flex items-center gap-2 cursor-pointer font-bold text-orange-600">
                                 <input type="checkbox" id="chk-diger" onchange="toggleDigerAlan()" class="rounded text-orange-600">
@@ -894,7 +899,9 @@
         </div>
     </div>
 
-    <!-- MODAL: ŞİFRE VE KULLANICI ADI GÜNCELLEME (YÖNETİCİ DÜZENLEME) -->
+    <!-- ========================================================================= -->
+    <!-- MODAL: PERSONEL DÜZENLEME                                                 -->
+    <!-- ========================================================================= -->
     <div id="modal-edit-user" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 border">
             <div class="flex items-center justify-between border-b pb-2">
@@ -934,37 +941,63 @@
         </div>
     </div>
 
-    <!-- MODAL: TEDARİK İSTEĞİ OLUŞTURMA -->
+    <!-- ========================================================================= -->
+    <!-- MODAL: ÇOKLU BEDENLİ TEDARİK İSTEĞİ OLUŞTURMA                             -->
+    <!-- ========================================================================= -->
     <div id="modal-tedarik" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 border border-slate-200">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-3 border border-slate-200 max-h-[90vh] flex flex-col">
             <div class="flex items-center justify-between border-b pb-2.5">
                 <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
                     <i data-lucide="package-plus" class="w-4 h-4 text-rose-600"></i>
-                    Merkez Tedarik İsteği Oluştur
+                    Merkez Tedarik İsteği Oluştur (Çoklu Beden)
                 </h4>
                 <button onclick="closeTedarikModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
-            <form onsubmit="handleTedarikGonder(event)" class="space-y-3 text-xs">
+            <form onsubmit="handleTedarikGonder(event)" class="space-y-3 text-xs flex-1 flex flex-col min-h-0">
                 <div>
-                    <label class="block font-semibold text-slate-600 mb-1">Ürün Kodu / Adı</label>
-                    <input type="text" id="tedarik-urun-bilgi" required placeholder="Örn: M/COAT/BLK/L - Şişme Mont" class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                    <label class="block font-semibold text-slate-600 mb-1">Ana Ürün Kodu / Adı</label>
+                    <select id="tedarik-ana-urun-select" onchange="onTedarikUrunDegisti()" class="w-full font-mono border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                        <option value="">-- Ana Ürün Seçiniz --</option>
+                    </select>
                 </div>
-                <div>
-                    <label class="block font-semibold text-slate-600 mb-1">İstenen Miktar (Adet)</label>
-                    <input type="number" id="tedarik-miktar" min="1" required placeholder="Örn: 50" class="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+
+                <!-- Çoklu Beden Seçim Tablosu -->
+                <div class="flex-1 min-h-0 flex flex-col space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-700">Talep Edilecek Bedenler & Adetler</span>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="toggleTedarikTumBedenler(true)" class="text-[11px] font-bold text-rose-600 hover:underline">Tümünü Seç</button>
+                            <button type="button" onclick="toggleTedarikTumBedenler(false)" class="text-[11px] font-semibold text-slate-500 hover:underline">Temizle</button>
+                        </div>
+                    </div>
+                    <div class="overflow-y-auto terminal-scroll max-h-52 border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b sticky top-0">
+                                <tr>
+                                    <th class="p-2 w-10 text-center">Seç</th>
+                                    <th class="p-2">Beden</th>
+                                    <th class="p-2">Raf</th>
+                                    <th class="p-2">Mevcut / Kritik</th>
+                                    <th class="p-2 w-28">İstenen Adet</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tedarik-beden-tablo-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
                 </div>
+
                 <div>
                     <label class="block font-semibold text-slate-600 mb-1">Talep Açıklaması / Not</label>
                     <input type="text" id="tedarik-not" placeholder="Örn: Kritik stok altına düştü, acil tedarik" class="w-full border rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
                 </div>
                 <div class="flex gap-2 pt-1">
                     <button type="button" onclick="closeTedarikModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
-                    <button type="submit" class="w-2/3 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl transition shadow">Tedarik Talebini Gönder</button>
+                    <button type="submit" class="w-2/3 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl transition shadow">Seçili Bedenler İçin Tedarik Talebi Gönder</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <script src="app.js?v=20261127_v5"></script>
+    <script src="app.js?v=20261127_v6"></script>
 </body>
 </html>
