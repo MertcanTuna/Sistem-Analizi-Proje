@@ -617,45 +617,271 @@ function updateCikisDetay() {
     if (stokEl) stokEl.textContent = u ? `${u.mevcut_stok} adet` : '--';
 }
 
-// Madde 4: Stok Çıkış Tarih ve Saat Bilgisi
-async function handleStokCikis(e) {
-    e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('cikis-urun-select').value));
-    const adet = parseInt(document.getElementById('cikis-adet').value);
-    const magaza = document.getElementById('cikis-hedef-magaza').value;
-    if (!u || adet <= 0 || adet > u.mevcut_stok) return showToast('HATA: Yetersiz stok veya geçersiz adet!', 'error');
+// ------------------------------------------
+// ÇOKLU ÜRÜNLÜ ÇIKIŞ (SEVKİYAT LİSTESİ)
+// Aynı mağazaya giden farklı ürün / bedenler "+ Listeye Ekle" ile biriktirilir,
+// "Sevkiyatı Tamamla" ile hepsi tek seferde stoktan düşülür.
+// ------------------------------------------
+let cikisSepeti = []; // [{ urunId, adet }]
 
-    const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Sevkiyat Personeli';
-    const zaman = formatTarihSaat();
+function ensureCikisSepetUI() {
+    const sel = document.getElementById('cikis-urun-select');
+    if (!sel || document.getElementById('cikis-sepet-box')) return;
+    const form = sel.closest('form');
+    if (!form) return;
 
-    u.mevcut_stok -= adet;
-    APP_STATE.cikisHareketleri.unshift({
-        saat: zaman,
-        urunKodu: u.urun_kodu,
-        urunAdi: u.urun_adi,
-        miktar: adet,
-        raf: u.raf_konumu,
-        magaza,
-        personel: personelAd
-    });
-    saveState(APP_STATE);
-    refreshAllUI(false);
-    updateCikisDetay();
+    // Liste doluyken ürün/adet alanları boş kalabilir; kontrolü tarayıcı değil kendi kodumuz yapar
+    form.noValidate = true;
 
-    if (supabaseClient) {
-        await supabaseClient.from('urunler').update({ mevcut_stok: u.mevcut_stok }).eq('id', u.id);
-        await supabaseClient.from('stok_hareketleri').insert([{
-            urun_id: u.id,
-            islem_turu: 'CIKIS',
-            miktar: adet,
-            hedef_magaza: magaza,
-            hedef_raf: u.raf_konumu,
-            personel: personelAd
-        }]);
+    const box = document.createElement('div');
+    box.id = 'cikis-sepet-box';
+    box.style.gridColumn = '1 / -1';
+    box.className = 'mt-2 p-3 rounded-xl border border-slate-200 bg-slate-50 w-full';
+    box.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold text-slate-700">Sevkiyat Listesi (aynı mağazaya gidecek ürünler)</span>
+            <button type="button" id="btn-sepete-ekle" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow">+ Listeye Ekle</button>
+        </div>
+        <div id="cikis-sepet-liste" class="space-y-1.5"></div>`;
+
+    // Kutuyu "Sevkiyatı Tamamla" butonunun hemen üstüne yerleştir
+    const submit = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
+    if (submit) {
+        let anchor = submit;
+        while (anchor.parentNode !== form && anchor.parentNode.querySelectorAll('input, select, textarea').length === 0) {
+            anchor = anchor.parentNode;
+        }
+        anchor.parentNode.insertBefore(box, anchor);
+    } else {
+        form.appendChild(box);
     }
 
-    showToast(`SEVKİYAT: ${adet} adet ${magaza} için çıkış yapıldı.`, 'success');
-    e.target.reset();
+    document.getElementById('btn-sepete-ekle').addEventListener('click', handleSepeteEkle);
+    renderCikisSepeti();
+}
+setInterval(ensureCikisSepetUI, 1000); // ekran sonradan çizilirse de kurulur
+
+function sepetteMiktar(urunId) {
+    return cikisSepeti.filter(i => i.urunId === urunId).reduce((a, i) => a + i.adet, 0);
+}
+
+// Listeye ekler; hata varsa metin döner, başarılıysa null
+function sepeteUrunEkle(urunId, adet) {
+    const u = APP_STATE.urunler.find(x => x.id === urunId);
+    if (!u || isNaN(adet) || adet <= 0) return 'Geçerli ürün ve adet giriniz!';
+    if (sepetteMiktar(urunId) + adet > u.mevcut_stok) {
+        return `Yetersiz stok! ${u.urun_adi} için mevcut: ${u.mevcut_stok}, listedeki: ${sepetteMiktar(urunId)}`;
+    }
+    const mevcut = cikisSepeti.find(i => i.urunId === urunId);
+    if (mevcut) mevcut.adet += adet; else cikisSepeti.push({ urunId, adet });
+    return null;
+}
+
+// Ürün seçimi ve adet alanını boşaltır (seçim koruması geri yüklemesin diye change olayı da tetiklenir)
+function sepetFormuTemizle() {
+    const sel = document.getElementById('cikis-urun-select');
+    const adetEl = document.getElementById('cikis-adet');
+    if (sel) {
+        sel.value = '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (adetEl) adetEl.value = '';
+    updateCikisDetay();
+}
+
+function handleSepeteEkle() {
+    const sel = document.getElementById('cikis-urun-select');
+    const adetEl = document.getElementById('cikis-adet');
+    if (!sel || !sel.value) return showToast('HATA: Önce sevk edilecek ürünü seçiniz!', 'error');
+    const hata = sepeteUrunEkle(parseInt(sel.value, 10), parseInt(adetEl.value, 10));
+    if (hata) return showToast(`HATA: ${hata}`, 'error');
+    sepetFormuTemizle();
+    renderCikisSepeti();
+}
+
+function sepettenSil(urunId) {
+    cikisSepeti = cikisSepeti.filter(i => i.urunId !== urunId);
+    renderCikisSepeti();
+}
+
+function renderCikisSepeti() {
+    const el = document.getElementById('cikis-sepet-liste');
+    if (!el) return;
+    if (cikisSepeti.length === 0) {
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Liste boş. Ürün ve adet seçip "+ Listeye Ekle"ye basın; farklı ürün ve bedenleri aynı sevkiyatta çıkarabilirsiniz.</p>';
+        return;
+    }
+    const toplam = cikisSepeti.reduce((a, i) => a + i.adet, 0);
+    el.innerHTML = cikisSepeti.map(i => {
+        const u = APP_STATE.urunler.find(x => x.id === i.urunId);
+        return `<div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-slate-200 text-xs">
+            <div class="min-w-0"><span class="font-mono font-bold text-godeer-blue">${u ? u.urun_kodu : '#' + i.urunId}</span>
+            <span class="text-slate-700 ml-1">${u ? u.urun_adi : ''}</span>
+            <span class="text-slate-400 ml-1">(Raf: ${u ? u.raf_konumu : '-'} &bull; Stok: ${u ? u.mevcut_stok : '-'})</span></div>
+            <div class="flex items-center gap-2 shrink-0"><span class="font-black text-rose-600">-${i.adet}</span>
+            <button type="button" onclick="sepettenSil(${i.urunId})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button></div>
+        </div>`;
+    }).join('') + `<div class="text-[11px] font-bold text-slate-600 text-right pt-1">Toplam: ${cikisSepeti.length} çeşit / ${toplam} adet</div>`;
+}
+
+// ------------------------------------------
+// YÖNETİCİ EMRİ ⇄ ÇIKIŞ EŞLEŞTİRME
+// Yönetici emirleri Stok Çıkış personeline yalnızca bildirim olarak düşer.
+// Personel çıkışı yapınca ürün + mağaza + adet üzerinden eşleşen emir "Çıkışı Yapıldı" olur.
+// ------------------------------------------
+const EMIR_GENEL_KELIMELER = new Set(['godeer', 'mağazası', 'mağaza', 'şube', 'acil', 'sevkiyat', 'sevk', 'talebi', 'talep', 'sipariş', 'siparişi']);
+
+function emirKelimeleri(s) {
+    return String(s || '').toLocaleLowerCase('tr')
+        .split(/[^a-z0-9çğıöşüâîû]+/)
+        .filter(w => w.length > 2 && !EMIR_GENEL_KELIMELER.has(w));
+}
+
+function ortakKelimeSayisi(a, b) {
+    const kb = new Set(emirKelimeleri(b));
+    return emirKelimeleri(a).filter(w => kb.has(w)).length;
+}
+
+// Emrin başlığına en çok benzeyen mağazayı bulur (belirlenemezse null)
+function emirinMagazasi(talep, magazaListesi) {
+    let en = null, enSkor = 0;
+    magazaListesi.forEach(m => {
+        const skor = ortakKelimeSayisi(talep.baslik, m);
+        if (skor > enSkor) { en = m; enSkor = skor; }
+    });
+    return en;
+}
+
+// Dönen değer: { perUrun: Map(urunId -> [emirler]), hepsi: [emirler] }
+function eslesenEmirleriBul(items, magaza) {
+    const magazaListesi = [...(document.getElementById('cikis-hedef-magaza')?.options || [])]
+        .filter(o => o.value).map(o => o.value);
+
+    // Sadece bu mağazaya ait (veya mağazası belirlenemeyen) onaylı emirler aday olur
+    const adaylar = APP_STATE.onayTalepleri
+        .filter(t => t.durum === 'ONAYLANDI' && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'))
+        .map(t => ({ t, m: emirinMagazasi(t, magazaListesi) }))
+        .filter(x => !x.m || x.m === magaza);
+
+    const kullanilan = new Set();
+    const perUrun = new Map();
+    const hepsi = [];
+
+    items.forEach(it => {
+        const u = APP_STATE.urunler.find(x => x.id === it.urunId);
+        if (!u) return;
+        // Mağazası kesin eşleşen emirler önce gelir
+        const urunAdaylari = adaylar
+            .filter(x => !kullanilan.has(x.t.id) &&
+                (String(x.t.urun).includes(u.urun_kodu) || String(x.t.urun).includes(u.urun_adi)))
+            .sort((a, b) => (b.m === magaza) - (a.m === magaza));
+
+        let kalan = it.adet;
+        const eslesen = [];
+        urunAdaylari.forEach(x => {
+            if (kalan >= x.t.miktar) {
+                kalan -= x.t.miktar;
+                kullanilan.add(x.t.id);
+                eslesen.push(x.t);
+                hepsi.push(x.t);
+            }
+        });
+        if (eslesen.length) perUrun.set(it.urunId, eslesen);
+    });
+
+    return { perUrun, hepsi };
+}
+
+// Madde 4: Stok Çıkış Tarih ve Saat Bilgisi + çoklu ürün + yönetici emri güncelleme
+async function handleStokCikis(e) {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"], button:not([type])');
+    if (btn && btn.disabled) return;
+
+    const magaza = document.getElementById('cikis-hedef-magaza').value;
+    if (!magaza) return showToast('HATA: Hedef mağaza seçiniz!', 'error');
+
+    // Formda seçili ama "+ Listeye Ekle" ile eklenmemiş ürün varsa onu da listeye kat
+    const curId = parseInt(document.getElementById('cikis-urun-select').value, 10);
+    const curAdet = parseInt(document.getElementById('cikis-adet').value, 10);
+    if (curId) {
+        if (isNaN(curAdet) || curAdet <= 0) {
+            return showToast('HATA: Seçili ürün için çıkış adedi giriniz (ya da ürün seçimini kaldırın)!', 'error');
+        }
+        const hata = sepeteUrunEkle(curId, curAdet);
+        if (hata) return showToast(`HATA: ${hata}`, 'error');
+        sepetFormuTemizle();
+        renderCikisSepeti();
+    }
+    if (cikisSepeti.length === 0) return showToast('HATA: Çıkış için en az bir ürün ekleyin!', 'error');
+
+    // Son stok doğrulaması
+    for (const it of cikisSepeti) {
+        const u = APP_STATE.urunler.find(x => x.id === it.urunId);
+        if (!u || it.adet > u.mevcut_stok) {
+            return showToast(`HATA: ${u ? u.urun_adi : 'Ürün'} için yetersiz stok!`, 'error');
+        }
+    }
+
+    if (btn) btn.disabled = true;
+    try {
+        const items = cikisSepeti.map(i => ({ ...i }));
+        const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Sevkiyat Personeli';
+        const zaman = formatTarihSaat();
+        const eslesme = eslesenEmirleriBul(items, magaza);
+        const stokGuncellemeleri = [];
+        const dbHareketler = [];
+
+        items.forEach(it => {
+            const u = APP_STATE.urunler.find(x => x.id === it.urunId);
+            const emirli = eslesme.perUrun.has(it.urunId);
+            const magazaYazi = emirli ? `${magaza} (Yönetici Emri)` : magaza;
+            u.mevcut_stok -= it.adet;
+            APP_STATE.cikisHareketleri.unshift({
+                saat: zaman, urunKodu: u.urun_kodu, urunAdi: u.urun_adi,
+                miktar: it.adet, raf: u.raf_konumu, magaza: magazaYazi, personel: personelAd
+            });
+            dbHareketler.push({
+                urun_id: u.id, islem_turu: 'CIKIS', miktar: it.adet,
+                hedef_magaza: magazaYazi, hedef_raf: u.raf_konumu, personel: personelAd
+            });
+            // Bulut yazımı sırasında arka plan senkronu listeyi yenilese bile doğru stok değeri kaybolmasın
+            stokGuncellemeleri.push({ id: u.id, mevcut_stok: u.mevcut_stok });
+        });
+
+        // Eşleşen yönetici emirlerini "Çıkışı Yapıldı" olarak güncelle
+        eslesme.hepsi.forEach(t => {
+            t.durum = 'TAMAMLANDI';
+            t.islemTarihi = `${zaman} (Çıkış Yapıldı)`;
+        });
+        const emirIdleri = eslesme.hepsi.map(t => t.id);
+
+        cikisSepeti = [];
+        saveState(APP_STATE);
+        refreshAllUI(false);
+        renderCikisSepeti();
+        updateCikisDetay();
+
+        if (supabaseClient) {
+            const sonuclar = await Promise.all([
+                ...stokGuncellemeleri.map(s => supabaseClient.from('urunler').update({ mevcut_stok: s.mevcut_stok }).eq('id', s.id)),
+                supabaseClient.from('stok_hareketleri').insert(dbHareketler),
+                ...emirIdleri.map(id => supabaseClient.from('onay_talepleri')
+                    .update({ durum: 'TAMAMLANDI', islem_tarihi: new Date().toISOString() }).eq('id', id))
+            ]);
+            const hatali = sonuclar.find(r => r && r.error);
+            if (hatali) showToast(`Bulut Kayıt Uyarısı: ${hatali.error.message}`, 'warning');
+        }
+
+        const toplam = items.reduce((a, i) => a + i.adet, 0);
+        showToast(`SEVKİYAT: ${items.length} çeşit, toplam ${toplam} adet ${magaza} için çıkış yapıldı.` +
+            (eslesme.hepsi.length ? ` ${eslesme.hepsi.length} yönetici emri "Çıkışı Yapıldı" oldu.` : ''), 'success');
+        e.target.reset();
+    } catch (err) {
+        showToast(`İşlem Hatası: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 
 function renderCikisHareketleri() {
@@ -670,96 +896,47 @@ function renderCikisHareketleri() {
     if (topEl) topEl.textContent = `${toplam} adet`;
 }
 
-// Madde 6: Stok Çıkış Ekranında Bekleyen Onaylı Sevkiyatlar
+// Madde 6: Yönetici emirleri Stok Çıkış ekranında SADECE bildirim olarak görünür (buton yok).
+// Çıkış yapılınca emir otomatik "Çıkışı Yapıldı" durumuna geçer.
 function renderBekleyenCikislar() {
     const listEl = document.getElementById('cikis-bekleyen-listesi');
     const rozetEl = document.getElementById('cikis-bekleyen-rozet');
     if (!listEl) return;
 
-    // Yöneticinin onayladığı ancak henüz çıkışı tamamlanmamış mağaza talepleri
-    const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'ONAYLANDI' && t.tip === 'MAGAZA_TALEBI');
+    const emirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE');
+    const bekleyen = emirler.filter(t => t.durum === 'ONAYLANDI');
+    const biten = emirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
 
     if (rozetEl) {
-        if (bekleyenler.length > 0) {
-            rozetEl.textContent = `${bekleyenler.length} Bekleyen`;
+        if (bekleyen.length > 0) {
+            rozetEl.textContent = `${bekleyen.length} Bekleyen`;
             rozetEl.classList.remove('hidden');
         } else {
             rozetEl.classList.add('hidden');
         }
     }
 
-    if (bekleyenler.length === 0) {
-        listEl.innerHTML = '<div class="col-span-full p-3 text-center text-xs text-amber-800 italic bg-white/60 rounded-xl border border-amber-200/50">Şu an onaylanmış bekleyen sevkiyat emri bulunmuyor.</div>';
+    if (bekleyen.length + biten.length === 0) {
+        listEl.innerHTML = '<div class="col-span-full p-3 text-center text-xs text-amber-800 italic bg-white/60 rounded-xl border border-amber-200/50">Şu an yöneticiden gelen sevkiyat emri bulunmuyor.</div>';
         return;
     }
 
-    listEl.innerHTML = bekleyenler.map(t => `
-        <div class="p-3 bg-white rounded-xl border border-amber-300 shadow-sm flex flex-col justify-between gap-2 text-xs">
-            <div>
-                <div class="flex items-center justify-between text-[10px] text-amber-800 font-bold mb-1">
-                    <span>${t.baslik}</span>
-                    <span class="bg-amber-100 px-1.5 py-0.5 rounded">${t.islemTarihi || t.tarih}</span>
-                </div>
-                <h5 class="font-bold text-slate-800">${t.urun}</h5>
-                <p class="text-slate-600 mt-0.5">Sevk Adedi: <strong class="text-rose-600 font-black">${t.miktar} Adet</strong></p>
+    const kart = (t, bitti) => `
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : 'border-amber-300'} shadow-sm flex flex-col gap-1 text-xs">
+            <div class="flex items-center justify-between text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-amber-800'}">
+                <span>${t.baslik}</span>
+                <span class="${bitti ? 'bg-emerald-100' : 'bg-amber-100'} px-1.5 py-0.5 rounded">${t.islemTarihi || t.tarih}</span>
             </div>
-            <button onclick="tamamlaBekleyenCikis(${t.id})" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-2 rounded-lg text-xs shadow flex items-center justify-center gap-1">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i> Çıkışı Tamamla & Stoktan Düş
-            </button>
-        </div>
-    `).join('');
-    window.lucide?.createIcons();
-}
+            <h5 class="font-bold text-slate-800">${t.urun}</h5>
+            <div class="flex items-center justify-between">
+                <p class="text-slate-600">Sevk Adedi: <strong class="text-rose-600 font-black">${t.miktar} Adet</strong></p>
+                <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    ${bitti ? '✔ Çıkışı Yapıldı' : '⏳ Çıkış Bekliyor'}
+                </span>
+            </div>
+        </div>`;
 
-async function tamamlaBekleyenCikis(talepId) {
-    const t = APP_STATE.onayTalepleri.find(x => x.id === talepId);
-    if (!t) return;
-
-    // Ürünü bul
-    const u = APP_STATE.urunler.find(x => t.urun.includes(x.urun_kodu) || t.urun.includes(x.urun_adi));
-    if (u) {
-        if (u.mevcut_stok < t.miktar) {
-            return showToast(`HATA: Depoda yeterli stok yok! Mevcut: ${u.mevcut_stok}, İstenen: ${t.miktar}`, 'error');
-        }
-        u.mevcut_stok -= t.miktar;
-        if (supabaseClient) {
-            await supabaseClient.from('urunler').update({ mevcut_stok: u.mevcut_stok }).eq('id', u.id);
-        }
-    }
-
-    t.durum = 'TAMAMLANDI';
-    const zaman = formatTarihSaat();
-    t.islemTarihi = `${zaman} (Sevkiyat Yapıldı)`;
-
-    const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Stok Çıkış';
-    APP_STATE.cikisHareketleri.unshift({
-        saat: zaman,
-        urunKodu: u ? u.urun_kodu : t.urun,
-        urunAdi: u ? u.urun_adi : t.urun,
-        miktar: t.miktar,
-        raf: u ? u.raf_konumu : 'Depo',
-        magaza: t.baslik,
-        personel: personelAd
-    });
-
-    saveState(APP_STATE);
-    refreshAllUI(false);
-
-    if (supabaseClient) {
-        await supabaseClient.from('onay_talepleri').update({ durum: 'TAMAMLANDI', islem_tarihi: new Date().toISOString() }).eq('id', talepId);
-        if (u) {
-            await supabaseClient.from('stok_hareketleri').insert([{
-                urun_id: u.id,
-                islem_turu: 'CIKIS',
-                miktar: t.miktar,
-                hedef_magaza: t.baslik,
-                hedef_raf: u.raf_konumu,
-                personel: personelAd
-            }]);
-        }
-    }
-
-    showToast(`Onaylı Sevkiyat Tamamlandı: ${t.urun} (${t.miktar} ad.)`, 'success');
+    listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
 }
 
 function updateYoneticiKPI() {
@@ -1428,6 +1605,7 @@ function showToast(message, type = 'info') {
 // Sayfadaki eski/boş formdan bağımsızdır: HTML'deki hiçbir id'ye ihtiyaç duymaz.
 // Ürün kodunu ve atanacak rafı kullanıcı yazar; kayıt Supabase'e ve yerel duruma eklenir,
 // ilk kabul miktarı Mal Kabul hareketi olarak kaydedilir.
+// Ürün depoda zaten varsa veya yazılan raf doluysa uyarı verilir ve kayıt engellenir.
 (function installYeniUrunModulu() {
     const KATEGORI_ONEK = { 'Kadın': 'W', 'Erkek': 'M', 'Çocuk': 'K', 'Bebek': 'B' };
     const $ = (id) => document.getElementById(id);
@@ -1515,7 +1693,7 @@ function showToast(message, type = 'info') {
         <label for="yu-raf">Raf Ataması *</label>
         <input id="yu-raf" class="yu-up" list="yu-raf-list" placeholder="Örn: A-01-01">
         <datalist id="yu-raf-list"></datalist>
-        <div class="yu-hint">Yazın ya da listeden mevcut bir raf seçin</div>
+        <div class="yu-hint">Boş bir raf yazın (dolu raflar seçilemez)</div>
       </div>
       <div class="yu-f">
         <label for="yu-min">Min. Stok Eşiği *</label>
@@ -1543,7 +1721,11 @@ function showToast(message, type = 'info') {
         $('yu-cancel').addEventListener('click', closeModal);
         m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(); });
         $('yu-form').addEventListener('submit', handleSubmit);
-        $('yu-kategori').addEventListener('change', () => applyPrefix(false));
+        $('yu-kategori').addEventListener('change', () => { applyPrefix(false); validateLive(); });
+        // Yazarken canlı kontrol: ürün zaten kayıtlıysa veya raf doluysa uyarı ver
+        ['yu-kod', 'yu-ad', 'yu-beden', 'yu-renk', 'yu-raf'].forEach(id => {
+            $(id).addEventListener('input', validateLive);
+        });
         return m;
     }
 
@@ -1552,6 +1734,44 @@ function showToast(message, type = 'info') {
         if (!el) return;
         el.textContent = msg || '';
         el.classList.toggle('yu-show', !!msg);
+    }
+
+    // ---- Mevcut ürün / dolu raf kontrolü ----
+    const norm = (s) => String(s || '').trim().toLocaleLowerCase('tr');
+
+    // Aynı ürün kodu ya da aynı ad + beden kombinasyonu depoda varsa o ürünü döndürür
+    function findDuplicate(kod, ad, beden) {
+        const urunler = APP_STATE.urunler || [];
+        return urunler.find(u =>
+            (kod && !/^[WMKB]-?$/.test(kod) && String(u.urun_kodu).toUpperCase() === kod) ||
+            (ad && beden && norm(u.urun_adi) === norm(ad) && norm(u.beden) === norm(beden))
+        );
+    }
+
+    // Yazılan rafa daha önce atanmış bir ürün varsa onu döndürür
+    function findRafOwner(raf) {
+        return (APP_STATE.urunler || []).find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf);
+    }
+
+    // Sorun varsa uyarı gösterir ve kaydet butonunu kilitler; sorun yoksa true döner
+    function validateLive() {
+        const kod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const ad = $('yu-ad').value.trim();
+        const beden = $('yu-beden').value.trim();
+        const raf = $('yu-raf').value.trim().toUpperCase();
+        const save = $('yu-save');
+        let msg = '';
+
+        const dup = findDuplicate(kod, ad, beden);
+        if (dup) {
+            msg = `⚠️ Bu ürün depoda zaten kayıtlı: ${dup.urun_kodu} - ${dup.urun_adi} (Raf: ${dup.raf_konumu}). Mevcut ürüne stok eklemek için Stok Giriş formunu kullanın.`;
+        } else if (raf) {
+            const sahip = findRafOwner(raf);
+            if (sahip) msg = `⚠️ ${raf} rafı dolu: ${sahip.urun_kodu} - ${sahip.urun_adi}. Lütfen boş bir raf yazın.`;
+        }
+        setErr(msg);
+        if (save) save.disabled = !!msg;
+        return !msg;
     }
 
     // Kategoriye göre ürün koduna W- / M- / K- / B- öneki koy (kod boşsa veya sadece önekse)
@@ -1565,7 +1785,8 @@ function showToast(message, type = 'info') {
         const urunler = (typeof APP_STATE !== 'undefined' && APP_STATE.urunler) || [];
         const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'tr'));
         const opt = (v) => `<option value="${esc(v)}"></option>`;
-        $('yu-raf-list').innerHTML = uniq(urunler.map(u => u.raf_konumu)).map(opt).join('');
+        // Dolu raflar artık önerilmez: raf boş bir değer olarak elle yazılır
+        $('yu-raf-list').innerHTML = '';
         $('yu-alt-list').innerHTML = uniq(urunler.map(u => u.alt_kategori)).map(opt).join('');
     }
 
@@ -1574,6 +1795,7 @@ function showToast(message, type = 'info') {
         $('yu-form').reset();
         $('yu-min').value = 6;
         setErr('');
+        $('yu-save').disabled = false; // önceki uyarıdan kalan kilidi kaldır
         fillLists();
         applyPrefix();
         m.classList.add('yu-open');
@@ -1639,13 +1861,8 @@ function showToast(message, type = 'info') {
         if (isNaN(miktar) || miktar < 1) return setErr('İlk kabul miktarı en az 1 olmalıdır.');
         if (!kaynak) return setErr('Malın nereden geldiğini (Tedarikçi / Kaynak) giriniz.');
 
-        if ((APP_STATE.urunler || []).some(u => String(u.urun_kodu).toUpperCase() === kod)) {
-            return setErr(`"${kod}" kodlu ürün zaten kayıtlı. Farklı bir ürün kodu giriniz.`);
-        }
-        if (!/^[A-Z]-\d{2}-\d{2}$/.test(raf) &&
-            !window.confirm(`"${raf}" raf konumu A-01-01 biçiminde değil. Yine de bu raf atansın mı?`)) {
-            return;
-        }
+        // Ürün zaten kayıtlıysa veya raf doluysa kaydı engelle
+        if (!validateLive()) return;
 
         btn.disabled = true;
         btn.textContent = 'Kaydediliyor...';
