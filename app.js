@@ -3,7 +3,7 @@
 - Çoklu Cihaz / Çoklu Bilgisayar Canlı Senkronizasyon (Supabase Entegre)
 - Ana Ürün Kodu + Çoktan Seçmeli Beden Matrisi + Yönetici Ürün Silme
  */
-const SUPABASE_URL = '[https://eqoegtyftvuzvmsvjcmb.supabase.co](https://eqoegtyftvuzvmsvjcmb.supabase.co)';
+const SUPABASE_URL = 'https://eqoegtyftvuzvmsvjcmb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_KNPIG3Le3PHV2Yb4rhKRTw_i_gvsQXT';
 const supabaseClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
