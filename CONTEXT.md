@@ -1,0 +1,47 @@
+# GODEER WMS (Warehouse Management System) - Proje Durum ve Mimari Raporu (CONTEXT.md)
+**Ders:** CENG 409 - Sistem Analizi ve Tasarımı (Pamukkale Üniversitesi - 2026-2027)  
+**Uygulama Adı:** GODEER Depo ve Stok Yönetim Sistemi  
+**Canlı Link:** [sistem-analizi-depo.vercel.app](https://sistem-analizi-depo.vercel.app)  
+**Teknoloji Yığını:** Vanilla JS (ES6+), HTML5, Tailwind CSS, Lucide Icons, Supabase (PostgreSQL + RLS + Realtime), Vercel, GitHub.
+
+---
+
+## 1. Mimari ve Senkronizasyon (Supabase Entegrasyonu)
+- **Veritabanı Tabloları:**
+  - `urunler`: Model, renk, beden varyantları, raf konumu, mevcut stok ve minimum kritik stok (`kritik_stok`).
+  - `stok_hareketleri`: Tüm mal kabul (GİRİŞ), sevkiyat (ÇIKIŞ), raf transferi (TRANSFER) ve sayım fark düzeltmeleri (SAYIM_DUZELTME). `kaynak_tedarikci` ve `created_at` alanlarıyla donatılmıştır.
+  - `personeller`: Kullanıcı hesapları, roller (`rol`), sistem yetki seviyeleri (`rol_tipi`) ve sorumlu alanlar (`alanlar`).
+  - `onay_talepleri`: Mağaza sevkiyat talepleri (`MAGAZA_TALEBI`), fabrika iadeleri (`FABRIKA_IADE`) ve fabrikaya iletilen doğrudan tedarik talepleri (`FABRIKA_TALEBI`).
+- **Çoklu Cihaz / Realtime Senkronizasyonu:**
+  - `supabaseClient.channel('schema-db-changes')` üzerinden `urunler`, `stok_hareketleri`, `personeller` ve `onay_talepleri` tablolarındaki değişiklikler tüm bağlı tarayıcılara canlı iletilir.
+  - Sekme odağı değiştiğinde (`visibilitychange`, `focus`) ve 4 saniyede bir otomatik polling ile veritabanı sorgulanır.
+  - Bir cihazda silinen veya güncellenen personel/talep diğer cihazların ekranından anında düşer.
+
+---
+
+## 2. Rol Tabanlı Erişim ve İş Akışları
+1. **Depo Müdürü / Yönetici (`yonetici` / `1234`):**
+   - KPI kartları (Toplam Çeşit, Toplam Stok, Kritik Stok, Bekleyen Onaylar).
+   - Mağaza ve Fabrika İade onay/red masası.
+   - Tedarik & Onay İşlem Geçmişi takibi (Fabrikaya iletilen talepler dahil).
+   - Personel Yetki Yönetimi (Yeni personel ekleme, silme, şifre/rol/iş tanımı düzenleme).
+   - Minimum stok seviyesini belirleme ve anlık kaydetme yetkisi.
+2. **Stok Giriş Personeli (`giris` / `1234`):**
+   - Mal Kabul (Peron-A): Zorunlu tedarikçi/kaynak girişi, sabit raf ataması, mükerrer kaydı önleyen buton kilidi.
+   - Mal Kabul Geçmişi: Anlık arama (ürün, kod, tedarikçi), tarih ve depo/blok filtreleri, `GG.AA.YYYY SS:DD` zaman damgası.
+3. **Stok Kontrol Personeli (`kontrol` / `1234`):**
+   - Raflar Arası Transfer: Çakışma kontrolü (hedef rafta başka ürün varsa kullanıcıya onay sorar), geçmiş transfer logları.
+   - Fiziki Sayım & Fark Düzeltme: Sistem stoğu ile sayım farkı tespiti, gerekçe ve personel bilgisiyle zaman damgalı log.
+   - Raf Haritası & Sorgulama: Görsel doluluk takibi.
+4. **Stok Çıkış Personeli (`cikis` / `1234`):**
+   - Bekleyen İşlemler Akışı: Yöneticinin onayladığı mağaza siparişleri aktif bildirim rozetiyle "Bekleyen Çıkış/Sevkiyat İşlemleri" listesinde görünür.
+   - Çıkış tamamlandığında ürün doğrudan depodan düşer ve bekleyenlerden kaldırılır.
+   - Tamamlanan Sevkiyatlar geçmişinde okunaklı `GG.AA.YYYY SS:DD` zaman damgası.
+
+---
+
+## 3. SKU ve Ürün Varyant Yapısı (Model-Renk-Beden)
+- **SKU Formatı:** `MODEL-RENK-BEDEN` (Örnek: `M-COAT-BLK-M`, `W-JEAN-BLU-S`, `K-TRK-GRY-7-8Y`).
+- Ürün adlarında model bilgisi korunurken her model için birden fazla renk ve sıralı tüm bedenler (XS, S, M, L, XL vb.) tanımlanmıştır.
+- Her ürün rafında o ürünün varyantları sıralı olarak yerleştirilmiştir.
+- Stok miktarı ne olursa olsun katalogdaki tüm ürünlerde **"Tedarik İste"** butonu aktiftir.
