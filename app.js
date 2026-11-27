@@ -1,6 +1,7 @@
 /**
- * GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
- * Çoklu Cihaz / Çoklu Bilgisayar Canlı Senkronizasyon (Supabase Entegre)
+- GODEER Depo ve Stok Yönetim Sistemi (WMS) - CENG 409
+- Çoklu Cihaz / Çoklu Bilgisayar Canlı Senkronizasyon (Supabase Entegre)
+- Ana Ürün Kodu + Çoktan Seçmeli Beden Matrisi Mimarisi
  */
 const SUPABASE_URL = 'https://eqoegtyftvuzvmsvjcmb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_KNPIG3Le3PHV2Yb4rhKRTw_i_gvsQXT';
@@ -13,25 +14,119 @@ const DEFAULT_USERS = [
     { id: 4, ad: 'Selin Kaya', username: 'cikis', sifre: '1234', rol: 'Stok Çıkış Personeli', alanlar: ['Stok Çıkış & Sevkiyat Yükleme (Peron-B)', 'Genel Ürün Kataloğu Görüntüleme'], rolTipi: 'cikis' }
 ];
 
+// ==========================================
+// ÜRÜN KODU & BEDEN YARDIMCILARI
+// ==========================================
+const BEDEN_SIRASI = [
+    'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL',
+    '0-3M', '3-6M', '6-9M', '9-12M', '12-18M', '18-24M',
+    '2-3Y', '3-4Y', '4-5Y', '5-6Y', '7-8Y', '8-9Y', '9-10Y', '11-12Y', '13-14Y',
+    '34', '36', '38', '40', '42', '44', '46', '48', 'STD', 'TEK BEDEN'
+];
+
+function escapeRegex(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Ürün kodunun sonundaki '-BEDEN' veya '/BEDEN' ekini temizler (Örn: M-COAT-BLK-M -> M-COAT-BLK)
+function getBaseUrunKodu(u) {
+    if (!u) return '';
+    const raw = String(typeof u === 'string' ? u : (u.urun_kodu || '')).trim().toUpperCase();
+    const beden = typeof u === 'object' ? String(u.beden || '').trim().toUpperCase() : '';
+    if (!beden) return raw;
+    const re = new RegExp(`[-/]${escapeRegex(beden)}$`, 'i');
+    return raw.replace(re, '');
+}
+
+// Ana ürün adını sondaki '(BEDEN)' ekinden arındırarak verir
+function getBaseUrunAdi(u) {
+    if (!u) return '';
+    const ad = String(u.urun_adi || '').trim();
+    const beden = String(u.beden || '').trim();
+    if (!beden) return ad;
+    const re = new RegExp(`\\s*\\(${escapeRegex(beden)}\\)\\s*$`, 'i');
+    return ad.replace(re, '').trim();
+}
+
+// Log ve listelerde beden bilgisini net gösterir
+function formatUrunAdiWithBeden(u) {
+    if (!u) return '';
+    const ad = String(u.urun_adi || '').trim();
+    const beden = String(u.beden || '').trim();
+    if (!beden) return ad;
+    const re = new RegExp(`\\(${escapeRegex(beden)}\\)`, 'i');
+    return re.test(ad) ? ad : `${ad} (${beden})`;
+}
+
+function normalizeUrunListesi(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(u => ({
+        ...u,
+        urun_kodu: getBaseUrunKodu(u)
+    }));
+}
+
+function compareBeden(a, b) {
+    const ba = String(a?.beden || '').trim().toUpperCase();
+    const bb = String(b?.beden || '').trim().toUpperCase();
+    const ia = BEDEN_SIRASI.indexOf(ba);
+    const ib = BEDEN_SIRASI.indexOf(bb);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return ba.localeCompare(bb, 'tr', { numeric: true });
+}
+
+// Aynı ana ürün koduna sahip tüm beden varyantlarını sıralı döndürür
+function getVaryantlarByAnaKod(anaKod) {
+    const clean = String(anaKod || '').trim().toUpperCase();
+    return APP_STATE.urunler
+        .filter(u => getBaseUrunKodu(u) === clean)
+        .sort(compareBeden);
+}
+
+// 410 beden satırından 82 benzersiz ana ürün grubu üretir
+function getAnaUrunGruplari() {
+    const map = new Map();
+    APP_STATE.urunler.forEach(u => {
+        const kod = getBaseUrunKodu(u);
+        if (!kod) return;
+        if (!map.has(kod)) {
+            map.set(kod, {
+                anaKod: kod,
+                urunAdi: getBaseUrunAdi(u),
+                kategori: u.kategori || '',
+                toplamStok: 0,
+                bedenSayisi: 0
+            });
+        }
+        const g = map.get(kod);
+        g.toplamStok += Number(u.mevcut_stok) || 0;
+        g.bedenSayisi += 1;
+    });
+    return [...map.values()].sort((a, b) => a.anaKod.localeCompare(b.anaKod, 'tr'));
+}
+
 const DEFAULT_STATE = {
-    version: '5.0',
-    urunler: typeof INITIAL_PRODUCTS !== 'undefined' ? INITIAL_PRODUCTS : [],
+    version: '6.0',
+    urunler: typeof INITIAL_PRODUCTS !== 'undefined' ? normalizeUrunListesi(INITIAL_PRODUCTS) : [],
     personeller: [...DEFAULT_USERS],
     girisHareketleri: [],
     cikisHareketleri: [],
     sayimHareketleri: [],
     transferHareketleri: [],
     onayTalepleri: [
-        { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Acil Sevkiyat', urun: 'M-COAT-BLK-M - Şişme Mont - Siyah (M)', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
-        { id: 102, tip: 'FABRIKA_IADE', baslik: 'Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'M-PNT-BEI-L - Chino Pantolon - Bej (L)', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' }
+        { id: 101, tip: 'MAGAZA_TALEBI', baslik: 'GODEER Cevahir AVM Acil Sevkiyat', urun: 'M-COAT-BLK - Şişme Mont - Siyah (M)', miktar: 10, tarih: 'Bugün 15:30', durum: 'BEKLEMEDE' },
+        { id: 102, tip: 'FABRIKA_IADE', baslik: 'Fabrika Geri Çağırma (Dikiş Hatası)', urun: 'M-PNT-BEI - Chino Pantolon - Bej (L)', miktar: 5, tarih: 'Bugün 14:10', durum: 'BEKLEMEDE' }
     ]
 };
 
 function loadState() {
     try {
         const parsed = JSON.parse(localStorage.getItem('godeer_wms_state'));
-        if (parsed?.version === '5.0') {
+        if (parsed?.version === '6.0') {
             if (!Array.isArray(parsed.personeller) || parsed.personeller.length === 0) parsed.personeller = [...DEFAULT_USERS];
+            parsed.urunler = normalizeUrunListesi(parsed.urunler);
             return parsed;
         }
     } catch {}
@@ -42,6 +137,12 @@ const saveState = (s) => localStorage.setItem('godeer_wms_state', JSON.stringify
 
 let APP_STATE = loadState(), currentUser = null, currentActiveView = null, aktifKategoriFiltre = 'hepsi';
 let isSyncing = false;
+
+// Çoktan seçmeli sepet / seçim listeleri
+let girisSepeti = [];      // [{ urunId, adet, raf }]
+let cikisSepeti = [];      // [{ urunId, adet }]
+let transferSecimi = [];   // [{ urunId, adet }]
+let sayimSecimi = [];      // [{ urunId, fizikiAdet }]
 
 // Formatlama yardımcısı: Tarih ve Saat (GG.AA.YYYY SS:DD)
 function formatTarihSaat(dateObj = new Date()) {
@@ -61,13 +162,11 @@ async function syncFromSupabase(forceRender = false) {
     if (!supabaseClient || isSyncing) return;
     isSyncing = true;
     try {
-        // 1. Ürünleri Çek
         const { data: dbUrunler, error: uErr } = await supabaseClient.from('urunler').select('*');
         if (!uErr && Array.isArray(dbUrunler) && dbUrunler.length > 0) {
-            APP_STATE.urunler = dbUrunler;
+            APP_STATE.urunler = normalizeUrunListesi(dbUrunler);
         }
 
-        // 2. Personelleri Çek (Silinen personelin diğer cihazlarda da listeden düşmesi için)
         const { data: dbPersoneller, error: pErr } = await supabaseClient.from('personeller').select('*');
         if (!pErr && Array.isArray(dbPersoneller) && dbPersoneller.length > 0) {
             APP_STATE.personeller = dbPersoneller.map(x => ({
@@ -81,7 +180,6 @@ async function syncFromSupabase(forceRender = false) {
             }));
         }
 
-        // 3. Stok Hareketlerini Çek (GİRİŞ, ÇIKIŞ, TRANSFER, SAYIM)
         const { data: dbHareketler, error: hErr } = await supabaseClient
             .from('stok_hareketleri')
             .select('*')
@@ -97,8 +195,8 @@ async function syncFromSupabase(forceRender = false) {
 
             dbHareketler.forEach(h => {
                 const u = urunMap.get(h.urun_id);
-                const kod = u ? u.urun_kodu : `#${h.urun_id}`;
-                const ad = u ? u.urun_adi : 'Ürün';
+                const kod = u ? getBaseUrunKodu(u) : `#${h.urun_id}`;
+                const ad = u ? formatUrunAdiWithBeden(u) : 'Ürün';
                 const zaman = formatTarihSaat(h.created_at || new Date());
 
                 if (h.islem_turu === 'GIRIS') {
@@ -149,7 +247,6 @@ async function syncFromSupabase(forceRender = false) {
             if (transferler.length > 0) APP_STATE.transferHareketleri = transferler;
         }
 
-        // 4. Onay Taleplerini Çek (Tüm cihazlarda geçmişin görünmesi için)
         const { data: dbTalepler, error: tErr } = await supabaseClient
             .from('onay_talepleri')
             .select('*')
@@ -169,8 +266,6 @@ async function syncFromSupabase(forceRender = false) {
         }
 
         saveState(APP_STATE);
-        // DÜZELTME: Arka plan senkronizasyonu her zaman kullanıcının seçimlerini KORUMALI.
-        // (Eskiden 4 sn'lik otomatik yenilemede false gidiyor ve tüm ürün listeleri sıfırlanıyordu.)
         if (currentUser) refreshAllUI(true);
     } catch (e) {
         console.warn('Canlı senkronizasyon hatası:', e);
@@ -179,7 +274,6 @@ async function syncFromSupabase(forceRender = false) {
     }
 }
 
-// Supabase Realtime ve Sekme Odaklanması Dinleyicileri
 function setupRealtimeListeners() {
     if (!supabaseClient) return;
     try {
@@ -193,7 +287,6 @@ function setupRealtimeListeners() {
         console.warn('Realtime abonelik hatası:', e);
     }
 
-    // Pencere/Sekme tekrar öne geldiğinde anında senkronize et
     window.addEventListener('focus', () => syncFromSupabase(true));
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) syncFromSupabase(true);
@@ -334,117 +427,326 @@ function refreshAllUI(preserveSelections = false) {
     const aramaVal = document.getElementById('katalog-arama-input')?.value || '';
     if (aramaVal.trim()) searchKatalog();
     else renderKatalog();
+    renderGirisSepeti();
+    renderCikisSepeti();
+    renderTransferSecimOzeti();
+    renderSayimSecimOzeti();
     renderGirisHareketleri();
     renderCikisHareketleri();
     renderSayimHareketleri();
     renderTransferHareketleri();
     renderRafHaritasi(document.getElementById('raf-filtre-input')?.value || '');
+    renderMinStokYonetimi();
     renderOnayTalepleri();
     renderPersoneller();
     renderBekleyenCikislar();
     updateYoneticiKPI();
-    if (preserveSelections) {
-        updateCikisDetay();
-        updateSayimMevcut();
-        updateTransferMevcutRaf(); // DÜZELTME: Transfer ekranındaki kaynak raf/stok bilgisi de güncel kalsın
-    }
     window.lucide?.createIcons();
 }
 
 // ==========================================
-// 4. DEPO OPERASYONLARI
+// 4. ÇOKTAN SEÇMELİ BEDEN & ADET PENCERESİ (MODAL)
 // ==========================================
-function updateGirisOneriRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('giris-urun-select')?.value);
-    document.getElementById('giris-oneri-raf').textContent = u ? u.raf_konumu : '--';
-    document.getElementById('giris-hedef-raf').value = u ? u.raf_konumu : '';
+let aktifBedenModalMode = null; // 'giris' | 'cikis' | 'transfer' | 'sayim'
+let aktifBedenModalAnaKod = '';
+
+const BEDEN_MODAL_CONFIG = {
+    giris: {
+        selectId: 'giris-urun-select',
+        badge: 'Stok Girişi / Mal Kabul',
+        badgeClass: 'bg-blue-100 text-blue-800',
+        kolonBaslik: 'Kabul Adedi',
+        butonYazi: 'Seçilen Bedenleri Mal Kabul Listesine Ekle',
+        butonClass: 'bg-godeer-blue hover:bg-blue-900'
+    },
+    cikis: {
+        selectId: 'cikis-urun-select',
+        badge: 'Stok Çıkışı / Sevkiyat',
+        badgeClass: 'bg-emerald-100 text-emerald-800',
+        kolonBaslik: 'Çıkış Adedi',
+        butonYazi: 'Seçilen Bedenleri Sevkiyat Listesine Ekle',
+        butonClass: 'bg-emerald-700 hover:bg-emerald-800'
+    },
+    transfer: {
+        selectId: 'transfer-urun-select',
+        badge: 'Raflar Arası Transfer',
+        badgeClass: 'bg-amber-100 text-amber-800',
+        kolonBaslik: 'Taşınacak Adet',
+        butonYazi: 'Seçilen Bedenleri Transfer Listesine Al',
+        butonClass: 'bg-amber-600 hover:bg-amber-700'
+    },
+    sayim: {
+        selectId: 'sayim-urun-select',
+        badge: 'Fiziki Sayım & Fark Düzeltme',
+        badgeClass: 'bg-indigo-100 text-indigo-800',
+        kolonBaslik: 'Fiziki Sayılan Adet',
+        butonYazi: 'Seçilen Beden Sayımlarını Aktar',
+        butonClass: 'bg-indigo-600 hover:bg-indigo-700'
+    }
+};
+
+function onAnaUrunSecildi(mode) {
+    const cfg = BEDEN_MODAL_CONFIG[mode];
+    if (!cfg) return;
+    const sel = document.getElementById(cfg.selectId);
+    if (!sel || !sel.value) return;
+    openBedenModal(mode);
 }
 
-// ------------------------------------------
-// ÇOKLU ÜRÜNLÜ MAL KABUL (GİRİŞ LİSTESİ)
-// Aynı kaynaktan (tedarikçi) gelen farklı ürün / bedenler "+ Listeye Ekle" ile biriktirilir,
-// "Fiziki Kabulü Onayla" ile hepsi tek seferde stoğa işlenir ve rafına yerleştirilir.
-// ------------------------------------------
-let girisSepeti = []; // [{ urunId, adet, raf }]
+function openBedenModal(mode) {
+    const cfg = BEDEN_MODAL_CONFIG[mode];
+    if (!cfg) return;
+    const sel = document.getElementById(cfg.selectId);
+    const anaKod = (sel?.value || '').trim().toUpperCase();
+    if (!anaKod) {
+        return showToast('Lütfen önce açılır listeden bir ana ürün seçiniz!', 'warning');
+    }
 
-function ensureGirisSepetUI() {
-    const sel = document.getElementById('giris-urun-select');
-    if (!sel || document.getElementById('giris-sepet-box')) return;
-    const form = sel.closest('form');
-    if (!form) return;
+    const varyantlar = getVaryantlarByAnaKod(anaKod);
+    if (varyantlar.length === 0) {
+        return showToast('Bu ürüne ait beden kaydı bulunamadı.', 'error');
+    }
 
-    // Liste doluyken ürün/miktar alanları boş kalabilir; kontrolü tarayıcı değil kendi kodumuz yapar
-    form.noValidate = true;
+    aktifBedenModalMode = mode;
+    aktifBedenModalAnaKod = anaKod;
 
-    const box = document.createElement('div');
-    box.id = 'giris-sepet-box';
-    box.style.gridColumn = '1 / -1';
-    box.className = 'mt-2 p-3 rounded-xl border border-slate-200 bg-slate-50 w-full';
-    box.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-xs font-bold text-slate-700">Mal Kabul Listesi (aynı kaynaktan gelen ürünler)</span>
-            <button type="button" id="btn-giris-sepete-ekle" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow">+ Listeye Ekle</button>
-        </div>
-        <div id="giris-sepet-liste" class="space-y-1.5"></div>`;
+    const badgeEl = document.getElementById('beden-modal-badge');
+    badgeEl.textContent = cfg.badge;
+    badgeEl.className = `text-[10px] font-bold px-2 py-0.5 rounded uppercase ${cfg.badgeClass}`;
 
-    // Kutuyu "Fiziki Kabulü Onayla" butonunun hemen üstüne yerleştir
-    const submit = form.querySelector('#btn-mal-kabul-submit') || form.querySelector('button[type="submit"], input[type="submit"]');
-    if (submit) {
-        let anchor = submit;
-        while (anchor.parentNode !== form && anchor.parentNode.querySelectorAll('input, select, textarea').length === 0) {
-            anchor = anchor.parentNode;
+    const toplamStok = varyantlar.reduce((a, v) => a + (Number(v.mevcut_stok) || 0), 0);
+    document.getElementById('beden-modal-baslik').textContent = `${anaKod} - ${getBaseUrunAdi(varyantlar[0])}`;
+    document.getElementById('beden-modal-alt-bilgi').textContent = `Kategori: ${varyantlar[0].kategori} • Toplam ${varyantlar.length} Beden • Depodaki Toplam Stok: ${toplamStok} adet`;
+    document.getElementById('beden-modal-input-kolon-baslik').textContent = cfg.kolonBaslik;
+
+    const btnOnay = document.getElementById('btn-beden-modal-onayla');
+    btnOnay.className = `px-5 py-2 rounded-xl text-white font-bold text-xs shadow flex items-center gap-1.5 ${cfg.butonClass}`;
+    btnOnay.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i><span>${cfg.butonYazi}</span>`;
+
+    const topluInput = document.getElementById('beden-modal-toplu-adet');
+    if (topluInput) topluInput.value = '';
+
+    // Mevcut sepet/seçim durumunu önceden doldur
+    const tbody = document.getElementById('beden-modal-tablo-body');
+    tbody.innerHTML = varyantlar.map(u => {
+        let checked = false;
+        let val = '';
+
+        if (mode === 'giris') {
+            const ex = girisSepeti.find(i => i.urunId === u.id);
+            if (ex) { checked = true; val = ex.adet; }
+        } else if (mode === 'cikis') {
+            const ex = cikisSepeti.find(i => i.urunId === u.id);
+            if (ex) { checked = true; val = ex.adet; }
+        } else if (mode === 'transfer') {
+            const ex = transferSecimi.find(i => i.urunId === u.id);
+            if (ex) { checked = true; val = ex.adet; }
+        } else if (mode === 'sayim') {
+            const ex = sayimSecimi.find(i => i.urunId === u.id);
+            if (ex) { checked = true; val = ex.fizikiAdet; }
         }
-        anchor.parentNode.insertBefore(box, anchor);
+
+        const stokYetersiz = (mode === 'cikis' || mode === 'transfer') && u.mevcut_stok <= 0;
+        const maxAttr = (mode === 'cikis' || mode === 'transfer') ? `max="${u.mevcut_stok}"` : '';
+        const minAttr = mode === 'sayim' ? 'min="0"' : 'min="1"';
+        const placeholder = mode === 'sayim' ? `Sistem: ${u.mevcut_stok}` : (stokYetersiz ? 'Stok Yok' : 'Adet');
+
+        return `
+            <tr class="hover:bg-slate-50 ${stokYetersiz ? 'opacity-50 bg-slate-50' : ''}" data-urun-id="${u.id}">
+                <td class="p-2.5 text-center">
+                    <input type="checkbox" class="beden-modal-chk rounded text-blue-600 w-4 h-4 cursor-pointer"
+                        data-urun-id="${u.id}" ${checked ? 'checked' : ''} ${stokYetersiz ? 'disabled' : ''}
+                        onchange="onBedenModalSatirDegisti(${u.id})">
+                </td>
+                <td class="p-2.5">
+                    <span class="font-black text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200">${u.beden}</span>
+                </td>
+                <td class="p-2.5 font-mono font-bold text-godeer-blue">${u.raf_konumu}</td>
+                <td class="p-2.5 font-bold ${u.mevcut_stok <= (u.kritik_stok ?? 0) ? 'text-rose-600' : 'text-emerald-700'}">
+                    ${u.mevcut_stok} ad.
+                </td>
+                <td class="p-2.5">
+                    <div class="flex items-center gap-1.5">
+                        <input type="number" class="beden-modal-qty w-24 text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                            data-urun-id="${u.id}" data-sistem-stok="${u.mevcut_stok}" ${minAttr} ${maxAttr}
+                            value="${val}" placeholder="${placeholder}" ${stokYetersiz ? 'disabled' : ''}
+                            oninput="onBedenModalInput(${u.id})">
+                        ${mode === 'sayim' ? `<span id="beden-modal-fark-${u.id}" class="text-[10px] font-bold text-slate-400"></span>` : ''}
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    varyantlar.forEach(u => {
+        if (mode === 'sayim') updateBedenModalSayimFark(u.id);
+    });
+    updateBedenModalOzet();
+    document.getElementById('modal-beden-secim')?.classList.remove('hidden');
+    window.lucide?.createIcons();
+}
+
+function closeBedenModal() {
+    document.getElementById('modal-beden-secim')?.classList.add('hidden');
+    aktifBedenModalMode = null;
+    aktifBedenModalAnaKod = '';
+}
+
+function onBedenModalSatirDegisti(urunId) {
+    const chk = document.querySelector(`.beden-modal-chk[data-urun-id="${urunId}"]`);
+    const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${urunId}"]`);
+    if (!chk || !qty) return;
+
+    if (chk.checked && qty.value === '') {
+        const sistemStok = parseInt(qty.dataset.sistemStok || '0', 10);
+        if (aktifBedenModalMode === 'transfer') qty.value = sistemStok;
+        else if (aktifBedenModalMode === 'sayim') qty.value = sistemStok;
+        else qty.value = 1;
+    } else if (!chk.checked) {
+        qty.value = '';
+    }
+    if (aktifBedenModalMode === 'sayim') updateBedenModalSayimFark(urunId);
+    updateBedenModalOzet();
+}
+
+function onBedenModalInput(urunId) {
+    const chk = document.querySelector(`.beden-modal-chk[data-urun-id="${urunId}"]`);
+    const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${urunId}"]`);
+    if (!chk || !qty) return;
+    chk.checked = qty.value !== '';
+    if (aktifBedenModalMode === 'sayim') updateBedenModalSayimFark(urunId);
+    updateBedenModalOzet();
+}
+
+function updateBedenModalSayimFark(urunId) {
+    const badge = document.getElementById(`beden-modal-fark-${urunId}`);
+    const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${urunId}"]`);
+    if (!badge || !qty || qty.value === '') {
+        if (badge) badge.textContent = '';
+        return;
+    }
+    const sistem = parseInt(qty.dataset.sistemStok || '0', 10);
+    const fiziki = parseInt(qty.value, 10);
+    if (isNaN(fiziki)) { badge.textContent = ''; return; }
+    const fark = fiziki - sistem;
+    if (fark === 0) {
+        badge.className = 'text-[10px] font-bold text-emerald-600';
+        badge.textContent = 'Tam';
+    } else if (fark > 0) {
+        badge.className = 'text-[10px] font-bold text-blue-600';
+        badge.textContent = `+${fark}`;
     } else {
-        form.appendChild(box);
+        badge.className = 'text-[10px] font-bold text-rose-600';
+        badge.textContent = `${fark}`;
+    }
+}
+
+function toggleTumBedenlerModal(secili) {
+    document.querySelectorAll('.beden-modal-chk:not(:disabled)').forEach(chk => {
+        chk.checked = secili;
+        onBedenModalSatirDegisti(parseInt(chk.dataset.urunId, 10));
+    });
+}
+
+function uygulaTopluAdetModal() {
+    const val = parseInt(document.getElementById('beden-modal-toplu-adet')?.value || '', 10);
+    if (isNaN(val) || val < 0) return showToast('Geçerli bir toplu adet giriniz!', 'warning');
+
+    document.querySelectorAll('.beden-modal-chk:checked').forEach(chk => {
+        const id = parseInt(chk.dataset.urunId, 10);
+        const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${id}"]`);
+        if (!qty) return;
+        const max = qty.max ? parseInt(qty.max, 10) : Infinity;
+        qty.value = Math.min(val, max);
+        if (aktifBedenModalMode === 'sayim') updateBedenModalSayimFark(id);
+    });
+    updateBedenModalOzet();
+}
+
+function updateBedenModalOzet() {
+    const ozetEl = document.getElementById('beden-modal-ozet');
+    if (!ozetEl) return;
+    let seciliSayisi = 0;
+    let toplamAdet = 0;
+    document.querySelectorAll('.beden-modal-chk:checked').forEach(chk => {
+        const id = parseInt(chk.dataset.urunId, 10);
+        const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${id}"]`);
+        const val = parseInt(qty?.value || '0', 10);
+        seciliSayisi += 1;
+        if (!isNaN(val)) toplamAdet += val;
+    });
+    ozetEl.textContent = `Seçili: ${seciliSayisi} Beden • Toplam: ${toplamAdet} Adet`;
+}
+
+function confirmBedenModal() {
+    const mode = aktifBedenModalMode;
+    if (!mode) return;
+
+    const secilenler = [];
+    let hataMesaji = null;
+
+    document.querySelectorAll('.beden-modal-chk:checked').forEach(chk => {
+        if (hataMesaji) return;
+        const urunId = parseInt(chk.dataset.urunId, 10);
+        const u = APP_STATE.urunler.find(x => x.id === urunId);
+        const qty = document.querySelector(`.beden-modal-qty[data-urun-id="${urunId}"]`);
+        const val = parseInt(qty?.value || '', 10);
+
+        if (!u) return;
+        if (mode === 'sayim') {
+            if (isNaN(val) || val < 0) {
+                hataMesaji = `${u.beden} bedeni için geçerli fiziki sayım adedi giriniz (0 veya daha büyük)!`;
+                return;
+            }
+            secilenler.push({ urunId, fizikiAdet: val });
+        } else {
+            if (isNaN(val) || val <= 0) {
+                hataMesaji = `${u.beden} bedeni için 0'dan büyük adet giriniz!`;
+                return;
+            }
+            if ((mode === 'cikis' || mode === 'transfer') && val > u.mevcut_stok) {
+                hataMesaji = `${u.beden} bedeni için mevcut stok (${u.mevcut_stok} ad.) aşılamaz!`;
+                return;
+            }
+            secilenler.push({ urunId, adet: val });
+        }
+    });
+
+    if (hataMesaji) return showToast(`HATA: ${hataMesaji}`, 'error');
+    if (secilenler.length === 0) return showToast('Lütfen en az 1 beden seçip adet giriniz!', 'warning');
+
+    if (mode === 'giris') {
+        // Bu ana ürünün önceki seçimlerini güncelle, diğer ana ürünlerin sepetini koru
+        const ayniAnaKodIds = new Set(getVaryantlarByAnaKod(aktifBedenModalAnaKod).map(v => v.id));
+        girisSepeti = girisSepeti.filter(i => !ayniAnaKodIds.has(i.urunId));
+        secilenler.forEach(s => {
+            const u = APP_STATE.urunler.find(x => x.id === s.urunId);
+            if (u) girisSepeti.push({ urunId: u.id, adet: s.adet, raf: u.raf_konumu });
+        });
+        renderGirisSepeti();
+        showToast(`${secilenler.length} beden Mal Kabul listesine eklendi.`, 'success');
+    } else if (mode === 'cikis') {
+        const ayniAnaKodIds = new Set(getVaryantlarByAnaKod(aktifBedenModalAnaKod).map(v => v.id));
+        cikisSepeti = cikisSepeti.filter(i => !ayniAnaKodIds.has(i.urunId));
+        secilenler.forEach(s => cikisSepeti.push({ urunId: s.urunId, adet: s.adet }));
+        renderCikisSepeti();
+        showToast(`${secilenler.length} beden Sevkiyat listesine eklendi.`, 'success');
+    } else if (mode === 'transfer') {
+        transferSecimi = secilenler;
+        renderTransferSecimOzeti();
+        showToast(`${secilenler.length} beden transfer için seçildi.`, 'info');
+    } else if (mode === 'sayim') {
+        sayimSecimi = secilenler;
+        renderSayimSecimOzeti();
+        showToast(`${secilenler.length} beden sayım girişi için aktarıldı.`, 'info');
     }
 
-    document.getElementById('btn-giris-sepete-ekle').addEventListener('click', handleGirisSepeteEkle);
-    renderGirisSepeti();
-}
-setInterval(ensureGirisSepetUI, 1000); // ekran sonradan çizilirse de kurulur
-
-// Listeye ekler; hata varsa metin döner, başarılıysa null. Aynı ürün tekrar eklenirse adetler birleşir.
-function girisSepeteUrunEkle(urunId, adet, raf) {
-    const u = APP_STATE.urunler.find(x => x.id === urunId);
-    if (!u || isNaN(adet) || adet <= 0) return 'Geçerli ürün ve adet giriniz!';
-    const hedefRaf = String(raf || u.raf_konumu || '').trim().toUpperCase();
-    const mevcut = girisSepeti.find(i => i.urunId === urunId);
-    if (mevcut) { mevcut.adet += adet; mevcut.raf = hedefRaf; }
-    else girisSepeti.push({ urunId, adet, raf: hedefRaf });
-    return null;
+    closeBedenModal();
 }
 
-// Ürün seçimi ve miktar alanını boşaltır (tedarikçi aynı kaldığı için korunur).
-// change olayı seçim korumasının eski seçimi geri yüklememesi ve raf önerisinin sıfırlanması için tetiklenir.
-function girisFormunuTemizle() {
-    const sel = document.getElementById('giris-urun-select');
-    const miktarEl = document.getElementById('giris-miktar');
-    if (sel) {
-        sel.value = '';
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    if (miktarEl) miktarEl.value = '';
-    const rafGosterge = document.getElementById('giris-oneri-raf');
-    if (rafGosterge) rafGosterge.textContent = '--';
-    const hedefRafEl = document.getElementById('giris-hedef-raf');
-    if (hedefRafEl) hedefRafEl.value = '';
-}
-
-function handleGirisSepeteEkle() {
-    const sel = document.getElementById('giris-urun-select');
-    const miktarEl = document.getElementById('giris-miktar');
-    if (!sel || !sel.value) return showToast('HATA: Önce kabul edilecek ürünü seçiniz!', 'error');
-    const hata = girisSepeteUrunEkle(
-        parseInt(sel.value, 10),
-        parseInt(miktarEl.value, 10),
-        document.getElementById('giris-hedef-raf')?.value
-    );
-    if (hata) return showToast(`HATA: ${hata}`, 'error');
-    girisFormunuTemizle();
-    renderGirisSepeti();
-}
-
+// ==========================================
+// 5. DEPO OPERASYONLARI (GİRİŞ / TRANSFER / SAYIM / ÇIKIŞ)
+// ==========================================
 function girisSepettenSil(urunId) {
     girisSepeti = girisSepeti.filter(i => i.urunId !== urunId);
     renderGirisSepeti();
@@ -454,20 +756,25 @@ function renderGirisSepeti() {
     const el = document.getElementById('giris-sepet-liste');
     if (!el) return;
     if (girisSepeti.length === 0) {
-        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Liste boş. Ürün ve miktar seçip "+ Listeye Ekle"ye basın; farklı ürün ve bedenleri aynı mal kabulde girebilirsiniz.</p>';
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Liste boş. Yukarıdan ana ürün seçip açılan pencereden beden ve adetleri işaretleyin.</p>';
         return;
     }
     const toplam = girisSepeti.reduce((a, i) => a + i.adet, 0);
     el.innerHTML = girisSepeti.map(i => {
         const u = APP_STATE.urunler.find(x => x.id === i.urunId);
         return `<div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-slate-200 text-xs">
-            <div class="min-w-0"><span class="font-mono font-bold text-godeer-blue">${u ? u.urun_kodu : '#' + i.urunId}</span>
-            <span class="text-slate-700 ml-1">${u ? u.urun_adi : ''}</span>
-            <span class="text-slate-400 ml-1">(Raf: ${i.raf || '-'} &bull; Mevcut: ${u ? u.mevcut_stok : '-'})</span></div>
-            <div class="flex items-center gap-2 shrink-0"><span class="font-black text-emerald-600">+${i.adet}</span>
-            <button type="button" onclick="girisSepettenSil(${i.urunId})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button></div>
+            <div class="min-w-0">
+                <span class="font-mono font-bold text-godeer-blue">${u ? getBaseUrunKodu(u) : '#' + i.urunId}</span>
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 font-black text-[10px]">${u ? u.beden : ''}</span>
+                <span class="text-slate-700 ml-1">${u ? getBaseUrunAdi(u) : ''}</span>
+                <span class="text-slate-400 ml-1">(Raf: ${i.raf || '-'} &bull; Mevcut: ${u ? u.mevcut_stok : '-'})</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-black text-emerald-600">+${i.adet}</span>
+                <button type="button" onclick="girisSepettenSil(${i.urunId})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button>
+            </div>
         </div>`;
-    }).join('') + `<div class="text-[11px] font-bold text-slate-600 text-right pt-1">Toplam: ${girisSepeti.length} çeşit / ${toplam} adet</div>`;
+    }).join('') + `<div class="text-[11px] font-bold text-slate-600 text-right pt-1">Toplam: ${girisSepeti.length} beden / ${toplam} adet</div>`;
 }
 
 async function handleMalKabul(e) {
@@ -476,20 +783,7 @@ async function handleMalKabul(e) {
     if (btn && btn.disabled) return;
 
     const tedarikci = (document.getElementById('giris-kaynak-tedarikci')?.value || '').trim();
-
-    // Formda seçili ama "+ Listeye Ekle" ile eklenmemiş ürün varsa onu da listeye kat
-    const curId = parseInt(document.getElementById('giris-urun-select').value, 10);
-    const curMiktar = parseInt(document.getElementById('giris-miktar').value, 10);
-    if (curId) {
-        if (isNaN(curMiktar) || curMiktar <= 0) {
-            return showToast('HATA: Seçili ürün için kabul miktarı giriniz (ya da ürün seçimini kaldırın)!', 'error');
-        }
-        const hata = girisSepeteUrunEkle(curId, curMiktar, document.getElementById('giris-hedef-raf')?.value);
-        if (hata) return showToast(`HATA: ${hata}`, 'error');
-        girisFormunuTemizle();
-        renderGirisSepeti();
-    }
-    if (girisSepeti.length === 0) return showToast('HATA: Mal kabul için en az bir ürün ve miktar ekleyin!', 'error');
+    if (girisSepeti.length === 0) return showToast('HATA: Mal kabul için en az bir beden ve miktar seçin!', 'error');
     if (!tedarikci) return showToast('HATA: Malın nereden geldiği (Tedarikçi / Kaynak) boş bırakılamaz!', 'error');
 
     if (btn) btn.disabled = true;
@@ -509,8 +803,8 @@ async function handleMalKabul(e) {
             u.raf_konumu = raf;
             APP_STATE.girisHareketleri.unshift({
                 saat: tarihSaat,
-                urunKodu: u.urun_kodu,
-                urunAdi: u.urun_adi,
+                urunKodu: getBaseUrunKodu(u),
+                urunAdi: formatUrunAdiWithBeden(u),
                 miktar: it.adet,
                 raf,
                 tedarikci,
@@ -524,14 +818,12 @@ async function handleMalKabul(e) {
                 hedef_raf: raf,
                 personel: personelAd
             });
-            // Bulut yazımı sırasında arka plan senkronu listeyi yenilese bile doğru stok değeri kaybolmasın
             stokGuncellemeleri.push({ id: u.id, mevcut_stok: u.mevcut_stok, raf_konumu: raf });
         });
 
         girisSepeti = [];
         saveState(APP_STATE);
         refreshAllUI(false);
-        renderGirisSepeti();
 
         if (supabaseClient && dbHareketler.length > 0) {
             const sonuclar = await Promise.all([
@@ -544,10 +836,8 @@ async function handleMalKabul(e) {
         }
 
         const toplam = items.reduce((a, i) => a + i.adet, 0);
-        showToast(`MAL KABUL: ${items.length} çeşit, toplam ${toplam} adet (${tedarikci}) rafına eklendi.`, 'success');
+        showToast(`MAL KABUL: ${items.length} beden, toplam ${toplam} adet (${tedarikci}) rafına eklendi.`, 'success');
         e.target.reset();
-        const rafGosterge = document.getElementById('giris-oneri-raf');
-        if (rafGosterge) rafGosterge.textContent = '--';
     } catch (err) {
         showToast(`İşlem Hatası: ${err.message}`, 'error');
     } finally {
@@ -607,119 +897,192 @@ function switchKontrolTab(tabId) {
     document.getElementById(`kontrol-tab-${tabId}`)?.classList.remove('hidden');
     const btn = document.getElementById(`kontrol-tab-btn-${tabId}`);
     if (btn) btn.className = 'kontrol-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white';
+    if (tabId === 'min-stok') renderMinStokYonetimi();
 }
 
-function updateTransferMevcutRaf() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('transfer-urun-select')?.value);
-    const el = document.getElementById('transfer-kaynak-raf');
-    if (el) el.value = u ? `${u.raf_konumu} (${u.mevcut_stok} ad.)` : '';
+// --- Raflar Arası Transfer (Çoklu Beden) ---
+function transferSecimSil(urunId) {
+    transferSecimi = transferSecimi.filter(i => i.urunId !== urunId);
+    renderTransferSecimOzeti();
 }
 
-// Madde 8: Çakışma Uyarısı ile Raf Transferi
+function renderTransferSecimOzeti() {
+    const el = document.getElementById('transfer-secili-bedenler-ozet');
+    if (!el) return;
+    if (transferSecimi.length === 0) {
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Henüz beden seçilmedi. Ana ürün seçerek açılan pencereden bedenleri işaretleyin.</p>';
+        return;
+    }
+    el.innerHTML = transferSecimi.map(i => {
+        const u = APP_STATE.urunler.find(x => x.id === i.urunId);
+        if (!u) return '';
+        return `<div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-amber-200 text-xs">
+            <div class="min-w-0">
+                <span class="font-mono font-bold text-slate-800">${getBaseUrunKodu(u)}</span>
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-black text-[10px]">${u.beden}</span>
+                <span class="text-slate-500 ml-1">Kaynak Raf: <strong class="font-mono">${u.raf_konumu}</strong></span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-amber-700">${i.adet} ad.</span>
+                <button type="button" onclick="transferSecimSil(${u.id})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
 async function handleRafTransfer(e) {
     e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('transfer-urun-select').value));
-    const adet = parseInt(document.getElementById('transfer-adet').value);
+    if (transferSecimi.length === 0) return showToast('HATA: Transfer edilecek en az 1 beden seçiniz!', 'error');
+
     const hedefRaf = document.getElementById('transfer-hedef-raf').value.trim().toUpperCase();
+    if (!hedefRaf) return showToast('HATA: Hedef raf konumunu giriniz!', 'error');
 
-    if (!u || u.raf_konumu === hedefRaf) return showToast('HATA: Hedef raf kaynak raf ile aynı olamaz!', 'error');
-    if (adet > u.mevcut_stok) return showToast('HATA: Mevcut stoktan fazla transfer edilemez!', 'error');
+    for (const item of transferSecimi) {
+        const u = APP_STATE.urunler.find(x => x.id === item.urunId);
+        if (!u) continue;
+        if (u.raf_konumu === hedefRaf) {
+            return showToast(`HATA: ${u.beden} bedeni zaten ${hedefRaf} rafında bulunuyor!`, 'error');
+        }
+        if (item.adet > u.mevcut_stok) {
+            return showToast(`HATA: ${u.beden} bedeni için mevcut stoktan fazla transfer edilemez!`, 'error');
+        }
+    }
 
-    // Hedef rafta halihazırda başka ürün var mı kontrol et
-    const raftakiBaskaUrunler = APP_STATE.urunler.filter(x => x.id !== u.id && x.raf_konumu === hedefRaf && x.mevcut_stok > 0);
+    const seciliIdSet = new Set(transferSecimi.map(i => i.urunId));
+    const raftakiBaskaUrunler = APP_STATE.urunler.filter(x => !seciliIdSet.has(x.id) && x.raf_konumu === hedefRaf && x.mevcut_stok > 0);
     if (raftakiBaskaUrunler.length > 0) {
         const mevcutUrun = raftakiBaskaUrunler[0];
-        const onay = window.confirm(`DİKKAT: Bu rafta (${hedefRaf}) şu an [${mevcutUrun.urun_kodu} - ${mevcutUrun.urun_adi}] bulunuyor.\nYine de bu rafa taşımak/birleştirmek istiyor musunuz?`);
+        const onay = window.confirm(`DİKKAT: Bu rafta (${hedefRaf}) şu an [${getBaseUrunKodu(mevcutUrun)} (${mevcutUrun.beden}) - ${getBaseUrunAdi(mevcutUrun)}] bulunuyor.\nYine de bu rafa taşımak/birleştirmek istiyor musunuz?`);
         if (!onay) return;
     }
 
     const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Stok Kontrol';
-    const eski = u.raf_konumu;
-    u.raf_konumu = hedefRaf;
-
     const zaman = formatTarihSaat();
-    APP_STATE.transferHareketleri.unshift({
-        saat: zaman,
-        urun: u.urun_adi,
-        kaynak: eski,
-        hedef: hedefRaf,
-        adet: adet,
-        personel: personelAd
-    });
-    saveState(APP_STATE);
-    refreshAllUI(false);
+    const items = transferSecimi.map(i => ({ ...i }));
+    const dbHareketler = [];
 
-    if (supabaseClient) {
-        await supabaseClient.from('urunler').update({ raf_konumu: hedefRaf }).eq('id', u.id);
-        await supabaseClient.from('stok_hareketleri').insert([{
+    items.forEach(item => {
+        const u = APP_STATE.urunler.find(x => x.id === item.urunId);
+        if (!u) return;
+        const eski = u.raf_konumu;
+        u.raf_konumu = hedefRaf;
+
+        APP_STATE.transferHareketleri.unshift({
+            saat: zaman,
+            urun: formatUrunAdiWithBeden(u),
+            kaynak: eski,
+            hedef: hedefRaf,
+            adet: item.adet,
+            personel: personelAd
+        });
+
+        dbHareketler.push({
             urun_id: u.id,
             islem_turu: 'TRANSFER',
-            miktar: adet,
+            miktar: item.adet,
             aciklama: eski,
             hedef_raf: hedefRaf,
             personel: personelAd
-        }]);
-    }
-
-    showToast(`TRANSFER: ${u.urun_adi} (${eski} -> ${hedefRaf})`, 'success');
-    e.target.reset();
-}
-
-function updateSayimMevcut() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
-    const el = document.getElementById('sayim-sistem-stok');
-    if (el) el.value = u ? `${u.mevcut_stok} adet` : '';
-    calculateSayimFarki();
-}
-
-function calculateSayimFarki() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('sayim-urun-select')?.value);
-    const val = document.getElementById('sayim-fiziki-adet')?.value;
-    const badge = document.getElementById('sayim-fark-badge');
-    if (!badge) return;
-    if (!u || val === '') { badge.textContent = '0 adet'; return; }
-    const fark = parseInt(val) - u.mevcut_stok;
-    badge.textContent = fark === 0 ? 'Tam Uyumlu' : (fark > 0 ? `+${fark} Fazla` : `${fark} Eksik`);
-}
-
-// Madde 3: Fiziki Sayım / Fark Düzeltme Tarih ve Saat Bilgisi
-async function handleSayimDuzeltme(e) {
-    e.preventDefault();
-    const u = APP_STATE.urunler.find(x => x.id === parseInt(document.getElementById('sayim-urun-select').value));
-    const fiziki = parseInt(document.getElementById('sayim-fiziki-adet').value);
-    const gerekce = document.getElementById('sayim-aciklama').value.trim();
-    if (!u || isNaN(fiziki)) return;
-
-    const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Sayım Personeli';
-    const eski = u.mevcut_stok;
-    const fark = fiziki - eski;
-    u.mevcut_stok = fiziki;
-
-    const zaman = formatTarihSaat();
-    APP_STATE.sayimHareketleri.unshift({
-        tarih: zaman,
-        urun: u.urun_adi,
-        eski,
-        yeni: fiziki,
-        fark,
-        gerekce,
-        personel: personelAd
+        });
     });
+
+    transferSecimi = [];
     saveState(APP_STATE);
     refreshAllUI(false);
 
     if (supabaseClient) {
-        await supabaseClient.from('urunler').update({ mevcut_stok: fiziki }).eq('id', u.id);
-        await supabaseClient.from('stok_hareketleri').insert([{
+        await Promise.all([
+            ...items.map(it => supabaseClient.from('urunler').update({ raf_konumu: hedefRaf }).eq('id', it.urunId)),
+            supabaseClient.from('stok_hareketleri').insert(dbHareketler)
+        ]);
+    }
+
+    showToast(`TRANSFER: ${items.length} beden -> ${hedefRaf} rafına taşındı.`, 'success');
+    e.target.reset();
+}
+
+// --- Fiziki Sayım & Fark Düzeltme (Çoklu Beden) ---
+function sayimSecimSil(urunId) {
+    sayimSecimi = sayimSecimi.filter(i => i.urunId !== urunId);
+    renderSayimSecimOzeti();
+}
+
+function renderSayimSecimOzeti() {
+    const el = document.getElementById('sayim-secili-bedenler-ozet');
+    if (!el) return;
+    if (sayimSecimi.length === 0) {
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Henüz sayım bedeni seçilmedi. Ana ürün seçerek açılan pencereden fiziki adetleri girin.</p>';
+        return;
+    }
+    el.innerHTML = sayimSecimi.map(i => {
+        const u = APP_STATE.urunler.find(x => x.id === i.urunId);
+        if (!u) return '';
+        const fark = i.fizikiAdet - u.mevcut_stok;
+        const farkText = fark === 0 ? 'Tam Uyumlu' : (fark > 0 ? `+${fark} Fazla` : `${fark} Eksik`);
+        const farkColor = fark === 0 ? 'text-emerald-700' : (fark > 0 ? 'text-blue-700' : 'text-rose-600');
+        return `<div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-indigo-200 text-xs">
+            <div class="min-w-0">
+                <span class="font-mono font-bold text-slate-800">${getBaseUrunKodu(u)}</span>
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 font-black text-[10px]">${u.beden}</span>
+                <span class="text-slate-500 ml-1">Sistem: <strong>${u.mevcut_stok}</strong> &rarr; Fiziki: <strong>${i.fizikiAdet}</strong></span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold ${farkColor}">${farkText}</span>
+                <button type="button" onclick="sayimSecimSil(${u.id})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function handleSayimDuzeltme(e) {
+    e.preventDefault();
+    if (sayimSecimi.length === 0) return showToast('HATA: Sayımı işlenecek en az 1 beden seçiniz!', 'error');
+    const gerekce = document.getElementById('sayim-aciklama').value.trim();
+    if (!gerekce) return showToast('HATA: Gerekçe / sayım notu giriniz!', 'error');
+
+    const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Sayım Personeli';
+    const zaman = formatTarihSaat();
+    const items = sayimSecimi.map(i => ({ ...i }));
+    const dbHareketler = [];
+
+    items.forEach(item => {
+        const u = APP_STATE.urunler.find(x => x.id === item.urunId);
+        if (!u) return;
+        const eski = u.mevcut_stok;
+        const fark = item.fizikiAdet - eski;
+        u.mevcut_stok = item.fizikiAdet;
+
+        APP_STATE.sayimHareketleri.unshift({
+            tarih: zaman,
+            urun: formatUrunAdiWithBeden(u),
+            eski,
+            yeni: item.fizikiAdet,
+            fark,
+            gerekce,
+            personel: personelAd
+        });
+
+        dbHareketler.push({
             urun_id: u.id,
             islem_turu: 'SAYIM_DUZELTME',
             miktar: fark,
             aciklama: gerekce,
             personel: personelAd
-        }]);
+        });
+    });
+
+    sayimSecimi = [];
+    saveState(APP_STATE);
+    refreshAllUI(false);
+
+    if (supabaseClient) {
+        await Promise.all([
+            ...items.map(it => supabaseClient.from('urunler').update({ mevcut_stok: it.fizikiAdet }).eq('id', it.urunId)),
+            supabaseClient.from('stok_hareketleri').insert(dbHareketler)
+        ]);
     }
 
-    showToast(`SAYIM GÜNCELLENDİ: ${eski} -> ${fiziki}`, 'info');
+    showToast(`SAYIM GÜNCELLENDİ: ${items.length} beden için fiziki stoklar işlendi.`, 'info');
     e.target.reset();
 }
 
@@ -743,101 +1106,85 @@ function renderSayimHareketleri() {
 function renderRafHaritasi(filtre = '') {
     const el = document.getElementById('raf-kartlari-grid');
     if (!el) return;
-    const list = APP_STATE.urunler.filter(u => u.raf_konumu.toLowerCase().includes(filtre.toLowerCase()) || u.urun_adi.toLowerCase().includes(filtre.toLowerCase()) || u.urun_kodu.toLowerCase().includes(filtre.toLowerCase())).slice(0, 80);
-    el.innerHTML = list.map(u => `<div class="p-3 rounded-xl border bg-slate-50"><div class="flex justify-between text-xs mb-1"><span class="font-mono font-bold text-godeer-blue px-2 py-0.5 rounded bg-blue-100">${u.raf_konumu}</span><span class="font-semibold">${u.beden}</span></div><p class="font-mono text-[10px] text-slate-500">${u.urun_kodu}</p><h5 class="font-bold text-xs line-clamp-1">${u.urun_adi}</h5><div class="mt-2 flex justify-between text-xs pt-1 border-t"><span>Stok:</span><span class="font-bold ${u.mevcut_stok <= u.kritik_stok ? 'text-rose-600' : 'text-emerald-700'}">${u.mevcut_stok} ad.</span></div></div>`).join('');
+    const q = filtre.toLowerCase();
+    const list = APP_STATE.urunler.filter(u =>
+        u.raf_konumu.toLowerCase().includes(q) ||
+        u.urun_adi.toLowerCase().includes(q) ||
+        getBaseUrunKodu(u).toLowerCase().includes(q) ||
+        (u.beden || '').toLowerCase().includes(q)
+    ).slice(0, 80);
+    el.innerHTML = list.map(u => `<div class="p-3 rounded-xl border bg-slate-50"><div class="flex justify-between text-xs mb-1"><span class="font-mono font-bold text-godeer-blue px-2 py-0.5 rounded bg-blue-100">${u.raf_konumu}</span><span class="font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">${u.beden}</span></div><p class="font-mono text-[10px] text-slate-500">${getBaseUrunKodu(u)}</p><h5 class="font-bold text-xs line-clamp-1">${getBaseUrunAdi(u)}</h5><div class="mt-2 flex justify-between text-xs pt-1 border-t"><span>Stok:</span><span class="font-bold ${u.mevcut_stok <= u.kritik_stok ? 'text-rose-600' : 'text-emerald-700'}">${u.mevcut_stok} ad.</span></div></div>`).join('');
 }
 const filterRafListesi = () => renderRafHaritasi(document.getElementById('raf-filtre-input').value);
 
-function updateCikisDetay() {
-    const u = APP_STATE.urunler.find(x => x.id == document.getElementById('cikis-urun-select')?.value);
-    const rafEl = document.getElementById('cikis-raf-gosterge');
-    const stokEl = document.getElementById('cikis-mevcut-stok');
-    if (rafEl) rafEl.textContent = u ? u.raf_konumu : '--';
-    if (stokEl) stokEl.textContent = u ? `${u.mevcut_stok} adet` : '--';
-}
+function renderMinStokYonetimi() {
+    const tbody = document.getElementById('min-stok-tablo-body');
+    if (!tbody) return;
+    const q = (document.getElementById('min-stok-arama-input')?.value || '').trim().toLowerCase();
+    const sadeceKritik = document.getElementById('min-stok-kritik-filtre')?.checked;
 
-// ------------------------------------------
-// ÇOKLU ÜRÜNLÜ ÇIKIŞ (SEVKİYAT LİSTESİ)
-// Aynı mağazaya giden farklı ürün / bedenler "+ Listeye Ekle" ile biriktirilir,
-// "Sevkiyatı Tamamla" ile hepsi tek seferde stoktan düşülür.
-// ------------------------------------------
-let cikisSepeti = []; // [{ urunId, adet }]
-
-function ensureCikisSepetUI() {
-    const sel = document.getElementById('cikis-urun-select');
-    if (!sel || document.getElementById('cikis-sepet-box')) return;
-    const form = sel.closest('form');
-    if (!form) return;
-
-    // Liste doluyken ürün/adet alanları boş kalabilir; kontrolü tarayıcı değil kendi kodumuz yapar
-    form.noValidate = true;
-
-    const box = document.createElement('div');
-    box.id = 'cikis-sepet-box';
-    box.style.gridColumn = '1 / -1';
-    box.className = 'mt-2 p-3 rounded-xl border border-slate-200 bg-slate-50 w-full';
-    box.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-xs font-bold text-slate-700">Sevkiyat Listesi (aynı mağazaya gidecek ürünler)</span>
-            <button type="button" id="btn-sepete-ekle" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow">+ Listeye Ekle</button>
-        </div>
-        <div id="cikis-sepet-liste" class="space-y-1.5"></div>`;
-
-    // Kutuyu "Sevkiyatı Tamamla" butonunun hemen üstüne yerleştir
-    const submit = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
-    if (submit) {
-        let anchor = submit;
-        while (anchor.parentNode !== form && anchor.parentNode.querySelectorAll('input, select, textarea').length === 0) {
-            anchor = anchor.parentNode;
-        }
-        anchor.parentNode.insertBefore(box, anchor);
-    } else {
-        form.appendChild(box);
+    let list = [...APP_STATE.urunler].sort((a, b) => a.id - b.id);
+    if (q) {
+        list = list.filter(u =>
+            getBaseUrunKodu(u).toLowerCase().includes(q) ||
+            u.urun_adi.toLowerCase().includes(q) ||
+            u.raf_konumu.toLowerCase().includes(q) ||
+            (u.beden || '').toLowerCase().includes(q)
+        );
+    }
+    if (sadeceKritik) {
+        list = list.filter(u => u.mevcut_stok <= (u.kritik_stok ?? 0));
     }
 
-    document.getElementById('btn-sepete-ekle').addEventListener('click', handleSepeteEkle);
-    renderCikisSepeti();
+    tbody.innerHTML = list.map(u => {
+        const minStok = u.kritik_stok ?? 0;
+        const kritikMi = u.mevcut_stok <= minStok;
+        return `
+            <tr class="hover:bg-slate-50 ${kritikMi ? 'bg-rose-50/40' : ''}">
+                <td class="p-2.5 font-mono font-bold text-godeer-blue">${getBaseUrunKodu(u)}</td>
+                <td class="p-2.5 font-semibold text-slate-800">${getBaseUrunAdi(u)}</td>
+                <td class="p-2.5 font-bold text-slate-700">${u.beden}</td>
+                <td class="p-2.5 font-mono text-orange-600 font-bold">${u.raf_konumu}</td>
+                <td class="p-2.5 font-black text-slate-900">${u.mevcut_stok}</td>
+                <td class="p-2.5">
+                    <input type="number" id="kontrol-min-input-${u.id}" min="0" value="${minStok}" class="w-16 text-xs font-bold text-center border border-slate-300 rounded-lg px-2 py-1 bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                </td>
+                <td class="p-2.5">
+                    ${kritikMi
+                        ? '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold text-[10px]">Kritik</span>'
+                        : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold text-[10px]">Normal</span>'}
+                </td>
+                <td class="p-2.5 text-right">
+                    <button type="button" onclick="updateMinStokFromKontrol(${u.id})" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold">Kaydet</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
 }
-setInterval(ensureCikisSepetUI, 1000); // ekran sonradan çizilirse de kurulur
 
-function sepetteMiktar(urunId) {
-    return cikisSepeti.filter(i => i.urunId === urunId).reduce((a, i) => a + i.adet, 0);
-}
-
-// Listeye ekler; hata varsa metin döner, başarılıysa null
-function sepeteUrunEkle(urunId, adet) {
+async function updateMinStokFromKontrol(urunId) {
+    const input = document.getElementById(`kontrol-min-input-${urunId}`);
+    if (!input) return;
+    const yeniMin = parseInt(input.value, 10);
+    if (isNaN(yeniMin) || yeniMin < 0) {
+        return showToast('HATA: Minimum stok seviyesi negatif (-) olamaz!', 'error');
+    }
     const u = APP_STATE.urunler.find(x => x.id === urunId);
-    if (!u || isNaN(adet) || adet <= 0) return 'Geçerli ürün ve adet giriniz!';
-    if (sepetteMiktar(urunId) + adet > u.mevcut_stok) {
-        return `Yetersiz stok! ${u.urun_adi} için mevcut: ${u.mevcut_stok}, listedeki: ${sepetteMiktar(urunId)}`;
+    if (!u) return;
+
+    u.kritik_stok = yeniMin;
+    saveState(APP_STATE);
+    refreshAllUI(false);
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('urunler').update({ kritik_stok: yeniMin }).eq('id', urunId);
+        } catch {}
     }
-    const mevcut = cikisSepeti.find(i => i.urunId === urunId);
-    if (mevcut) mevcut.adet += adet; else cikisSepeti.push({ urunId, adet });
-    return null;
+    showToast(`${getBaseUrunKodu(u)} (${u.beden}) için min. stok ${yeniMin} olarak güncellendi.`, 'success');
 }
 
-// Ürün seçimi ve adet alanını boşaltır (seçim koruması geri yüklemesin diye change olayı da tetiklenir)
-function sepetFormuTemizle() {
-    const sel = document.getElementById('cikis-urun-select');
-    const adetEl = document.getElementById('cikis-adet');
-    if (sel) {
-        sel.value = '';
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    if (adetEl) adetEl.value = '';
-    updateCikisDetay();
-}
-
-function handleSepeteEkle() {
-    const sel = document.getElementById('cikis-urun-select');
-    const adetEl = document.getElementById('cikis-adet');
-    if (!sel || !sel.value) return showToast('HATA: Önce sevk edilecek ürünü seçiniz!', 'error');
-    const hata = sepeteUrunEkle(parseInt(sel.value, 10), parseInt(adetEl.value, 10));
-    if (hata) return showToast(`HATA: ${hata}`, 'error');
-    sepetFormuTemizle();
-    renderCikisSepeti();
-}
-
+// --- Stok Çıkışı & Sevkiyat (Çoklu Beden) ---
 function sepettenSil(urunId) {
     cikisSepeti = cikisSepeti.filter(i => i.urunId !== urunId);
     renderCikisSepeti();
@@ -847,27 +1194,30 @@ function renderCikisSepeti() {
     const el = document.getElementById('cikis-sepet-liste');
     if (!el) return;
     if (cikisSepeti.length === 0) {
-        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Liste boş. Ürün ve adet seçip "+ Listeye Ekle"ye basın; farklı ürün ve bedenleri aynı sevkiyatta çıkarabilirsiniz.</p>';
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Liste boş. Yukarıdan ana ürün seçip açılan pencereden sevk edilecek beden ve adetleri işaretleyin.</p>';
         return;
     }
     const toplam = cikisSepeti.reduce((a, i) => a + i.adet, 0);
     el.innerHTML = cikisSepeti.map(i => {
         const u = APP_STATE.urunler.find(x => x.id === i.urunId);
         return `<div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-slate-200 text-xs">
-            <div class="min-w-0"><span class="font-mono font-bold text-godeer-blue">${u ? u.urun_kodu : '#' + i.urunId}</span>
-            <span class="text-slate-700 ml-1">${u ? u.urun_adi : ''}</span>
-            <span class="text-slate-400 ml-1">(Raf: ${u ? u.raf_konumu : '-'} &bull; Stok: ${u ? u.mevcut_stok : '-'})</span></div>
-            <div class="flex items-center gap-2 shrink-0"><span class="font-black text-rose-600">-${i.adet}</span>
-            <button type="button" onclick="sepettenSil(${i.urunId})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button></div>
+            <div class="min-w-0">
+                <span class="font-mono font-bold text-godeer-blue">${u ? getBaseUrunKodu(u) : '#' + i.urunId}</span>
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-black text-[10px]">${u ? u.beden : ''}</span>
+                <span class="text-slate-700 ml-1">${u ? getBaseUrunAdi(u) : ''}</span>
+                <span class="text-slate-400 ml-1">(Raf: ${u ? u.raf_konumu : '-'} &bull; Stok: ${u ? u.mevcut_stok : '-'})</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-black text-rose-600">-${i.adet}</span>
+                <button type="button" onclick="sepettenSil(${i.urunId})" class="text-rose-500 hover:text-rose-700 font-bold">Sil</button>
+            </div>
         </div>`;
-    }).join('') + `<div class="text-[11px] font-bold text-slate-600 text-right pt-1">Toplam: ${cikisSepeti.length} çeşit / ${toplam} adet</div>`;
+    }).join('') + `<div class="text-[11px] font-bold text-slate-600 text-right pt-1">Toplam: ${cikisSepeti.length} beden / ${toplam} adet</div>`;
 }
 
-// ------------------------------------------
+// ==========================================
 // YÖNETİCİ EMRİ ⇄ ÇIKIŞ EŞLEŞTİRME
-// Yönetici emirleri Stok Çıkış personeline yalnızca bildirim olarak düşer.
-// Personel çıkışı yapınca ürün + mağaza + adet üzerinden eşleşen emir "Çıkışı Yapıldı" olur.
-// ------------------------------------------
+// ==========================================
 const EMIR_GENEL_KELIMELER = new Set(['godeer', 'mağazası', 'mağaza', 'şube', 'acil', 'sevkiyat', 'sevk', 'talebi', 'talep', 'sipariş', 'siparişi']);
 
 function emirKelimeleri(s) {
@@ -881,7 +1231,6 @@ function ortakKelimeSayisi(a, b) {
     return emirKelimeleri(a).filter(w => kb.has(w)).length;
 }
 
-// Emrin başlığına en çok benzeyen mağazayı bulur (belirlenemezse null)
 function emirinMagazasi(talep, magazaListesi) {
     let en = null, enSkor = 0;
     magazaListesi.forEach(m => {
@@ -891,12 +1240,10 @@ function emirinMagazasi(talep, magazaListesi) {
     return en;
 }
 
-// Dönen değer: { perUrun: Map(urunId -> [emirler]), hepsi: [emirler] }
 function eslesenEmirleriBul(items, magaza) {
     const magazaListesi = [...(document.getElementById('cikis-hedef-magaza')?.options || [])]
         .filter(o => o.value).map(o => o.value);
 
-    // Sadece bu mağazaya ait (veya mağazası belirlenemeyen) onaylı emirler aday olur
     const adaylar = APP_STATE.onayTalepleri
         .filter(t => t.durum === 'ONAYLANDI' && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'))
         .map(t => ({ t, m: emirinMagazasi(t, magazaListesi) }))
@@ -909,10 +1256,10 @@ function eslesenEmirleriBul(items, magaza) {
     items.forEach(it => {
         const u = APP_STATE.urunler.find(x => x.id === it.urunId);
         if (!u) return;
-        // Mağazası kesin eşleşen emirler önce gelir
+        const baseKod = getBaseUrunKodu(u);
         const urunAdaylari = adaylar
             .filter(x => !kullanilan.has(x.t.id) &&
-                (String(x.t.urun).includes(u.urun_kodu) || String(x.t.urun).includes(u.urun_adi)))
+                (String(x.t.urun).includes(baseKod) || String(x.t.urun).includes(getBaseUrunAdi(u))))
             .sort((a, b) => (b.m === magaza) - (a.m === magaza));
 
         let kalan = it.adet;
@@ -931,7 +1278,6 @@ function eslesenEmirleriBul(items, magaza) {
     return { perUrun, hepsi };
 }
 
-// Madde 4: Stok Çıkış Tarih ve Saat Bilgisi + çoklu ürün + yönetici emri güncelleme
 async function handleStokCikis(e) {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"], button:not([type])');
@@ -939,26 +1285,12 @@ async function handleStokCikis(e) {
 
     const magaza = document.getElementById('cikis-hedef-magaza').value;
     if (!magaza) return showToast('HATA: Hedef mağaza seçiniz!', 'error');
+    if (cikisSepeti.length === 0) return showToast('HATA: Çıkış için en az bir beden seçin!', 'error');
 
-    // Formda seçili ama "+ Listeye Ekle" ile eklenmemiş ürün varsa onu da listeye kat
-    const curId = parseInt(document.getElementById('cikis-urun-select').value, 10);
-    const curAdet = parseInt(document.getElementById('cikis-adet').value, 10);
-    if (curId) {
-        if (isNaN(curAdet) || curAdet <= 0) {
-            return showToast('HATA: Seçili ürün için çıkış adedi giriniz (ya da ürün seçimini kaldırın)!', 'error');
-        }
-        const hata = sepeteUrunEkle(curId, curAdet);
-        if (hata) return showToast(`HATA: ${hata}`, 'error');
-        sepetFormuTemizle();
-        renderCikisSepeti();
-    }
-    if (cikisSepeti.length === 0) return showToast('HATA: Çıkış için en az bir ürün ekleyin!', 'error');
-
-    // Son stok doğrulaması
     for (const it of cikisSepeti) {
         const u = APP_STATE.urunler.find(x => x.id === it.urunId);
         if (!u || it.adet > u.mevcut_stok) {
-            return showToast(`HATA: ${u ? u.urun_adi : 'Ürün'} için yetersiz stok!`, 'error');
+            return showToast(`HATA: ${u ? `${getBaseUrunAdi(u)} (${u.beden})` : 'Ürün'} için yetersiz stok!`, 'error');
         }
     }
 
@@ -977,18 +1309,25 @@ async function handleStokCikis(e) {
             const magazaYazi = emirli ? `${magaza} (Yönetici Emri)` : magaza;
             u.mevcut_stok -= it.adet;
             APP_STATE.cikisHareketleri.unshift({
-                saat: zaman, urunKodu: u.urun_kodu, urunAdi: u.urun_adi,
-                miktar: it.adet, raf: u.raf_konumu, magaza: magazaYazi, personel: personelAd
+                saat: zaman,
+                urunKodu: getBaseUrunKodu(u),
+                urunAdi: formatUrunAdiWithBeden(u),
+                miktar: it.adet,
+                raf: u.raf_konumu,
+                magaza: magazaYazi,
+                personel: personelAd
             });
             dbHareketler.push({
-                urun_id: u.id, islem_turu: 'CIKIS', miktar: it.adet,
-                hedef_magaza: magazaYazi, hedef_raf: u.raf_konumu, personel: personelAd
+                urun_id: u.id,
+                islem_turu: 'CIKIS',
+                miktar: it.adet,
+                hedef_magaza: magazaYazi,
+                hedef_raf: u.raf_konumu,
+                personel: personelAd
             });
-            // Bulut yazımı sırasında arka plan senkronu listeyi yenilese bile doğru stok değeri kaybolmasın
             stokGuncellemeleri.push({ id: u.id, mevcut_stok: u.mevcut_stok });
         });
 
-        // Eşleşen yönetici emirlerini "Çıkışı Yapıldı" olarak güncelle
         eslesme.hepsi.forEach(t => {
             t.durum = 'TAMAMLANDI';
             t.islemTarihi = `${zaman} (Çıkış Yapıldı)`;
@@ -998,8 +1337,6 @@ async function handleStokCikis(e) {
         cikisSepeti = [];
         saveState(APP_STATE);
         refreshAllUI(false);
-        renderCikisSepeti();
-        updateCikisDetay();
 
         if (supabaseClient) {
             const sonuclar = await Promise.all([
@@ -1013,7 +1350,7 @@ async function handleStokCikis(e) {
         }
 
         const toplam = items.reduce((a, i) => a + i.adet, 0);
-        showToast(`SEVKİYAT: ${items.length} çeşit, toplam ${toplam} adet ${magaza} için çıkış yapıldı.` +
+        showToast(`SEVKİYAT: ${items.length} beden, toplam ${toplam} adet ${magaza} için çıkış yapıldı.` +
             (eslesme.hepsi.length ? ` ${eslesme.hepsi.length} yönetici emri "Çıkışı Yapıldı" oldu.` : ''), 'success');
         e.target.reset();
     } catch (err) {
@@ -1035,8 +1372,6 @@ function renderCikisHareketleri() {
     if (topEl) topEl.textContent = `${toplam} adet`;
 }
 
-// Madde 6: Yönetici emirleri Stok Çıkış ekranında SADECE bildirim olarak görünür (buton yok).
-// Çıkış yapılınca emir otomatik "Çıkışı Yapıldı" durumuna geçer.
 function renderBekleyenCikislar() {
     const listEl = document.getElementById('cikis-bekleyen-listesi');
     const rozetEl = document.getElementById('cikis-bekleyen-rozet');
@@ -1078,38 +1413,44 @@ function renderBekleyenCikislar() {
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
 }
 
+// ==========================================
+// 6. YÖNETİCİ KPI, ONAY MASASI & ÇOKLU BEDEN TEDARİK
+// ==========================================
 function updateYoneticiKPI() {
     const kritik = APP_STATE.urunler.filter(u => u.mevcut_stok <= u.kritik_stok);
+    const gruplar = getAnaUrunGruplari();
     const kCesit = document.getElementById('kpi-toplam-cesit');
+    const kVaryantAlt = document.getElementById('kpi-toplam-varyant-alt');
     const kStok = document.getElementById('kpi-toplam-stok');
     const kKritik = document.getElementById('kpi-kritik-stok');
     const kOnay = document.getElementById('kpi-bekleyen-onay');
     const kTablo = document.getElementById('kritik-stok-tablo');
 
-    if (kCesit) kCesit.textContent = APP_STATE.urunler.length;
+    if (kCesit) kCesit.textContent = gruplar.length;
+    if (kVaryantAlt) kVaryantAlt.textContent = `${gruplar.length} Ana Model / ${APP_STATE.urunler.length} Beden`;
     if (kStok) kStok.textContent = APP_STATE.urunler.reduce((a, u) => a + u.mevcut_stok, 0).toLocaleString('tr-TR');
     if (kKritik) kKritik.textContent = kritik.length;
     if (kOnay) kOnay.textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE' && t.tip !== 'FABRIKA_TALEBI').length;
     if (kTablo) {
-        kTablo.innerHTML = kritik.slice(0, 15).map(u =>
-            `<tr class="hover:bg-rose-50/50">
-                <td class="p-2 font-mono font-bold text-slate-700">${u.urun_kodu}</td>
-                <td class="p-2 font-semibold text-slate-800">${u.urun_adi}</td>
+        kTablo.innerHTML = kritik.slice(0, 15).map(u => {
+            const baseKod = getBaseUrunKodu(u);
+            return `<tr class="hover:bg-rose-50/50">
+                <td class="p-2 font-mono font-bold text-slate-700">${baseKod}</td>
+                <td class="p-2 font-semibold text-slate-800">${getBaseUrunAdi(u)}</td>
+                <td class="p-2 font-black text-slate-700">${u.beden}</td>
                 <td class="p-2 font-black text-rose-600">${u.mevcut_stok} ad.</td>
                 <td class="p-2 font-mono text-blue-700">${u.raf_konumu}</td>
                 <td class="p-2">
-                    <button onclick="tetikleSiparis('${u.urun_kodu}')" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
+                    <button onclick="tetikleSiparis('${baseKod}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
                 </td>
-            </tr>`
-        ).join('');
+            </tr>`;
+        }).join('');
     }
 }
 
-// Madde 1 ve 5: Onay Masası ve Fabrika Talepleri
 function renderOnayTalepleri() {
     const container = document.getElementById('onay-talepleri-listesi');
     if (container) {
-        // Madde 5: Fabrika talepleri onay masasında görünmez, doğrudan tedarik geçmişinde görünür!
         const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE' && t.tip !== 'FABRIKA_TALEBI');
 
         if (bekleyenler.length === 0) {
@@ -1139,7 +1480,6 @@ function renderOnayTalepleri() {
 
     const gecmisEl = document.getElementById('onay-gecmis-listesi');
     if (gecmisEl) {
-        // Fabrika talepleri + sonuçlanan işlemler geçmişte listelenir
         const gecmis = APP_STATE.onayTalepleri.filter(t => t.durum !== 'BEKLEMEDE' || t.tip === 'FABRIKA_TALEBI');
         if (gecmis.length === 0) {
             gecmisEl.innerHTML = '<p class="text-[11px] text-slate-400 italic py-2">Henüz sonuçlanan veya gönderilen bir tedarik işlemi yok.</p>';
@@ -1217,60 +1557,141 @@ async function reddetTalep(id) {
     }
 }
 
-// Madde 7: Tüm Ürünlerde Tedarik İste Butonu
-function tetikleSiparis(kod) {
-    const u = APP_STATE.urunler.find(x => x.urun_kodu === kod);
-    const inputUrun = document.getElementById('tedarik-urun-bilgi');
-    const inputMiktar = document.getElementById('tedarik-miktar');
+// Çoklu Bedenli Tedarik İsteği Modalı
+function tetikleSiparis(kod, odakUrunId = null) {
+    const cleanKod = getBaseUrunKodu(kod);
+    const sel = document.getElementById('tedarik-ana-urun-select');
+    if (sel) {
+        renderDropdowns(true);
+        sel.value = cleanKod;
+    }
+    renderTedarikBedenTablosu(cleanKod, odakUrunId);
     const inputNot = document.getElementById('tedarik-not');
-    if (inputUrun) inputUrun.value = u ? `${u.urun_kodu} - ${u.urun_adi}` : (kod || '');
-    if (inputMiktar) inputMiktar.value = 50;
     if (inputNot) inputNot.value = 'Fabrika Tedarik Talebi';
     document.getElementById('modal-tedarik')?.classList.remove('hidden');
+}
+
+function onTedarikUrunDegisti() {
+    const anaKod = document.getElementById('tedarik-ana-urun-select')?.value || '';
+    renderTedarikBedenTablosu(anaKod, null);
+}
+
+function renderTedarikBedenTablosu(anaKod, odakUrunId = null) {
+    const tbody = document.getElementById('tedarik-beden-tablo-body');
+    if (!tbody) return;
+    const varyantlar = getVaryantlarByAnaKod(anaKod);
+    if (varyantlar.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-3 text-center text-slate-400">Ana ürün seçiniz</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = varyantlar.map(u => {
+        const kritikMi = u.mevcut_stok <= (u.kritik_stok ?? 0);
+        const secili = (odakUrunId && u.id === odakUrunId) || kritikMi;
+        return `
+            <tr class="hover:bg-rose-50/40 ${kritikMi ? 'bg-rose-50/20' : ''}">
+                <td class="p-2 text-center">
+                    <input type="checkbox" class="tedarik-beden-chk rounded text-rose-600 w-4 h-4" data-urun-id="${u.id}" ${secili ? 'checked' : ''} onchange="onTedarikBedenChk(${u.id})">
+                </td>
+                <td class="p-2 font-black text-slate-800">${u.beden}</td>
+                <td class="p-2 font-mono text-godeer-blue font-bold">${u.raf_konumu}</td>
+                <td class="p-2">
+                    <span class="font-bold ${kritikMi ? 'text-rose-600' : 'text-slate-700'}">${u.mevcut_stok}</span>
+                    <span class="text-slate-400"> / ${u.kritik_stok ?? 0}</span>
+                </td>
+                <td class="p-2">
+                    <input type="number" class="tedarik-beden-qty w-20 text-xs font-bold border border-slate-300 rounded-lg px-2 py-1 bg-white outline-none focus:ring-2 focus:ring-rose-500"
+                        data-urun-id="${u.id}" min="1" value="${secili ? 50 : ''}" placeholder="Adet" oninput="onTedarikBedenInput(${u.id})">
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function onTedarikBedenChk(urunId) {
+    const chk = document.querySelector(`.tedarik-beden-chk[data-urun-id="${urunId}"]`);
+    const qty = document.querySelector(`.tedarik-beden-qty[data-urun-id="${urunId}"]`);
+    if (!chk || !qty) return;
+    if (chk.checked && !qty.value) qty.value = 50;
+    if (!chk.checked) qty.value = '';
+}
+
+function onTedarikBedenInput(urunId) {
+    const chk = document.querySelector(`.tedarik-beden-chk[data-urun-id="${urunId}"]`);
+    const qty = document.querySelector(`.tedarik-beden-qty[data-urun-id="${urunId}"]`);
+    if (chk && qty) chk.checked = qty.value !== '';
+}
+
+function toggleTedarikTumBedenler(secili) {
+    document.querySelectorAll('.tedarik-beden-chk').forEach(chk => {
+        chk.checked = secili;
+        onTedarikBedenChk(parseInt(chk.dataset.urunId, 10));
+    });
 }
 
 function closeTedarikModal() {
     document.getElementById('modal-tedarik')?.classList.add('hidden');
 }
 
-// Madde 5: Fabrikadan Talep Edilen Ürünler (FABRIKA_TALEBI)
 async function handleTedarikGonder(event) {
     event.preventDefault();
-    const urunBilgi = document.getElementById('tedarik-urun-bilgi').value.trim();
-    const miktar = parseInt(document.getElementById('tedarik-miktar').value);
     const not = document.getElementById('tedarik-not').value.trim() || 'Fabrika Tedarik Talebi';
-    if (!urunBilgi || isNaN(miktar) || miktar < 1) return;
+    const talepler = [];
+    let hata = null;
+
+    document.querySelectorAll('.tedarik-beden-chk:checked').forEach(chk => {
+        if (hata) return;
+        const urunId = parseInt(chk.dataset.urunId, 10);
+        const u = APP_STATE.urunler.find(x => x.id === urunId);
+        const qty = document.querySelector(`.tedarik-beden-qty[data-urun-id="${urunId}"]`);
+        const miktar = parseInt(qty?.value || '', 10);
+        if (!u) return;
+        if (isNaN(miktar) || miktar < 1) {
+            hata = `${u.beden} bedeni için geçerli tedarik adedi giriniz!`;
+            return;
+        }
+        talepler.push({
+            u,
+            miktar,
+            urunBilgi: `${getBaseUrunKodu(u)} - ${formatUrunAdiWithBeden(u)}`
+        });
+    });
+
+    if (hata) return showToast(`HATA: ${hata}`, 'error');
+    if (talepler.length === 0) return showToast('HATA: Tedarik istenecek en az 1 beden seçiniz!', 'error');
 
     const zaman = formatTarihSaat();
-    const yeniTalep = {
-        id: Date.now(),
+    const yeniKayitlar = talepler.map((t, idx) => ({
+        id: Date.now() + idx,
         tip: 'FABRIKA_TALEBI',
         baslik: `Fabrika Tedarik: ${not}`,
-        urun: urunBilgi,
-        miktar: miktar,
+        urun: t.urunBilgi,
+        miktar: t.miktar,
         tarih: zaman,
         islemTarihi: zaman,
         durum: 'ILETILDI'
-    };
+    }));
 
-    APP_STATE.onayTalepleri.unshift(yeniTalep);
+    yeniKayitlar.slice().reverse().forEach(k => APP_STATE.onayTalepleri.unshift(k));
     saveState(APP_STATE);
     refreshAllUI(false);
     closeTedarikModal();
 
     if (supabaseClient) {
         try {
-            const { data, error } = await supabaseClient.from('onay_talepleri').insert([{
+            const payload = yeniKayitlar.map(k => ({
                 tip: 'FABRIKA_TALEBI',
-                baslik: yeniTalep.baslik,
-                urun: yeniTalep.urun,
-                miktar: yeniTalep.miktar,
+                baslik: k.baslik,
+                urun: k.urun,
+                miktar: k.miktar,
                 durum: 'ILETILDI',
                 islem_tarihi: new Date().toISOString()
-            }]).select();
-
-            if (!error && data && data.length > 0) {
-                yeniTalep.id = data[0].id;
+            }));
+            const { data, error } = await supabaseClient.from('onay_talepleri').insert(payload).select();
+            if (!error && Array.isArray(data)) {
+                data.forEach((row, i) => {
+                    if (yeniKayitlar[i]) yeniKayitlar[i].id = row.id;
+                });
                 saveState(APP_STATE);
             }
         } catch (e) {
@@ -1278,10 +1699,13 @@ async function handleTedarikGonder(event) {
         }
     }
 
-    showToast(`Fabrika tedarik talebi oluşturuldu ve geçmişe kaydedildi: ${urunBilgi} (${miktar} ad.)`, 'success');
+    const toplamAdet = talepler.reduce((a, t) => a + t.miktar, 0);
+    showToast(`Fabrika tedarik talebi iletildi: ${talepler.length} beden, toplam ${toplamAdet} adet.`, 'success');
 }
 
-// Madde 2: Personel Listesi ve Silme Senkronizasyonu
+// ==========================================
+// 7. PERSONEL YÖNETİMİ
+// ==========================================
 function renderPersoneller() {
     const tbody = document.getElementById('personel-tablo');
     if (!tbody) return;
@@ -1399,7 +1823,6 @@ async function handleYeniPersonel(event) {
     showToast(`Personel Tanımlandı: ${ad} (Kullanıcı: ${username})`, 'success');
 }
 
-// Madde 2: Personel Silme - Hem Veritabanından hem Lokalden Silinir
 async function silPersonel(id) {
     const onay = window.confirm('Bu personeli silmek istediğinize emin misiniz?');
     if (!onay) return;
@@ -1413,7 +1836,6 @@ async function silPersonel(id) {
         try {
             const { error } = await supabaseClient.from('personeller').delete().eq('id', id);
             if (error) {
-                console.warn('Supabase personel silme hatası:', error.message);
                 showToast(`Silme Hatası: ${error.message}`, 'error');
             } else {
                 await syncFromSupabase(true);
@@ -1425,7 +1847,6 @@ async function silPersonel(id) {
     showToast('Personel kaydı silindi ve diğer cihazlardan da kaldırıldı.', 'info');
 }
 
-// Madde 9: Genişletilmiş Personel Düzenleme (Ad, Soyad, Şifre, Rol ve İş Tanımı)
 function openEditUserModal(id) {
     const user = APP_STATE.personeller.find(p => p.id === id);
     if (!user) return;
@@ -1494,35 +1915,28 @@ async function handleSaveEditUser(event) {
 }
 
 // ==========================================
-// 8. GENEL ÜRÜN KATALOĞU (TÜM ROLLER İÇİN)
+// 8. ANA ÜRÜN DROPDOWNLARI & GENEL ÜRÜN KATALOĞU
 // ==========================================
-
-// DÜZELTME: Ürün açılır listeleri artık her otomatik yenilemede (4 sn) sıfırlanmıyor.
-//  - Seçenekler (ürün listesi / stok sayıları) değişmediyse listeye hiç dokunulmaz,
-//    böylece açık olan liste kapanmaz ve seçim kaybolmaz.
-//  - Kullanıcı o an listeyi kullanıyorsa (odakta) arka plan yenilemesi listeyi yeniden çizmez.
-//  - Liste yeniden çizilmesi gerekirse önceki seçim geri yüklenir.
-//  - Sadece preserve=false ile (işlem sonrası) çağrıldığında liste sıfırlanır.
 function renderDropdowns(preserve = false) {
     const selects = [
         document.getElementById('giris-urun-select'),
         document.getElementById('transfer-urun-select'),
         document.getElementById('sayim-urun-select'),
-        document.getElementById('cikis-urun-select')
+        document.getElementById('cikis-urun-select'),
+        document.getElementById('tedarik-ana-urun-select')
     ];
 
-    const options = '<option value="">-- Ürün Seçiniz --</option>' + APP_STATE.urunler.map(u => `
-        <option value="${u.id}">${u.urun_kodu} - ${u.urun_adi} [Stok: ${u.mevcut_stok}]</option>
+    const gruplar = getAnaUrunGruplari();
+    const options = '<option value="">-- Ana Ürün Seçiniz --</option>' + gruplar.map(g => `
+        <option value="${g.anaKod}">${g.anaKod} - ${g.urunAdi} (${g.bedenSayisi} Beden | Stok: ${g.toplamStok})</option>
     `).join('');
 
     selects.forEach(sel => {
         if (!sel) return;
         const prevVal = sel.value;
 
-        // Kullanıcı bu listeyi kullanıyor: arka plan yenilemesi dokunmasın
         if (preserve && document.activeElement === sel) return;
 
-        // Seçenekler aynıysa DOM'u yeniden çizme (seçim ve açık liste korunur)
         if (sel._optionsHTML === options) {
             if (!preserve) sel.value = '';
             return;
@@ -1534,6 +1948,7 @@ function renderDropdowns(preserve = false) {
     });
 }
 
+// Katalogda her beden ayrı satır olarak korunur; ürün kodu sütununda sadece temiz ana kod gösterilir
 function renderKatalog(list = APP_STATE.urunler) {
     const tbody = document.getElementById('katalog-tablo-body');
     if (!tbody) return;
@@ -1553,7 +1968,7 @@ function renderKatalog(list = APP_STATE.urunler) {
                 <td colspan="9" class="p-8 text-center">
                     <div class="inline-flex flex-col items-center gap-1.5 text-rose-600 bg-rose-50 border border-rose-200 px-5 py-3 rounded-2xl">
                         <span class="font-bold text-sm">⚠️ Ürün bulunamadı</span>
-                        <span class="text-xs text-slate-500">Aradığınız ürün adı veya kodu ile eşleşen bir kayıt depo kataloğunda yer almıyor.</span>
+                        <span class="text-xs text-slate-500">Aradığınız ürün adı, kodu veya beden ile eşleşen bir kayıt depo kataloğunda yer almıyor.</span>
                     </div>
                 </td>
             </tr>
@@ -1565,6 +1980,7 @@ function renderKatalog(list = APP_STATE.urunler) {
 
     tbody.innerHTML = filtered.map(u => {
         const minStok = u.kritik_stok ?? 0;
+        const baseKod = getBaseUrunKodu(u);
         let durumBadge = '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Yeterli</span>';
         if (u.mevcut_stok === 0) {
             durumBadge = '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold">Tükendi</span>';
@@ -1581,19 +1997,18 @@ function renderKatalog(list = APP_STATE.urunler) {
                </div>`
             : `<span class="font-bold text-slate-600">${minStok}</span>`;
 
-        // Madde 7: Her ürün için Tedarik İste butonu
         return `
             <tr class="hover:bg-slate-50 border-b border-slate-100 ${u.mevcut_stok <= minStok ? 'bg-rose-50/30' : ''}">
-                <td class="p-3 font-mono font-bold text-godeer-blue">${u.urun_kodu}</td>
+                <td class="p-3 font-mono font-bold text-godeer-blue">${baseKod}</td>
                 <td class="p-3 font-semibold text-slate-600">${u.kategori}</td>
-                <td class="p-3 font-bold text-slate-800">${u.urun_adi}</td>
-                <td class="p-3 text-slate-600 font-bold">${u.beden}</td>
+                <td class="p-3 font-bold text-slate-800">${getBaseUrunAdi(u)}</td>
+                <td class="p-3 text-slate-700 font-black">${u.beden}</td>
                 <td class="p-3 font-mono font-bold text-orange-600">${u.raf_konumu}</td>
                 <td class="p-3 font-black text-sm text-slate-900">${u.mevcut_stok}</td>
                 <td class="p-3">${minStokCell}</td>
                 <td class="p-3">${durumBadge}</td>
                 <td class="p-3">
-                    <button onclick="tetikleSiparis('${u.urun_kodu}')" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm transition">
+                    <button onclick="tetikleSiparis('${baseKod}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm transition">
                         Tedarik İste
                     </button>
                 </td>
@@ -1630,7 +2045,7 @@ async function updateMinStok(urunId) {
         } catch (e) {}
     }
 
-    showToast(`${u.urun_adi} için minimum stok seviyesi ${yeniMin} olarak güncellendi.`, 'success');
+    showToast(`${getBaseUrunKodu(u)} (${u.beden}) için minimum stok seviyesi ${yeniMin} olarak güncellendi.`, 'success');
 }
 
 function filterKatalog(kategori) {
@@ -1650,7 +2065,8 @@ function searchKatalog() {
     const q = document.getElementById('katalog-arama-input').value.toLowerCase();
     const filtered = APP_STATE.urunler.filter(u =>
         u.urun_adi.toLowerCase().includes(q) ||
-        u.urun_kodu.toLowerCase().includes(q) ||
+        getBaseUrunKodu(u).toLowerCase().includes(q) ||
+        (u.beden || '').toLowerCase().includes(q) ||
         u.raf_konumu.toLowerCase().includes(q) ||
         u.kategori.toLowerCase().includes(q)
     );
@@ -1693,30 +2109,18 @@ function showToast(message, type = 'info') {
 // ==========================================
 // 10. ÜRÜN LİSTESİ SEÇİM KORUMASI
 // ==========================================
-// Kullanıcı bir ürün seçtiğinde, form gönderilene / sıfırlanana kadar seçim korunur.
-// Listeyi hangi kod yeniden çizerse çizsin (senkronizasyon, başka bir script vb.)
-// seçim boşalırsa 250 ms içinde otomatik geri yüklenir.
 (function installUrunSelectGuard() {
-    const AFTER_RESTORE = {
-        'giris-urun-select': null,
-        'transfer-urun-select': () => typeof updateTransferMevcutRaf === 'function' && updateTransferMevcutRaf(),
-        'sayim-urun-select': () => typeof updateSayimMevcut === 'function' && updateSayimMevcut(),
-        'cikis-urun-select': () => typeof updateCikisDetay === 'function' && updateCikisDetay()
-    };
-    const IDS = Object.keys(AFTER_RESTORE);
+    const IDS = ['giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select'];
     const userValues = {};
 
-    // Çıkış yapıldığında / dışarıdan istenirse tüm kayıtlı seçimleri unut
     window.clearUrunSelectGuard = () => IDS.forEach(id => { userValues[id] = ''; });
     window.clearUrunSelectGuard();
 
-    // Kullanıcı kendi seçimini yaptığında kaydet
     document.addEventListener('change', (e) => {
         const id = e.target && e.target.id;
         if (IDS.includes(id)) userValues[id] = e.target.value;
     }, true);
 
-    // Form bilinçli olarak sıfırlandığında (işlem tamamlandı) seçimi unut
     document.addEventListener('reset', (e) => {
         IDS.forEach(id => {
             const sel = document.getElementById(id);
@@ -1724,7 +2128,6 @@ function showToast(message, type = 'info') {
         });
     }, true);
 
-    // Seçim dışarıdan boşaltıldıysa geri yükle
     setInterval(() => {
         IDS.forEach(id => {
             const sel = document.getElementById(id);
@@ -1732,7 +2135,6 @@ function showToast(message, type = 'info') {
             if (!sel || !saved || sel.value !== '') return;
             if (![...sel.options].some(o => o.value === saved)) return;
             sel.value = saved;
-            if (AFTER_RESTORE[id]) AFTER_RESTORE[id]();
         });
     }, 250);
 })();
@@ -1740,11 +2142,6 @@ function showToast(message, type = 'info') {
 // ==========================================
 // 11. YENİ ÜRÜN TANIMLAMA ("+ Yeni Ürün Tanımla" butonu)
 // ==========================================
-// Stok Girişi ekranındaki "+ Yeni Ürün Tanımla" butonuna basılınca kendi penceresini açar.
-// Sayfadaki eski/boş formdan bağımsızdır: HTML'deki hiçbir id'ye ihtiyaç duymaz.
-// Ürün kodunu ve atanacak rafı kullanıcı yazar; kayıt Supabase'e ve yerel duruma eklenir,
-// ilk kabul miktarı Mal Kabul hareketi olarak kaydedilir.
-// Ürün depoda zaten varsa veya yazılan raf doluysa uyarı verilir ve kayıt engellenir.
 (function installYeniUrunModulu() {
     const KATEGORI_ONEK = { 'Kadın': 'W', 'Erkek': 'M', 'Çocuk': 'K', 'Bebek': 'B' };
     const $ = (id) => document.getElementById(id);
@@ -1791,10 +2188,10 @@ function showToast(message, type = 'info') {
         m.innerHTML = `
 <div class="yu-card" role="dialog" aria-modal="true" aria-labelledby="yu-title">
   <div class="yu-head">
-    <div class="yu-title" id="yu-title">Yeni Ürün Tanımla</div>
+    <div class="yu-title" id="yu-title">Yeni Ürün / Beden Varyantı Tanımla</div>
     <button type="button" class="yu-x" id="yu-close" aria-label="Kapat">&times;</button>
   </div>
-  <div class="yu-sub">Depoda kayıtlı olmayan yeni bir ürünü tanımlayın, rafını belirleyin ve ilk stoğunu alın.</div>
+  <div class="yu-sub">Ana ürün kodunu (bedensiz) ve bedeni ayrı girerek yeni ürün veya mevcut ürüne yeni beden tanımlayın.</div>
   <form id="yu-form" novalidate autocomplete="off">
     <div class="yu-grid">
       <div class="yu-f">
@@ -1807,13 +2204,13 @@ function showToast(message, type = 'info') {
         </select>
       </div>
       <div class="yu-f">
-        <label for="yu-kod">Ürün Kodu *</label>
-        <input id="yu-kod" class="yu-up" placeholder="Örn: W-COAT-BLK-M">
-        <div class="yu-hint">Format: CİNSİYET-KATEGORİ-RENK-BEDEN</div>
+        <label for="yu-kod">Ana Ürün Kodu (Bedensiz) *</label>
+        <input id="yu-kod" class="yu-up" placeholder="Örn: W-COAT-BLK">
+        <div class="yu-hint">Format: CİNSİYET-KATEGORİ-RENK (Beden eklemeyin)</div>
       </div>
       <div class="yu-f yu-full">
         <label for="yu-ad">Ürün Adı *</label>
-        <input id="yu-ad" placeholder="Örn: Siyah Deri Şişme Mont - Siyah (M)">
+        <input id="yu-ad" placeholder="Örn: Siyah Deri Şişme Mont">
       </div>
       <div class="yu-f">
         <label for="yu-alt">Alt Kategori</label>
@@ -1825,7 +2222,7 @@ function showToast(message, type = 'info') {
         <input id="yu-renk" placeholder="Örn: Siyah">
       </div>
       <div class="yu-f">
-        <label for="yu-beden">Beden *</label>
+        <label for="yu-beden">Beden (Tekil Varyant) *</label>
         <input id="yu-beden" class="yu-up" placeholder="Örn: M, XL, 5-6Y, 3-6M">
       </div>
       <div class="yu-f">
@@ -1860,8 +2257,7 @@ function showToast(message, type = 'info') {
         $('yu-cancel').addEventListener('click', closeModal);
         m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(); });
         $('yu-form').addEventListener('submit', handleSubmit);
-        $('yu-kategori').addEventListener('change', () => { applyPrefix(false); validateLive(); });
-        // Yazarken canlı kontrol: ürün zaten kayıtlıysa veya raf doluysa uyarı ver
+        $('yu-kategori').addEventListener('change', () => { applyPrefix(); validateLive(); });
         ['yu-kod', 'yu-ad', 'yu-beden', 'yu-renk', 'yu-raf'].forEach(id => {
             $(id).addEventListener('input', validateLive);
         });
@@ -1875,45 +2271,42 @@ function showToast(message, type = 'info') {
         el.classList.toggle('yu-show', !!msg);
     }
 
-    // ---- Mevcut ürün / dolu raf kontrolü ----
     const norm = (s) => String(s || '').trim().toLocaleLowerCase('tr');
 
-    // Aynı ürün kodu ya da aynı ad + beden kombinasyonu depoda varsa o ürünü döndürür
+    // (urun_kodu, beden) bileşik benzersizlik kontrolü
     function findDuplicate(kod, ad, beden) {
         const urunler = APP_STATE.urunler || [];
         return urunler.find(u =>
-            (kod && !/^[WMKB]-?$/.test(kod) && String(u.urun_kodu).toUpperCase() === kod) ||
-            (ad && beden && norm(u.urun_adi) === norm(ad) && norm(u.beden) === norm(beden))
+            (kod && beden && !/^[WMKB]-?$/.test(kod) && getBaseUrunKodu(u) === kod && norm(u.beden) === norm(beden)) ||
+            (ad && beden && norm(getBaseUrunAdi(u)) === norm(ad) && norm(u.beden) === norm(beden))
         );
     }
 
-    // Yazılan rafa daha önce atanmış bir ürün varsa onu döndürür
     function findRafOwner(raf) {
         return (APP_STATE.urunler || []).find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf);
     }
 
-    // Sorun varsa uyarı gösterir ve kaydet butonunu kilitler; sorun yoksa true döner
     function validateLive() {
-        const kod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const beden = $('yu-beden').value.trim().toUpperCase();
+        const rawKod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const kod = getBaseUrunKodu({ urun_kodu: rawKod, beden });
         const ad = $('yu-ad').value.trim();
-        const beden = $('yu-beden').value.trim();
         const raf = $('yu-raf').value.trim().toUpperCase();
         const save = $('yu-save');
         let msg = '';
 
         const dup = findDuplicate(kod, ad, beden);
         if (dup) {
-            msg = `⚠️ Bu ürün depoda zaten kayıtlı: ${dup.urun_kodu} - ${dup.urun_adi} (Raf: ${dup.raf_konumu}). Mevcut ürüne stok eklemek için Stok Giriş formunu kullanın.`;
+            msg = `⚠️ Bu ürün ve beden depoda zaten kayıtlı: ${getBaseUrunKodu(dup)} (${dup.beden}) - ${getBaseUrunAdi(dup)} (Raf: ${dup.raf_konumu}). Mevcut bedene stok eklemek için Stok Giriş formunu kullanın.`;
         } else if (raf) {
             const sahip = findRafOwner(raf);
-            if (sahip) msg = `⚠️ ${raf} rafı dolu: ${sahip.urun_kodu} - ${sahip.urun_adi}. Lütfen boş bir raf yazın.`;
+            if (sahip) msg = `⚠️ ${raf} rafı dolu: ${getBaseUrunKodu(sahip)} (${sahip.beden}) - ${getBaseUrunAdi(sahip)}. Lütfen boş bir raf yazın.`;
         }
         setErr(msg);
         if (save) save.disabled = !!msg;
         return !msg;
     }
 
-    // Kategoriye göre ürün koduna W- / M- / K- / B- öneki koy (kod boşsa veya sadece önekse)
     function applyPrefix() {
         const kod = $('yu-kod');
         const onek = (KATEGORI_ONEK[$('yu-kategori').value] || '') + '-';
@@ -1924,7 +2317,6 @@ function showToast(message, type = 'info') {
         const urunler = (typeof APP_STATE !== 'undefined' && APP_STATE.urunler) || [];
         const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'tr'));
         const opt = (v) => `<option value="${esc(v)}"></option>`;
-        // Dolu raflar artık önerilmez: raf boş bir değer olarak elle yazılır
         $('yu-raf-list').innerHTML = '';
         $('yu-alt-list').innerHTML = uniq(urunler.map(u => u.alt_kategori)).map(opt).join('');
     }
@@ -1934,7 +2326,7 @@ function showToast(message, type = 'info') {
         $('yu-form').reset();
         $('yu-min').value = 6;
         setErr('');
-        $('yu-save').disabled = false; // önceki uyarıdan kalan kilidi kaldır
+        $('yu-save').disabled = false;
         fillLists();
         applyPrefix();
         m.classList.add('yu-open');
@@ -1950,7 +2342,6 @@ function showToast(message, type = 'info') {
         return (APP_STATE.urunler || []).reduce((mx, u) => Math.max(mx, Number(u.id) || 0), 0) + 1;
     }
 
-    // Supabase'e ekle. Tabloda olmayan sütun varsa (alt_kategori / renk) sırayla çıkarıp tekrar dener.
     async function insertUrun(u) {
         const base = {
             urun_kodu: u.urun_kodu, urun_adi: u.urun_adi, kategori: u.kategori,
@@ -1963,13 +2354,12 @@ function showToast(message, type = 'info') {
         for (const payload of variants) {
             let res = await supabaseClient.from('urunler').insert([payload]).select();
             if (res.error && /null value in column "id"/i.test(res.error.message || '')) {
-                // id sütunu otomatik üretilmiyorsa kendimiz veriyoruz
                 res = await supabaseClient.from('urunler').insert([Object.assign({ id: u.id }, payload)]).select();
             }
             if (!res.error) return { row: (Array.isArray(res.data) && res.data[0]) || null };
             lastError = res.error;
             const txt = `${lastError.message || ''} ${lastError.code || ''}`;
-            if (!/column|schema cache|PGRST204|42703/i.test(txt)) break; // sütun hatası değilse tekrar deneme
+            if (!/column|schema cache|PGRST204|42703/i.test(txt)) break;
         }
         return { error: lastError };
     }
@@ -1981,17 +2371,18 @@ function showToast(message, type = 'info') {
         setErr('');
 
         const kategori = $('yu-kategori').value;
-        const kod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const beden = $('yu-beden').value.trim().toUpperCase();
+        const rawKod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const kod = getBaseUrunKodu({ urun_kodu: rawKod, beden });
         const ad = $('yu-ad').value.trim();
         const alt = $('yu-alt').value.trim();
         const renk = $('yu-renk').value.trim();
-        const beden = $('yu-beden').value.trim().toUpperCase();
         const raf = $('yu-raf').value.trim().toUpperCase();
         const minStok = parseInt($('yu-min').value, 10);
         const miktar = parseInt($('yu-miktar').value, 10);
         const kaynak = $('yu-kaynak').value.trim();
 
-        if (!kod || /^[WMKB]-?$/.test(kod)) return setErr('Ürün kodunu giriniz (Örn: W-COAT-BLK-M).');
+        if (!kod || /^[WMKB]-?$/.test(kod)) return setErr('Ana ürün kodunu giriniz (Örn: W-COAT-BLK).');
         if (!ad) return setErr('Ürün adını giriniz.');
         if (!renk) return setErr('Rengi giriniz.');
         if (!beden) return setErr('Bedeni giriniz.');
@@ -2000,7 +2391,6 @@ function showToast(message, type = 'info') {
         if (isNaN(miktar) || miktar < 1) return setErr('İlk kabul miktarı en az 1 olmalıdır.');
         if (!kaynak) return setErr('Malın nereden geldiğini (Tedarikçi / Kaynak) giriniz.');
 
-        // Ürün zaten kayıtlıysa veya raf doluysa kaydı engelle
         if (!validateLive()) return;
 
         btn.disabled = true;
@@ -2038,7 +2428,7 @@ function showToast(message, type = 'info') {
             APP_STATE.girisHareketleri.unshift({
                 saat: formatTarihSaat(),
                 urunKodu: kod,
-                urunAdi: ad,
+                urunAdi: formatUrunAdiWithBeden(yeni),
                 miktar,
                 raf,
                 tedarikci: kaynak,
@@ -2047,7 +2437,7 @@ function showToast(message, type = 'info') {
             saveState(APP_STATE);
             closeModal();
             refreshAllUI(true);
-            showToast(`Yeni ürün tanımlandı: ${kod} - ${ad} (${miktar} adet -> ${raf} rafına alındı)`, 'success');
+            showToast(`Yeni ürün tanımlandı: ${kod} (${beden}) - ${ad} (${miktar} adet -> ${raf} rafına alındı)`, 'success');
         } catch (err) {
             setErr(`İşlem hatası: ${err && err.message ? err.message : err}`);
         } finally {
@@ -2056,8 +2446,6 @@ function showToast(message, type = 'info') {
         }
     }
 
-    // "+ Yeni Ürün Tanımla" butonunu bul ve kendi penceremizi aç
-    // (capture aşamasında çalışır: butondaki eski/kopuk onclick çalışmaz)
     document.addEventListener('click', (e) => {
         const el = e.target && e.target.closest ? e.target.closest('button, a, [onclick], [role="button"]') : null;
         if (!el || el.closest('#yu-modal')) return;
