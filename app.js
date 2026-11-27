@@ -280,6 +280,7 @@ async function handleLogin(event) {
 }
 
 function handleLogout() {
+    window.clearUrunSelectGuard?.();
     currentUser = null;
     sessionStorage.removeItem('godeer_active_user');
     showLoginScreen();
@@ -1372,3 +1373,50 @@ function showToast(message, type = 'info') {
         setTimeout(() => toast.remove(), 300);
     }, 4000);
 }
+
+// ==========================================
+// 10. ÜRÜN LİSTESİ SEÇİM KORUMASI
+// ==========================================
+// Kullanıcı bir ürün seçtiğinde, form gönderilene / sıfırlanana kadar seçim korunur.
+// Listeyi hangi kod yeniden çizerse çizsin (senkronizasyon, başka bir script vb.)
+// seçim boşalırsa 250 ms içinde otomatik geri yüklenir.
+(function installUrunSelectGuard() {
+    const AFTER_RESTORE = {
+        'giris-urun-select': null,
+        'transfer-urun-select': () => typeof updateTransferMevcutRaf === 'function' && updateTransferMevcutRaf(),
+        'sayim-urun-select': () => typeof updateSayimMevcut === 'function' && updateSayimMevcut(),
+        'cikis-urun-select': () => typeof updateCikisDetay === 'function' && updateCikisDetay()
+    };
+    const IDS = Object.keys(AFTER_RESTORE);
+    const userValues = {};
+
+    // Çıkış yapıldığında / dışarıdan istenirse tüm kayıtlı seçimleri unut
+    window.clearUrunSelectGuard = () => IDS.forEach(id => { userValues[id] = ''; });
+    window.clearUrunSelectGuard();
+
+    // Kullanıcı kendi seçimini yaptığında kaydet
+    document.addEventListener('change', (e) => {
+        const id = e.target && e.target.id;
+        if (IDS.includes(id)) userValues[id] = e.target.value;
+    }, true);
+
+    // Form bilinçli olarak sıfırlandığında (işlem tamamlandı) seçimi unut
+    document.addEventListener('reset', (e) => {
+        IDS.forEach(id => {
+            const sel = document.getElementById(id);
+            if (sel && e.target && e.target.contains && e.target.contains(sel)) userValues[id] = '';
+        });
+    }, true);
+
+    // Seçim dışarıdan boşaltıldıysa geri yükle
+    setInterval(() => {
+        IDS.forEach(id => {
+            const sel = document.getElementById(id);
+            const saved = userValues[id];
+            if (!sel || !saved || sel.value !== '') return;
+            if (![...sel.options].some(o => o.value === saved)) return;
+            sel.value = saved;
+            if (AFTER_RESTORE[id]) AFTER_RESTORE[id]();
+        });
+    }, 250);
+})();
