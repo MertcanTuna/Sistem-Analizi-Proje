@@ -545,7 +545,7 @@
             <!-- EKRAN 4: YÖNETİCİ EKRANI                                                  -->
             <!-- ========================================================================= -->
             <div id="view-yonetici" class="role-view space-y-4 hidden">
-                <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex items-center justify-between border border-slate-700">
+                <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3 border border-slate-700">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="shield-check" class="w-5 h-5 text-orange-400"></i>
@@ -553,7 +553,13 @@
                         </h2>
                         <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
                     </div>
-                    <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openUrunSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>Ürün Sil</span>
+                        </button>
+                        <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
+                    </div>
                 </div>
 
                 <!-- KPI Kartları -->
@@ -737,6 +743,50 @@
         <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 mt-auto">
             GODEER Depo ve Stok Takip Sistemi &bull; CENG 409 Sistem Analizi ve Tasarımı 2026-2027
         </footer>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL: YÖNETİCİ ÜRÜN SİLME (ÜRÜN KODUYLA SORGULAMA)                       -->
+    <!-- ========================================================================= -->
+    <div id="modal-urun-sil" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[65] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] flex flex-col">
+            <div class="flex items-start justify-between gap-3 border-b pb-3">
+                <div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 uppercase">Yönetici Yetkisi</span>
+                    <h4 class="font-bold text-sm text-slate-800 mt-1 flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                        Sistemden Ürün Sil (Ürün Kodu İle)
+                    </h4>
+                </div>
+                <button type="button" onclick="closeUrunSilModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleUrunSil(event)" class="space-y-3 text-xs flex-1 flex flex-col min-h-0">
+                <div>
+                    <label for="sil-urun-kodu-input" class="block font-bold text-slate-700 mb-1">
+                        Hangi ürünü silmek istiyorsunuz? (Ürün Kodunu Girin) <span class="text-rose-600">*</span>
+                    </label>
+                    <input type="text" id="sil-urun-kodu-input" list="sil-urun-kodu-list" oninput="onSilUrunKoduInput()" autocomplete="off" required placeholder="Örn: M-COAT-BLK veya W-JEAN-BLU" class="w-full font-mono font-bold uppercase border border-slate-300 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none">
+                    <datalist id="sil-urun-kodu-list"></datalist>
+                    <p class="text-[11px] text-slate-400 mt-1">Ürün kodunu yazdığınızda aşağıda ürün bilgisi ve kayıtlı bedenleri listelenir.</p>
+                </div>
+
+                <!-- Eşleşen Ürün & Beden Önizlemesi -->
+                <div id="sil-urun-onizleme" class="flex-1 min-h-0 overflow-y-auto terminal-scroll rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <p class="text-xs text-slate-400 italic text-center py-4">Silinecek ürünün kodunu yukarıya yazın veya listeden seçin.</p>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t">
+                    <button type="button" onclick="closeUrunSilModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">İptal</button>
+                    <button type="submit" id="btn-urun-sil-onayla" disabled class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold shadow flex items-center gap-1.5 transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span>Ürünü Kalıcı Olarak Sil</span>
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- ========================================================================= -->
