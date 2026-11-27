@@ -1420,3 +1420,303 @@ function showToast(message, type = 'info') {
         });
     }, 250);
 })();
+
+// ==========================================
+// 11. YENİ ÜRÜN TANIMLAMA ("+ Yeni Ürün Tanımla" butonu)
+// ==========================================
+// Stok Girişi ekranındaki "+ Yeni Ürün Tanımla" butonuna basılınca kendi penceresini açar.
+// Sayfadaki eski/boş formdan bağımsızdır: HTML'deki hiçbir id'ye ihtiyaç duymaz.
+// Ürün kodunu ve atanacak rafı kullanıcı yazar; kayıt Supabase'e ve yerel duruma eklenir,
+// ilk kabul miktarı Mal Kabul hareketi olarak kaydedilir.
+(function installYeniUrunModulu() {
+    const KATEGORI_ONEK = { 'Kadın': 'W', 'Erkek': 'M', 'Çocuk': 'K', 'Bebek': 'B' };
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const KAYDET_YAZI = 'Yeni Ürünü Tanımla &amp; Stoğa Al';
+
+    function injectStyle() {
+        if ($('yu-style')) return;
+        const st = document.createElement('style');
+        st.id = 'yu-style';
+        st.textContent = `
+#yu-modal{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.6)}
+#yu-modal.yu-open{display:flex}
+#yu-modal .yu-card{background:#fff;width:100%;max-width:540px;max-height:92vh;overflow:auto;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.35);padding:20px;color:#0f172a;box-sizing:border-box}
+#yu-modal .yu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+#yu-modal .yu-title{font-size:16px;font-weight:800}
+#yu-modal .yu-sub{font-size:12px;color:#64748b;margin-bottom:14px}
+#yu-modal .yu-x{border:0;background:#f1f5f9;border-radius:8px;width:30px;height:30px;font-size:18px;line-height:1;cursor:pointer;color:#475569}
+#yu-modal .yu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#yu-modal .yu-full{grid-column:1 / -1}
+#yu-modal .yu-f label{display:block;font-size:11px;font-weight:700;color:#475569;margin-bottom:3px}
+#yu-modal .yu-f input,#yu-modal .yu-f select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;font-size:13px;background:#fff;outline:none;color:#0f172a}
+#yu-modal .yu-f input:focus,#yu-modal .yu-f select:focus{border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.2)}
+#yu-modal .yu-up{text-transform:uppercase}
+#yu-modal .yu-hint{font-size:10px;color:#94a3b8;margin-top:2px}
+#yu-modal .yu-err{display:none;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600;padding:8px 10px;border-radius:10px;margin-top:10px}
+#yu-modal .yu-err.yu-show{display:block}
+#yu-modal .yu-actions{display:flex;gap:8px;margin-top:14px}
+#yu-modal .yu-btn{border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer}
+#yu-modal .yu-cancel{background:#e2e8f0;color:#334155}
+#yu-modal .yu-save{flex:1;background:#ea580c;color:#fff}
+#yu-modal .yu-save:disabled{opacity:.6;cursor:wait}
+@media (max-width:480px){#yu-modal .yu-grid{grid-template-columns:1fr}}
+`;
+        document.head.appendChild(st);
+    }
+
+    function buildModal() {
+        let m = $('yu-modal');
+        if (m) return m;
+        injectStyle();
+        m = document.createElement('div');
+        m.id = 'yu-modal';
+        m.innerHTML = `
+<div class="yu-card" role="dialog" aria-modal="true" aria-labelledby="yu-title">
+  <div class="yu-head">
+    <div class="yu-title" id="yu-title">Yeni Ürün Tanımla</div>
+    <button type="button" class="yu-x" id="yu-close" aria-label="Kapat">&times;</button>
+  </div>
+  <div class="yu-sub">Depoda kayıtlı olmayan yeni bir ürünü tanımlayın, rafını belirleyin ve ilk stoğunu alın.</div>
+  <form id="yu-form" novalidate autocomplete="off">
+    <div class="yu-grid">
+      <div class="yu-f">
+        <label for="yu-kategori">Kategori *</label>
+        <select id="yu-kategori">
+          <option value="Kadın">Kadın</option>
+          <option value="Erkek">Erkek</option>
+          <option value="Çocuk">Çocuk</option>
+          <option value="Bebek">Bebek</option>
+        </select>
+      </div>
+      <div class="yu-f">
+        <label for="yu-kod">Ürün Kodu *</label>
+        <input id="yu-kod" class="yu-up" placeholder="Örn: W-COAT-BLK-M">
+        <div class="yu-hint">Format: CİNSİYET-KATEGORİ-RENK-BEDEN</div>
+      </div>
+      <div class="yu-f yu-full">
+        <label for="yu-ad">Ürün Adı *</label>
+        <input id="yu-ad" placeholder="Örn: Siyah Deri Şişme Mont - Siyah (M)">
+      </div>
+      <div class="yu-f">
+        <label for="yu-alt">Alt Kategori</label>
+        <input id="yu-alt" list="yu-alt-list" placeholder="Örn: Mont | Ceket">
+        <datalist id="yu-alt-list"></datalist>
+      </div>
+      <div class="yu-f">
+        <label for="yu-renk">Renk *</label>
+        <input id="yu-renk" placeholder="Örn: Siyah">
+      </div>
+      <div class="yu-f">
+        <label for="yu-beden">Beden *</label>
+        <input id="yu-beden" class="yu-up" placeholder="Örn: M, XL, 5-6Y, 3-6M">
+      </div>
+      <div class="yu-f">
+        <label for="yu-raf">Raf Ataması *</label>
+        <input id="yu-raf" class="yu-up" list="yu-raf-list" placeholder="Örn: A-01-01">
+        <datalist id="yu-raf-list"></datalist>
+        <div class="yu-hint">Yazın ya da listeden mevcut bir raf seçin</div>
+      </div>
+      <div class="yu-f">
+        <label for="yu-min">Min. Stok Eşiği *</label>
+        <input id="yu-min" type="number" min="0" step="1" value="6">
+      </div>
+      <div class="yu-f">
+        <label for="yu-miktar">İlk Kabul Miktarı (Adet) *</label>
+        <input id="yu-miktar" type="number" min="1" step="1" placeholder="Örn: 20">
+      </div>
+      <div class="yu-f yu-full">
+        <label for="yu-kaynak">Malın Nereden Geldiği (Tedarikçi / Kaynak) *</label>
+        <input id="yu-kaynak" placeholder="Örn: Merkez Fabrika">
+      </div>
+    </div>
+    <div class="yu-err" id="yu-err"></div>
+    <div class="yu-actions">
+      <button type="button" class="yu-btn yu-cancel" id="yu-cancel">İptal</button>
+      <button type="submit" class="yu-btn yu-save" id="yu-save">${KAYDET_YAZI}</button>
+    </div>
+  </form>
+</div>`;
+        document.body.appendChild(m);
+
+        $('yu-close').addEventListener('click', closeModal);
+        $('yu-cancel').addEventListener('click', closeModal);
+        m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(); });
+        $('yu-form').addEventListener('submit', handleSubmit);
+        $('yu-kategori').addEventListener('change', () => applyPrefix(false));
+        return m;
+    }
+
+    function setErr(msg) {
+        const el = $('yu-err');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.classList.toggle('yu-show', !!msg);
+    }
+
+    // Kategoriye göre ürün koduna W- / M- / K- / B- öneki koy (kod boşsa veya sadece önekse)
+    function applyPrefix() {
+        const kod = $('yu-kod');
+        const onek = (KATEGORI_ONEK[$('yu-kategori').value] || '') + '-';
+        if (!kod.value || /^[WMKB]-?$/i.test(kod.value)) kod.value = onek;
+    }
+
+    function fillLists() {
+        const urunler = (typeof APP_STATE !== 'undefined' && APP_STATE.urunler) || [];
+        const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'tr'));
+        const opt = (v) => `<option value="${esc(v)}"></option>`;
+        $('yu-raf-list').innerHTML = uniq(urunler.map(u => u.raf_konumu)).map(opt).join('');
+        $('yu-alt-list').innerHTML = uniq(urunler.map(u => u.alt_kategori)).map(opt).join('');
+    }
+
+    function openModal() {
+        const m = buildModal();
+        $('yu-form').reset();
+        $('yu-min').value = 6;
+        setErr('');
+        fillLists();
+        applyPrefix();
+        m.classList.add('yu-open');
+        setTimeout(() => { $('yu-kod').focus(); }, 50);
+    }
+
+    function closeModal() {
+        const m = $('yu-modal');
+        if (m) m.classList.remove('yu-open');
+    }
+
+    function nextId() {
+        return (APP_STATE.urunler || []).reduce((mx, u) => Math.max(mx, Number(u.id) || 0), 0) + 1;
+    }
+
+    // Supabase'e ekle. Tabloda olmayan sütun varsa (alt_kategori / renk) sırayla çıkarıp tekrar dener.
+    async function insertUrun(u) {
+        const base = {
+            urun_kodu: u.urun_kodu, urun_adi: u.urun_adi, kategori: u.kategori,
+            alt_kategori: u.alt_kategori, renk: u.renk, beden: u.beden,
+            raf_konumu: u.raf_konumu, mevcut_stok: u.mevcut_stok, kritik_stok: u.kritik_stok
+        };
+        const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
+        const variants = [base, without(base, ['alt_kategori']), without(base, ['alt_kategori', 'renk'])];
+        let lastError = null;
+        for (const payload of variants) {
+            let res = await supabaseClient.from('urunler').insert([payload]).select();
+            if (res.error && /null value in column "id"/i.test(res.error.message || '')) {
+                // id sütunu otomatik üretilmiyorsa kendimiz veriyoruz
+                res = await supabaseClient.from('urunler').insert([Object.assign({ id: u.id }, payload)]).select();
+            }
+            if (!res.error) return { row: (Array.isArray(res.data) && res.data[0]) || null };
+            lastError = res.error;
+            const txt = `${lastError.message || ''} ${lastError.code || ''}`;
+            if (!/column|schema cache|PGRST204|42703/i.test(txt)) break; // sütun hatası değilse tekrar deneme
+        }
+        return { error: lastError };
+    }
+
+    async function handleSubmit(e) {
+        e.preventDefault();
+        const btn = $('yu-save');
+        if (btn.disabled) return;
+        setErr('');
+
+        const kategori = $('yu-kategori').value;
+        const kod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const ad = $('yu-ad').value.trim();
+        const alt = $('yu-alt').value.trim();
+        const renk = $('yu-renk').value.trim();
+        const beden = $('yu-beden').value.trim().toUpperCase();
+        const raf = $('yu-raf').value.trim().toUpperCase();
+        const minStok = parseInt($('yu-min').value, 10);
+        const miktar = parseInt($('yu-miktar').value, 10);
+        const kaynak = $('yu-kaynak').value.trim();
+
+        if (!kod || /^[WMKB]-?$/.test(kod)) return setErr('Ürün kodunu giriniz (Örn: W-COAT-BLK-M).');
+        if (!ad) return setErr('Ürün adını giriniz.');
+        if (!renk) return setErr('Rengi giriniz.');
+        if (!beden) return setErr('Bedeni giriniz.');
+        if (!raf) return setErr('Ürünün atanacağı raf konumunu giriniz (Örn: A-01-01).');
+        if (isNaN(minStok) || minStok < 0) return setErr('Min. stok eşiği 0 veya daha büyük olmalıdır.');
+        if (isNaN(miktar) || miktar < 1) return setErr('İlk kabul miktarı en az 1 olmalıdır.');
+        if (!kaynak) return setErr('Malın nereden geldiğini (Tedarikçi / Kaynak) giriniz.');
+
+        if ((APP_STATE.urunler || []).some(u => String(u.urun_kodu).toUpperCase() === kod)) {
+            return setErr(`"${kod}" kodlu ürün zaten kayıtlı. Farklı bir ürün kodu giriniz.`);
+        }
+        if (!/^[A-Z]-\d{2}-\d{2}$/.test(raf) &&
+            !window.confirm(`"${raf}" raf konumu A-01-01 biçiminde değil. Yine de bu raf atansın mı?`)) {
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Kaydediliyor...';
+        try {
+            const personelAd = (typeof currentUser !== 'undefined' && currentUser) ? `${currentUser.ad} (${currentUser.rol})` : 'Mal Kabul Personeli';
+            let yeni = {
+                id: nextId(), urun_kodu: kod, urun_adi: ad, kategori,
+                alt_kategori: alt || 'Diğer', renk, beden, raf_konumu: raf,
+                mevcut_stok: miktar, kritik_stok: minStok
+            };
+
+            if (supabaseClient) {
+                const res = await insertUrun(yeni);
+                if (res.error) {
+                    const msg = res.error.message || String(res.error);
+                    const ipucu = /row-level security|permission denied|42501/i.test(`${msg} ${res.error.code || ''}`)
+                        ? ' (Supabase\'de "urunler" tablosu için INSERT izni / RLS policy gerekiyor.)' : '';
+                    return setErr(`Ürün buluta kaydedilemedi: ${msg}${ipucu}`);
+                }
+                if (res.row) yeni = Object.assign({}, yeni, res.row);
+
+                const hr = await supabaseClient.from('stok_hareketleri').insert([{
+                    urun_id: yeni.id,
+                    islem_turu: 'GIRIS',
+                    miktar: miktar,
+                    kaynak_tedarikci: kaynak,
+                    hedef_raf: raf,
+                    personel: personelAd
+                }]);
+                if (hr && hr.error) console.warn('Yeni ürün giriş hareketi kaydedilemedi:', hr.error.message);
+            }
+
+            if (!APP_STATE.urunler.some(x => x.id === yeni.id)) APP_STATE.urunler.push(yeni);
+            APP_STATE.girisHareketleri.unshift({
+                saat: formatTarihSaat(),
+                urunKodu: kod,
+                urunAdi: ad,
+                miktar,
+                raf,
+                tedarikci: kaynak,
+                personel: personelAd
+            });
+            saveState(APP_STATE);
+            closeModal();
+            refreshAllUI(true);
+            showToast(`Yeni ürün tanımlandı: ${kod} - ${ad} (${miktar} adet -> ${raf} rafına alındı)`, 'success');
+        } catch (err) {
+            setErr(`İşlem hatası: ${err && err.message ? err.message : err}`);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = KAYDET_YAZI;
+        }
+    }
+
+    // "+ Yeni Ürün Tanımla" butonunu bul ve kendi penceremizi aç
+    // (capture aşamasında çalışır: butondaki eski/kopuk onclick çalışmaz)
+    document.addEventListener('click', (e) => {
+        const el = e.target && e.target.closest ? e.target.closest('button, a, [onclick], [role="button"]') : null;
+        if (!el || el.closest('#yu-modal')) return;
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
+        if (txt.includes('yeni ürün tanımla')) {
+            e.preventDefault();
+            e.stopPropagation();
+            openModal();
+        }
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && $('yu-modal') && $('yu-modal').classList.contains('yu-open')) closeModal();
+    });
+
+    window.openYeniUrunModal = openModal;
+    window.closeYeniUrunModal = closeModal;
+})();
