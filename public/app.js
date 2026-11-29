@@ -504,7 +504,7 @@ function resetAllUserSessionUI() {
         switchKontrolTab('transfer');
     }
 
-    ['modal-beden-secim', 'modal-urun-sil', 'modal-personel', 'modal-edit-user', 'modal-tedarik', 'modal-raf-yerlestir'].forEach(id => {
+    ['modal-beden-secim', 'modal-urun-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir'].forEach(id => {
         document.getElementById(id)?.classList.add('hidden');
     });
     document.getElementById('yu-modal')?.classList.remove('yu-open');
@@ -2337,7 +2337,8 @@ function renderPersoneller() {
             <td class="p-2.5 text-slate-500 max-w-xs truncate" title="${escapeHtml(alanListesi)}">
                 ${escapeHtml(alanListesi)}
             </td>
-            <td class="p-2.5 text-right space-x-2">
+            <td class="p-2.5 text-right space-x-2 whitespace-nowrap">
+                <button onclick="openResetPasswordModal(${Number(p.id)})" class="text-amber-600 hover:text-amber-800 font-bold text-xs">Şifre Sıfırla</button>
                 <button onclick="openEditUserModal(${Number(p.id)})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs">Düzenle</button>
                 ${p.username !== 'yonetici' ? `<button onclick="silPersonel(${Number(p.id)})" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Sil</button>` : ''}
             </td>
@@ -2445,13 +2446,42 @@ function onEditUserIsTanimiInput() {
     }
 }
 
+function togglePasswordVisibility(inputId, btnEl = null) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const willShow = input.type === 'password';
+    input.type = willShow ? 'text' : 'password';
+
+    const btn = btnEl || input.parentElement?.querySelector('button');
+    if (btn) {
+        btn.innerHTML = `<i data-lucide="${willShow ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+        btn.title = willShow ? 'Şifreyi Gizle' : 'Şifreyi Göster';
+        btn.setAttribute('aria-label', btn.title);
+        window.lucide?.createIcons();
+    }
+}
+
+function resetPasswordInputVisibility(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.type = 'password';
+    const btn = input.parentElement?.querySelector('button');
+    if (btn) {
+        btn.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
+        btn.title = 'Şifreyi Göster/Gizle';
+        btn.setAttribute('aria-label', btn.title);
+    }
+}
+
 function openYeniPersonelModal() {
     const form = document.querySelector('#modal-personel form');
     if (form) form.reset();
+    resetPasswordInputVisibility('yeni-per-sifre');
     const sel = document.getElementById('yeni-per-rol-tipi');
     if (sel) sel.value = 'ozel';
     applyCheckboxesByRol('alan-chk', 'ozel');
     document.getElementById('modal-personel')?.classList.remove('hidden');
+    window.lucide?.createIcons();
 }
 
 function closeYeniPersonelModal() {
@@ -2541,6 +2571,7 @@ function openEditUserModal(id) {
     document.getElementById('edit-user-username').value = user.username;
     const sifreEl = document.getElementById('edit-user-sifre');
     if (sifreEl) sifreEl.value = '';
+    resetPasswordInputVisibility('edit-user-sifre');
     const rolInput = document.getElementById('edit-user-rol');
     if (rolInput) rolInput.value = user.rol;
     const rolTipiSelect = document.getElementById('edit-user-rol-tipi');
@@ -2552,6 +2583,58 @@ function openEditUserModal(id) {
     });
 
     document.getElementById('modal-edit-user')?.classList.remove('hidden');
+    window.lucide?.createIcons();
+}
+
+function openResetPasswordModal(id) {
+    const user = APP_STATE.personeller.find(p => p.id === id);
+    if (!user) return;
+    const idEl = document.getElementById('reset-pass-user-id');
+    const infoEl = document.getElementById('reset-pass-user-info');
+    const inputEl = document.getElementById('reset-pass-input');
+    if (idEl) idEl.value = user.id;
+    if (infoEl) {
+        infoEl.innerHTML = `<div class="font-bold text-slate-800">${escapeHtml(user.ad)}</div>` +
+            `<div class="text-[11px] text-slate-500">Kullanıcı Adı: <span class="font-mono font-bold text-godeer-blue">${escapeHtml(user.username)}</span> &bull; ${escapeHtml(user.rol)}</div>`;
+    }
+    if (inputEl) inputEl.value = '';
+    resetPasswordInputVisibility('reset-pass-input');
+    document.getElementById('modal-reset-password')?.classList.remove('hidden');
+    window.lucide?.createIcons();
+    setTimeout(() => inputEl?.focus(), 50);
+}
+
+function closeResetPasswordModal() {
+    document.getElementById('modal-reset-password')?.classList.add('hidden');
+    const inputEl = document.getElementById('reset-pass-input');
+    if (inputEl) inputEl.value = '';
+    resetPasswordInputVisibility('reset-pass-input');
+}
+
+async function handleResetPassword(event) {
+    event.preventDefault();
+    const id = parseInt(document.getElementById('reset-pass-user-id')?.value || '', 10);
+    const sifre = (document.getElementById('reset-pass-input')?.value || '').trim();
+    if (!id) return;
+    if (sifre.length < 4) {
+        return showToast('HATA: Yeni şifre en az 4 karakter olmalıdır!', 'error');
+    }
+
+    const user = APP_STATE.personeller.find(p => p.id === id);
+    const btn = document.getElementById('btn-reset-pass-save');
+    if (btn) btn.disabled = true;
+    try {
+        await apiFetch('/api/personeller', {
+            method: 'PATCH',
+            body: { id, sifre }
+        });
+        closeResetPasswordModal();
+        showToast(`${user ? user.ad : 'Personel'} için yeni şifre scrypt ile hashlenerek güncellendi.`, 'success');
+    } catch (err) {
+        showToast(`Şifre Sıfırlama Hatası: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 
 function closeEditUserModal() {

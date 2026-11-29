@@ -829,7 +829,12 @@ const MODAL_PERSONEL = `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Şifre (Hashlenerek Saklanır)</label>
-                        <input type="password" id="yeni-per-sifre" required minlength="4" autocomplete="new-password" placeholder="En az 4 karakter" class="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <div class="relative">
+                            <input type="password" id="yeni-per-sifre" required minlength="4" autocomplete="new-password" placeholder="En az 4 karakter" class="w-full border rounded-xl pl-3 pr-9 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="button" onclick="togglePasswordVisibility('yeni-per-sifre', this)" title="Şifreyi Göster/Gizle" aria-label="Şifreyi Göster/Gizle" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Yetki / Görev Şablonu</label>
@@ -904,7 +909,12 @@ const MODAL_EDIT_USER = `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                         <label class="block font-semibold text-slate-600 mb-1">Yeni Şifre (İsteğe Bağlı)</label>
-                        <input type="password" id="edit-user-sifre" autocomplete="new-password" placeholder="Boş = mevcut şifre korunur" class="w-full border rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <div class="relative">
+                            <input type="password" id="edit-user-sifre" autocomplete="new-password" placeholder="Boş = mevcut şifre korunur" class="w-full border rounded-lg pl-2.5 pr-8 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="button" onclick="togglePasswordVisibility('edit-user-sifre', this)" title="Şifreyi Göster/Gizle" aria-label="Şifreyi Göster/Gizle" class="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-600 mb-1">Sistem Yetki Rolü</label>
@@ -937,6 +947,38 @@ const MODAL_EDIT_USER = `
                     </div>
                 </div>
                 <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl mt-2 transition">Güncelle ve Kaydet</button>
+            </form>
+        </div>
+    </div>
+`;
+
+const MODAL_RESET_PASSWORD = `
+    <div id="modal-reset-password" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 border border-slate-200">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-4 h-4 text-amber-600"></i>
+                    Personel Şifresi Sıfırla
+                </h4>
+                <button type="button" onclick="closeResetPasswordModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div id="reset-pass-user-info" class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700"></div>
+            <form onsubmit="handleResetPassword(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="reset-pass-user-id">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Yeni Şifre Belirle</label>
+                    <div class="relative">
+                        <input type="password" id="reset-pass-input" required minlength="4" autocomplete="new-password" placeholder="En az 4 karakter yeni şifre" class="w-full border border-slate-300 rounded-xl pl-3 pr-9 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                        <button type="button" onclick="togglePasswordVisibility('reset-pass-input', this)" title="Şifreyi Göster/Gizle" aria-label="Şifreyi Göster/Gizle" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Kaydedildiğinde yeni şifre tek yönlü scrypt hash ile kilitlenir.</p>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeResetPasswordModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl transition">İptal</button>
+                    <button type="submit" id="btn-reset-pass-save" class="w-2/3 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-xl transition shadow">Şifreyi Güncelle</button>
+                </div>
             </form>
         </div>
     </div>
@@ -1058,6 +1100,7 @@ function buildAppShellForUser(user) {
     if (canManagePersonel(user)) {
         parts.push(MODAL_PERSONEL);
         parts.push(MODAL_EDIT_USER);
+        parts.push(MODAL_RESET_PASSWORD);
     }
     parts.push(MODAL_TEDARIK);
     if (canKontrol(user)) parts.push(MODAL_RAF_YERLESTIR);

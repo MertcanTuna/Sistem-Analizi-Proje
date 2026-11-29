@@ -128,6 +128,22 @@ module.exports = async function handler(req, res) {
             return sendJson(res, 200, { ok: true, personel: safe });
         }
 
+        // 2B. HIZLI ŞİFRE SIFIRLAMA (YALNIZCA YÖNETİCİ, SCRYPT HASH)
+        if (method === 'PATCH') {
+            const id = parsePositiveInt(body.id, { min: 1 });
+            const newSifre = String(body.sifre || '').trim();
+            if (id === null) return sendJson(res, 400, { error: 'Geçersiz personel ID.' });
+            if (newSifre.length < 4 || newSifre.length > 128) {
+                return sendJson(res, 400, { error: 'Yeni şifre en az 4, en fazla 128 karakter olmalıdır.' });
+            }
+
+            const targets = await sbSelect('personeller', `select=id,ad,username&id=${pgEq(id)}&limit=1`);
+            if (!targets.length) return sendJson(res, 404, { error: 'Personel kaydı bulunamadı.' });
+
+            await sbUpdate('personeller', `id=${pgEq(id)}`, { sifre: hashPassword(newSifre) });
+            return sendJson(res, 200, { ok: true, id });
+        }
+
         // 3. PERSONEL SİLME
         if (method === 'DELETE') {
             const id = parsePositiveInt(body.id, { min: 1 });
