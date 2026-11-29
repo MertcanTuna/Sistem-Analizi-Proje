@@ -45,3 +45,12 @@
 - Ürün adlarında model bilgisi korunurken her model için birden fazla renk ve sıralı tüm bedenler (XS, S, M, L, XL vb.) tanımlanmıştır.
 - Her ürün rafında o ürünün varyantları sıralı olarak yerleştirilmiştir.
 - Stok miktarı ne olursa olsun katalogdaki tüm ürünlerde **"Tedarik İste"** butonu aktiftir.
+
+---
+
+## 4. Güncel İyileştirmeler (29.11.2026)
+- **Oturum İzolasyonu & Arama Geçmişi Sıfırlama (`resetAllUserSessionUI`):** Giriş/çıkış yapıldığında katalog arama çubuğu, kategori/kritik filtreleri, tüm formlar, bellek içi işlem sepetleri (`girisSepeti`, `cikisSepeti`, `transferSecimi`, `sayimSecimi`), Stok Kontrol alt sekmeleri ve açık tüm modallar eksiksiz sıfırlanır. Bir kullanıcının veya yöneticinin yarım bıraktığı işlem başka bir kullanıcıya aktarılmaz.
+- **Fabrika Tedarik -> Anında Onay -> Stok Giriş Görevi -> Yönetici Onay Takibi:** Fabrikadan talep edilen ürünler anında `ONAYLANDI` olarak Stok Giriş ekranında bildirim rozetiyle görev emri olarak listelenir. Giriş personeli ürünleri sisteme girdikten sonra **"Giriş Tamamlandı"** onay butonuna tıkladığında (veya tek tıkla stoğa alıp onayladığında) görev `TAMAMLANDI` olur ve Yönetici Panelinde `✓ GİRİŞ TAMAMLANDI` olarak görünür.
+- **Raf Düzenlemesinde Boşa Çıkarma & Rafa Yerleştirme Paneli:** Dolu bir rafa farklı bir ürün transfer edildiğinde, raftaki mevcut ürün(ler) `BOŞTA` durumuna geçirilir, tüm ekranlarda `⚠️ BOŞTA` etiketiyle görünür ve **"Boşta Olan Ürünü Rafa Yerleştir"** paneli otomatik açılır (boş raf önerileri ve canlı doluluk kontrolüyle).
+- **Personel Yetki / Sorumlu Alan Senkronizasyonu:** Personel ekleme ve düzenleme modallarında görev/rol değiştiğinde sorumlu alanlar otomatik güncellenip Supabase'e kaydedilir.
+- **Yapay Sevkiyat Simülasyonu (Günde 4x Rassal + Manuel Kontrol):** Yönetici onay masasında günde 4 kez rassal aralıklarla sevkiyat/iade talebi üreten zamanlayıcı ve anlık test butonu bulunur.
