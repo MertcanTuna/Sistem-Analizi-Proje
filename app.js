@@ -392,8 +392,8 @@ function resetAllUserSessionUI() {
     if (typeof aktifBedenModalMode !== 'undefined') aktifBedenModalMode = null;
     if (typeof aktifBedenModalAnaKod !== 'undefined') aktifBedenModalAnaKod = '';
 
-    // 2. Tüm formları sıfırla
-    document.querySelectorAll('#app-shell form').forEach(f => {
+    // 2. Tüm formları sıfırla (sayfa + modallar)
+    document.querySelectorAll('form').forEach(f => {
         try { f.reset(); } catch {}
     });
 
@@ -1119,19 +1119,10 @@ function renderBekleyenGirisler() {
                 ${!bitti && girisYapildi ? '<div class="mt-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">✔ Ürün stoğa girildi! Şimdi "Giriş Tamamlandı" butonuna tıklayın.</div>' : ''}
             </div>
             ${!bitti ? `
-            <div class="space-y-1.5 pt-1">
-                <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="ekleTedarikEmriSepete(${t.id})" class="flex-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold py-1.5 px-2 rounded-lg text-[11px] border border-indigo-200 transition">
-                        Sepete Aktar
-                    </button>
-                    <button type="button" onclick="onaylaFabrikaGirisTamamlandi(${t.id}, false)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-2 rounded-lg text-[11px] shadow flex items-center justify-center gap-1 transition">
-                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Giriş Tamamlandı
-                    </button>
-                </div>
-                ${!girisYapildi ? `
-                <button type="button" onclick="onaylaFabrikaGirisTamamlandi(${t.id}, true)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-1 px-2 rounded-lg text-[10px] border border-slate-200 transition">
-                    ⚡ Tek Tıkla Stoğa Ekle & Girişi Tamamla
-                </button>` : ''}
+            <div class="pt-1">
+                <button type="button" onclick="onaylaFabrikaGirisTamamlandi(${t.id})" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs shadow flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Giriş Tamamlandı
+                </button>
             </div>` : `
             <div class="text-[10px] font-bold text-emerald-700 text-right pt-1">Yönetici paneline bildirildi ✓</div>`}
         </div>`;
@@ -1141,59 +1132,12 @@ function renderBekleyenGirisler() {
     window.lucide?.createIcons();
 }
 
-function ekleTedarikEmriSepete(talepId) {
-    const t = APP_STATE.onayTalepleri.find(x => x.id === talepId);
-    if (!t) return;
-    const u = findUrunFromTalep(t);
-    if (!u) {
-        showToast('Bu görevle eşleşen ürün katalogda bulunamadı, manuel seçim yapabilirsiniz.', 'warning');
-        return;
-    }
-    const existing = girisSepeti.find(i => i.urunId === u.id);
-    if (existing) {
-        existing.adet = Number(t.miktar);
-        existing.raf = u.raf_konumu;
-    } else {
-        girisSepeti.push({ urunId: u.id, adet: Number(t.miktar), raf: u.raf_konumu });
-    }
-    const tedInput = document.getElementById('giris-kaynak-tedarikci');
-    if (tedInput && !tedInput.value.trim()) tedInput.value = 'Fabrika Merkez Tedarik';
-    renderGirisSepeti();
-    showToast(`${getBaseUrunKodu(u)} (${u.beden}) +${t.miktar} ad. Mal Kabul sepetine aktarıldı. Onayladıktan sonra "Giriş Tamamlandı"ya tıklayın.`, 'info');
-}
-
-async function onaylaFabrikaGirisTamamlandi(talepId, hizliStogaEkle = false) {
+async function onaylaFabrikaGirisTamamlandi(talepId) {
     const t = APP_STATE.onayTalepleri.find(x => x.id === talepId);
     if (!t) return;
 
-    const u = findUrunFromTalep(t);
     const zaman = formatTarihSaat();
     const personelKisa = currentUser ? currentUser.ad : 'Stok Giriş Personeli';
-    const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Stok Giriş Personeli';
-
-    if (hizliStogaEkle && u && !girisYapilanEmirIds.has(talepId)) {
-        u.mevcut_stok += Number(t.miktar);
-        APP_STATE.girisHareketleri.unshift({
-            saat: zaman,
-            urunKodu: getBaseUrunKodu(u),
-            urunAdi: formatUrunAdiWithBeden(u),
-            miktar: Number(t.miktar),
-            raf: u.raf_konumu,
-            tedarikci: 'Fabrika Merkez Tedarik',
-            personel: personelAd
-        });
-        if (supabaseClient) {
-            await supabaseClient.from('urunler').update({ mevcut_stok: u.mevcut_stok }).eq('id', u.id);
-            await supabaseClient.from('stok_hareketleri').insert([{
-                urun_id: u.id,
-                islem_turu: 'GIRIS',
-                miktar: Number(t.miktar),
-                kaynak_tedarikci: 'Fabrika Merkez Tedarik',
-                hedef_raf: u.raf_konumu,
-                personel: personelAd
-            }]);
-        }
-    }
 
     t.durum = 'TAMAMLANDI';
     const temelBaslik = (t.baslik || 'Fabrika Tedarik').split(' | ')[0];
@@ -1212,12 +1156,7 @@ async function onaylaFabrikaGirisTamamlandi(talepId, hizliStogaEkle = false) {
         }).eq('id', talepId);
     }
 
-    showToast(
-        hizliStogaEkle
-            ? `Stoğa +${t.miktar} adet eklendi ve "Giriş Tamamlandı" onayı Yönetici Paneline iletildi!`
-            : `"Giriş Tamamlandı" onaylandı ve Yönetici Paneline iletildi!`,
-        'success'
-    );
+    showToast(`"Giriş Tamamlandı" onaylandı ve Yönetici Paneline iletildi!`, 'success');
 }
 
 function girisSepettenSil(urunId) {
