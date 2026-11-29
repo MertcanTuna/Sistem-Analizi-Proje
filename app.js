@@ -137,7 +137,6 @@ let girisSepeti = [];
 let cikisSepeti = [];
 let transferSecimi = [];
 let sayimSecimi = [];
-let girisYapilanEmirIds = new Set();
 
 function formatTarihSaat(dateObj = new Date()) {
     const d = new Date(dateObj);
@@ -388,7 +387,6 @@ function resetAllUserSessionUI() {
     cikisSepeti = [];
     transferSecimi = [];
     sayimSecimi = [];
-    girisYapilanEmirIds.clear();
     if (typeof aktifBedenModalMode !== 'undefined') aktifBedenModalMode = null;
     if (typeof aktifBedenModalAnaKod !== 'undefined') aktifBedenModalAnaKod = '';
 
@@ -1073,7 +1071,7 @@ function findUrunFromTalep(talep) {
     return APP_STATE.urunler.find(u => raw.includes(getBaseUrunKodu(u)) || raw.includes(getBaseUrunAdi(u))) || null;
 }
 
-// Stok Giriş Ekranı: Anında Onaylanan Fabrika Tedarik Görev Emirleri
+// Stok Giriş Ekranı: Anında Onaylanan Fabrika Tedarik Görev Emirleri (Manuel buton yok; gerçek mal kabul yapılınca otomatik onaylanır)
 function renderBekleyenGirisler() {
     const listEl = document.getElementById('giris-bekleyen-listesi');
     const rozetEl = document.getElementById('giris-bekleyen-rozet');
@@ -1081,11 +1079,11 @@ function renderBekleyenGirisler() {
 
     const tumEmirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI');
     const bekleyen = tumEmirler.filter(t => t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI');
-    const biten = tumEmirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 4);
+    const biten = tumEmirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
 
     if (rozetEl) {
         if (bekleyen.length > 0) {
-            rozetEl.textContent = `${bekleyen.length} Bekleyen Görev`;
+            rozetEl.textContent = `${bekleyen.length} Bekleyen`;
             rozetEl.classList.remove('hidden');
         } else {
             rozetEl.classList.add('hidden');
@@ -1100,63 +1098,64 @@ function renderBekleyenGirisler() {
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
         const hedefRaf = u ? u.raf_konumu : 'Belirlenecek';
-        const girisYapildi = girisYapilanEmirIds.has(t.id);
         return `
-        <div class="p-3 bg-white rounded-xl border-2 ${bitti ? 'border-emerald-300 bg-emerald-50/30' : (girisYapildi ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-indigo-300')} shadow-sm flex flex-col justify-between gap-2 text-xs">
-            <div>
-                <div class="flex items-center justify-between gap-1 text-[10px] font-bold mb-1">
-                    <span class="px-1.5 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
-                        ${bitti ? '✔ GİRİŞ TAMAMLANDI' : 'ANINDA ONAYLANDI • GÖREV'}
-                    </span>
-                    <span class="text-slate-500 font-mono">${t.islemTarihi || t.tarih}</span>
-                </div>
-                <h5 class="font-bold text-slate-800">${t.urun}</h5>
-                <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1" title="${t.baslik}">${t.baslik}</p>
-                <div class="flex items-center justify-between mt-1.5 pt-1.5 border-t border-slate-100">
-                    <span>Gelecek Miktar: <strong class="text-emerald-700 font-black">+${t.miktar} Adet</strong></span>
-                    <span class="font-mono font-bold text-godeer-blue bg-blue-50 px-1.5 py-0.5 rounded">Raf: ${hedefRaf}</span>
-                </div>
-                ${!bitti && girisYapildi ? '<div class="mt-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">✔ Ürün stoğa girildi! Şimdi "Giriş Tamamlandı" butonuna tıklayın.</div>' : ''}
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : 'border-indigo-300'} shadow-sm flex flex-col gap-1 text-xs">
+            <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-indigo-800'}">
+                <span class="truncate" title="${t.baslik}">${t.baslik}</span>
+                <span class="${bitti ? 'bg-emerald-100' : 'bg-indigo-100'} px-1.5 py-0.5 rounded shrink-0">${t.islemTarihi || t.tarih}</span>
             </div>
-            ${!bitti ? `
-            <div class="pt-1">
-                <button type="button" onclick="onaylaFabrikaGirisTamamlandi(${t.id})" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs shadow flex items-center justify-center gap-1.5 transition">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Giriş Tamamlandı
-                </button>
-            </div>` : `
-            <div class="text-[10px] font-bold text-emerald-700 text-right pt-1">Yönetici paneline bildirildi ✓</div>`}
+            <h5 class="font-bold text-slate-800">${t.urun}</h5>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+                <p class="text-slate-600">Giriş Adedi: <strong class="text-emerald-700 font-black">+${t.miktar} Adet</strong> <span class="text-slate-400 font-mono">(${hedefRaf})</span></p>
+                <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
+                    ${bitti ? '✔ Giriş Tamamlandı' : '⏳ Giriş Bekliyor'}
+                </span>
+            </div>
         </div>`;
     };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
-    window.lucide?.createIcons();
 }
 
-async function onaylaFabrikaGirisTamamlandi(talepId) {
-    const t = APP_STATE.onayTalepleri.find(x => x.id === talepId);
-    if (!t) return;
+// ==========================================
+// FABRİKA TEDARİK EMRİ ⇄ MAL KABUL OTOMATİK EŞLEŞTİRME
+// ==========================================
+function eslesenGirisEmirleriniBul(items) {
+    // Bekleyen fabrika taleplerini en eskiden yeniye (FIFO) sırala
+    const adaylar = APP_STATE.onayTalepleri
+        .filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI'))
+        .slice()
+        .reverse();
 
-    const zaman = formatTarihSaat();
-    const personelKisa = currentUser ? currentUser.ad : 'Stok Giriş Personeli';
+    const kullanilan = new Set();
+    const perUrun = new Map();
+    const hepsi = [];
 
-    t.durum = 'TAMAMLANDI';
-    const temelBaslik = (t.baslik || 'Fabrika Tedarik').split(' | ')[0];
-    t.baslik = `${temelBaslik} | Giriş Tamamlandı: ${personelKisa}`;
-    t.islemTarihi = `${zaman} (Giriş Tamamlandı)`;
-    girisYapilanEmirIds.delete(talepId);
+    items.forEach(it => {
+        const u = APP_STATE.urunler.find(x => x.id === it.urunId);
+        if (!u) return;
 
-    saveState(APP_STATE);
-    refreshAllUI(true);
+        const urunAdaylari = adaylar.filter(t => {
+            if (kullanilan.has(t.id)) return false;
+            const eslesenUrun = findUrunFromTalep(t);
+            return eslesenUrun && eslesenUrun.id === u.id;
+        });
 
-    if (supabaseClient) {
-        await supabaseClient.from('onay_talepleri').update({
-            durum: 'TAMAMLANDI',
-            baslik: t.baslik,
-            islem_tarihi: new Date().toISOString()
-        }).eq('id', talepId);
-    }
+        let kalan = Number(it.adet) || 0;
+        const eslesen = [];
+        urunAdaylari.forEach(t => {
+            const gereken = Number(t.miktar) || 0;
+            if (gereken > 0 && kalan >= gereken) {
+                kalan -= gereken;
+                kullanilan.add(t.id);
+                eslesen.push(t);
+                hepsi.push(t);
+            }
+        });
+        if (eslesen.length) perUrun.set(it.urunId, eslesen);
+    });
 
-    showToast(`"Giriş Tamamlandı" onaylandı ve Yönetici Paneline iletildi!`, 'success');
+    return { perUrun, hepsi };
 }
 
 function girisSepettenSil(urunId) {
@@ -1203,7 +1202,9 @@ async function handleMalKabul(e) {
     try {
         const items = girisSepeti.map(i => ({ ...i }));
         const tarihSaat = formatTarihSaat();
+        const personelKisa = currentUser ? currentUser.ad : 'Mal Kabul Personeli';
         const personelAd = currentUser ? `${currentUser.ad} (${currentUser.rol})` : 'Mal Kabul Personeli';
+        const eslesme = eslesenGirisEmirleriniBul(items);
         const stokGuncellemeleri = [];
         const dbHareketler = [];
 
@@ -1211,6 +1212,8 @@ async function handleMalKabul(e) {
             const u = APP_STATE.urunler.find(x => x.id === it.urunId);
             if (!u) return;
             const raf = it.raf || u.raf_konumu;
+            const emirli = eslesme.perUrun.has(it.urunId);
+            const tedarikciYazi = emirli ? `${tedarikci} (Fabrika Tedarik Emri)` : tedarikci;
             u.mevcut_stok += it.adet;
             u.raf_konumu = raf;
             APP_STATE.girisHareketleri.unshift({
@@ -1219,26 +1222,26 @@ async function handleMalKabul(e) {
                 urunAdi: formatUrunAdiWithBeden(u),
                 miktar: it.adet,
                 raf,
-                tedarikci,
+                tedarikci: tedarikciYazi,
                 personel: personelAd
             });
             dbHareketler.push({
                 urun_id: u.id,
                 islem_turu: 'GIRIS',
                 miktar: it.adet,
-                kaynak_tedarikci: tedarikci,
+                kaynak_tedarikci: tedarikciYazi,
                 hedef_raf: raf,
                 personel: personelAd
             });
             stokGuncellemeleri.push({ id: u.id, mevcut_stok: u.mevcut_stok, raf_konumu: raf });
+        });
 
-            // Eşleşen bekleyen fabrika tedarik görevini "sisteme girildi" olarak işaretle
-            APP_STATE.onayTalepleri
-                .filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI'))
-                .forEach(t => {
-                    const eslesen = findUrunFromTalep(t);
-                    if (eslesen && eslesen.id === u.id) girisYapilanEmirIds.add(t.id);
-                });
+        // Eşleşen fabrika tedarik görevlerini OTOMATİK olarak "Giriş Tamamlandı" yap
+        eslesme.hepsi.forEach(t => {
+            t.durum = 'TAMAMLANDI';
+            const temelBaslik = (t.baslik || 'Fabrika Tedarik').split(' | ')[0];
+            t.baslik = `${temelBaslik} | Giriş Tamamlandı: ${personelKisa}`;
+            t.islemTarihi = `${tarihSaat} (Giriş Tamamlandı)`;
         });
 
         girisSepeti = [];
@@ -1249,14 +1252,20 @@ async function handleMalKabul(e) {
             const sonuclar = await Promise.all([
                 ...stokGuncellemeleri.map(s => supabaseClient.from('urunler')
                     .update({ mevcut_stok: s.mevcut_stok, raf_konumu: s.raf_konumu }).eq('id', s.id)),
-                supabaseClient.from('stok_hareketleri').insert(dbHareketler)
+                supabaseClient.from('stok_hareketleri').insert(dbHareketler),
+                ...eslesme.hepsi.map(t => supabaseClient.from('onay_talepleri')
+                    .update({ durum: 'TAMAMLANDI', baslik: t.baslik, islem_tarihi: new Date().toISOString() }).eq('id', t.id))
             ]);
             const hatali = sonuclar.find(r => r && r.error);
             if (hatali) showToast(`Bulut Kayıt Uyarısı: ${hatali.error.message}`, 'warning');
         }
 
         const toplam = items.reduce((a, i) => a + i.adet, 0);
-        showToast(`MAL KABUL: ${items.length} beden, toplam ${toplam} adet (${tedarikci}) rafına eklendi.`, 'success');
+        showToast(
+            `MAL KABUL: ${items.length} beden, toplam ${toplam} adet (${tedarikci}) rafına eklendi.` +
+            (eslesme.hepsi.length ? ` ${eslesme.hepsi.length} fabrika tedarik görevi otomatik "Giriş Tamamlandı" oldu.` : ''),
+            'success'
+        );
         e.target.reset();
     } catch (err) {
         showToast(`İşlem Hatası: ${err.message}`, 'error');
