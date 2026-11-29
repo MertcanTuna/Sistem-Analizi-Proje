@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GODEER - Depo ve Stok Yönetim Sistemi</title>
+    <!-- GODEER Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230B1E3F'/><text x='50%' y='55%' dominant-baseline='central' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='42' fill='%233B82F6'>GO</text></svg>">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        godeer: {
+                            blue: '#0B1E3F',
+                            lightBlue: '#1E3A8A',
+                            accent: '#F97316',
+                            gray: '#F8FAFC'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .terminal-scroll::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        .terminal-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col font-sans">
+
+    <!-- Toast Bildirim Konteyneri -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ========================================================================= -->
+    <!-- 1. GİRİŞ EKRANI (Giriş yapmadan önce yalnızca bu ekran yüklenir)          -->
+    <!-- ========================================================================= -->
+    <div id="login-screen" class="fixed inset-0 bg-gradient-to-br from-godeer-blue via-slate-900 to-slate-950 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl border border-slate-700/50 space-y-5 animate-fade-in">
+            <div class="text-center space-y-1">
+                <div class="inline-flex items-center justify-center bg-godeer-blue text-white font-black text-2xl tracking-wider px-4 py-1.5 rounded-2xl shadow-md border border-blue-500/40">
+                    <span class="text-blue-500 font-black">GO</span>DEER
+                </div>
+                <h2 class="text-base font-bold text-slate-800">Lojistik & Depo Yönetim Sistemi</h2>
+                <p class="text-xs text-slate-500">Görev ekranınıza erişmek için kullanıcı adı ve şifrenizi girin</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kullanıcı Adı</label>
+                    <div class="relative">
+                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="text" id="login-username" required autocomplete="username" placeholder="Örn: ahmet_giris" class="w-full text-xs pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Şifre</label>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="password" id="login-password" required autocomplete="current-password" placeholder="••••••••" class="w-full text-xs pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-login-submit" class="w-full bg-godeer-blue hover:bg-blue-900 disabled:opacity-60 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-4 h-4 text-orange-400"></i>
+                    <span>Sisteme Giriş Yap</span>
+                </button>
+            </form>
+
+            <!-- Hızlı Test Girişleri (Şifre HTML'de tutulmaz; sunucu tarafında kontrol edilir) -->
+            <div id="demo-login-section" class="pt-3 border-t border-slate-100">
+                <p class="text-[11px] font-semibold text-slate-400 text-center mb-2">Hızlı Test Girişleri (Tek Tıkla Oturum Aç):</p>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <button type="button" onclick="quickDemoLogin('yonetici')" class="demo-login-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-orange-50 hover:border-orange-200 text-slate-700 font-medium text-left truncate">
+                        👔 <strong>Yönetici</strong> (Mertcan)
+                    </button>
+                    <button type="button" onclick="quickDemoLogin('giris')" class="demo-login-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-slate-700 font-medium text-left truncate">
+                        📦 <strong>Stok Giriş</strong> (Ahmet)
+                    </button>
+                    <button type="button" onclick="quickDemoLogin('kontrol')" class="demo-login-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-200 text-slate-700 font-medium text-left truncate">
+                        📋 <strong>Stok Kontrol</strong> (Mehmet)
+                    </button>
+                    <button type="button" onclick="quickDemoLogin('cikis')" class="demo-login-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-700 font-medium text-left truncate">
+                        🚚 <strong>Stok Çıkış</strong> (Selin)
+                    </button>
+                </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[10px] text-slate-400">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>
+                <span>HttpOnly Oturum &bull; Sunucu Taraflı Yetkilendirme</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- 2. KORUMALI UYGULAMA KONTEYNERİ (Giriş sonrası sunucudan role göre yüklenir) -->
+    <!-- ========================================================================= -->
+    <div id="protected-app-root"></div>
+
+    <script src="app.js?v=20261130_sec1"></script>
+</body>
+</html>

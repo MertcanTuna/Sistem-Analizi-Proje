@@ -1,0 +1,189 @@
+'use strict';
+
+/**
+ * Ortak sunucu tarafı depo/SKU iş kuralları.
+ */
+
+const MAGAZA_LISTESI = [
+    'GODEER Cevahir AVM Mağazası',
+    'GODEER Zorlu Center Mağazası',
+    'GODEER Mall of Istanbul',
+    'GODEER Denizli Forum Çamlık',
+    'Fabrika İadesi (Kusurlu/Sezonluk)'
+];
+
+const EMIR_GENEL_KELIMELER = new Set([
+    'godeer', 'mağazası', 'mağaza', 'şube', 'acil',
+    'sevkiyat', 'sevk', 'talebi', 'talep', 'sipariş', 'siparişi'
+]);
+
+function escapeRegex(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getBaseUrunKodu(u) {
+    if (!u) return '';
+    const raw = String(typeof u === 'string' ? u : (u.urun_kodu || '')).trim().toUpperCase();
+    const beden = typeof u === 'object' ? String(u.beden || '').trim().toUpperCase() : '';
+    if (!beden) return raw;
+    const re = new RegExp(`[-/]${escapeRegex(beden)}$`, 'i');
+    return raw.replace(re, '');
+}
+
+function getBaseUrunAdi(u) {
+    if (!u) return '';
+    const ad = String(u.urun_adi || '').trim();
+    const beden = String(u.beden || '').trim();
+    if (!beden) return ad;
+    const re = new RegExp(`\\s*\\(${escapeRegex(beden)}\\)\\s*$`, 'i');
+    return ad.replace(re, '').trim();
+}
+
+function formatUrunAdiWithBeden(u) {
+    if (!u) return '';
+    const ad = String(u.urun_adi || '').trim();
+    const beden = String(u.beden || '').trim();
+    if (!beden) return ad;
+    const re = new RegExp(`\\(${escapeRegex(beden)}\\)`, 'i');
+    return re.test(ad) ? ad : `${ad} (${beden})`;
+}
+
+function findUrunFromTalep(talep, urunler) {
+    if (!talep || !talep.urun || !Array.isArray(urunler)) return null;
+    const raw = String(talep.urun);
+    const exactCode = urunler.find(u => u.urun_kodu && raw.includes(u.urun_kodu));
+    if (exactCode) return exactCode;
+
+    const bedenMatch = raw.match(/\(([^)]+)\)\s*$/);
+    const bedenStr = bedenMatch ? bedenMatch[1].trim().toUpperCase() : '';
+    const kodPart = raw.split(' - ')[0].trim().toUpperCase();
+
+    if (kodPart && bedenStr) {
+        const byKodAndBeden = urunler.find(
+            u => getBaseUrunKodu(u).toUpperCase() === kodPart && String(u.beden || '').toUpperCase() === bedenStr
+        );
+        if (byKodAndBeden) return byKodAndBeden;
+    }
+    return urunler.find(u => raw.includes(getBaseUrunKodu(u)) || raw.includes(getBaseUrunAdi(u))) || null;
+}
+
+function eslesenGirisEmirleriniBul(items, urunler, onayTalepleri) {
+    const adaylar = (onayTalepleri || [])
+        .filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI'))
+        .slice()
+        .reverse();
+
+    const kullanilan = new Set();
+    const perUrun = new Map();
+    const hepsi = [];
+
+    items.forEach(it => {
+        const u = urunler.find(x => Number(x.id) === Number(it.urunId));
+        if (!u) return;
+
+        const urunAdaylari = adaylar.filter(t => {
+            if (kullanilan.has(t.id)) return false;
+            const eslesenUrun = findUrunFromTalep(t, urunler);
+            return eslesenUrun && Number(eslesenUrun.id) === Number(u.id);
+        });
+
+        let kalan = Number(it.adet) || 0;
+        const eslesen = [];
+        urunAdaylari.forEach(t => {
+            const gereken = Number(t.miktar) || 0;
+            if (gereken > 0 && kalan >= gereken) {
+                kalan -= gereken;
+                kullanilan.add(t.id);
+                eslesen.push(t);
+                hepsi.push(t);
+            }
+        });
+        if (eslesen.length) perUrun.set(Number(it.urunId), eslesen);
+    });
+
+    return { perUrun, hepsi };
+}
+
+function emirKelimeleri(s) {
+    return String(s || '')
+        .toLocaleLowerCase('tr')
+        .split(/[^a-z0-9çğıöşüâîû]+/)
+        .filter(w => w.length > 2 && !EMIR_GENEL_KELIMELER.has(w));
+}
+
+function ortakKelimeSayisi(a, b) {
+    const kb = new Set(emirKelimeleri(b));
+    return emirKelimeleri(a).filter(w => kb.has(w)).length;
+}
+
+function emirinMagazasi(talep) {
+    let en = null;
+    let enSkor = 0;
+    MAGAZA_LISTESI.forEach(m => {
+        const skor = ortakKelimeSayisi(talep.baslik, m);
+        if (skor > enSkor) {
+            en = m;
+            enSkor = skor;
+        }
+    });
+    return en;
+}
+
+function eslesenCikisEmirleriniBul(items, magaza, urunler, onayTalepleri) {
+    const adaylar = (onayTalepleri || [])
+        .filter(t => t.durum === 'ONAYLANDI' && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'))
+        .map(t => ({ t, m: emirinMagazasi(t) }))
+        .filter(x => !x.m || x.m === magaza);
+
+    const kullanilan = new Set();
+    const perUrun = new Map();
+    const hepsi = [];
+
+    items.forEach(it => {
+        const u = urunler.find(x => Number(x.id) === Number(it.urunId));
+        if (!u) return;
+        const baseKod = getBaseUrunKodu(u);
+        const urunAdaylari = adaylar
+            .filter(
+                x =>
+                    !kullanilan.has(x.t.id) &&
+                    (String(x.t.urun).includes(baseKod) || String(x.t.urun).includes(getBaseUrunAdi(u)))
+            )
+            .sort((a, b) => (b.m === magaza ? 1 : 0) - (a.m === magaza ? 1 : 0));
+
+        let kalan = Number(it.adet) || 0;
+        const eslesen = [];
+        urunAdaylari.forEach(x => {
+            if (kalan >= Number(x.t.miktar)) {
+                kalan -= Number(x.t.miktar);
+                kullanilan.add(x.t.id);
+                eslesen.push(x.t);
+                hepsi.push(x.t);
+            }
+        });
+        if (eslesen.length) perUrun.set(Number(it.urunId), eslesen);
+    });
+
+    return { perUrun, hepsi };
+}
+
+function sanitizeText(val, maxLen = 200) {
+    return String(val == null ? '' : val).trim().slice(0, maxLen);
+}
+
+function parsePositiveInt(val, { min = 1, max = 1000000 } = {}) {
+    const n = Number(val);
+    if (!Number.isInteger(n) || n < min || n > max) return null;
+    return n;
+}
+
+module.exports = {
+    getBaseUrunKodu,
+    getBaseUrunAdi,
+    formatUrunAdiWithBeden,
+    findUrunFromTalep,
+    eslesenGirisEmirleriniBul,
+    eslesenCikisEmirleriniBul,
+    sanitizeText,
+    parsePositiveInt
+};

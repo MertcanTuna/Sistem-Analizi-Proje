@@ -1,0 +1,12 @@
+{
+  "name": "godeer-wms",
+  "version": "2.0.0",
+  "private": true,
+  "description": "GODEER Depo ve Stok Yönetim Sistemi (Güvenli Sunucu Taraflı Mimari)",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "node dev-server.js"
+  }
+}

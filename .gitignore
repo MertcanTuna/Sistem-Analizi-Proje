@@ -1,0 +1,11 @@
+# Gizli ortam değişkenleri (ASLA GitHub'a gönderilmemeli)
+.env
+.env.local
+.env.*.local
+
+# Yerel araç ve sistem dosyaları
+.vercel
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

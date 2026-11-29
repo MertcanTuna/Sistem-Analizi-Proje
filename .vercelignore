@@ -1,0 +1,14 @@
+.git
+.env
+.env.local
+.env.*.local
+.env.example
+*.sql
+*.csv
+products_generated.json
+generate_catalog.ps1
+otomatik_push.bat
+yerel_baslat.bat
+dev-server.js
+README.md
+CONTEXT.md

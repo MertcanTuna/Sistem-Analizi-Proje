@@ -1,110 +1,22 @@
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GODEER - Depo ve Stok Yönetim Sistemi</title>
-    <!-- GODEER Favicon -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230B1E3F'/><text x='50%' y='55%' dominant-baseline='central' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='42' fill='%233B82F6'>GO</text></svg>">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        godeer: {
-                            blue: '#0B1E3F',
-                            lightBlue: '#1E3A8A',
-                            accent: '#F97316',
-                            gray: '#F8FAFC'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Supabase JS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <style>
-        .terminal-scroll::-webkit-scrollbar {
-            width: 5px;
-            height: 5px;
-        }
-        .terminal-scroll::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
-        }
-    </style>
-</head>
-<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col font-sans">
+'use strict';
 
-    <!-- Toast Bildirim Konteyneri -->
-    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+const {
+    getAllowedViews,
+    canManagePersonel,
+    canDeleteUrun,
+    canKontrol,
+    canGiris,
+    canCikis
+} = require('./security');
 
-    <!-- ========================================================================= -->
-    <!-- 1. GİRİŞ EKRANI (LOGIN SCREEN)                                            -->
-    <!-- ========================================================================= -->
-    <div id="login-screen" class="fixed inset-0 bg-gradient-to-br from-godeer-blue via-slate-900 to-slate-950 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl border border-slate-700/50 space-y-5 animate-fade-in">
-            <div class="text-center space-y-1">
-                <div class="inline-flex items-center justify-center bg-godeer-blue text-white font-black text-2xl tracking-wider px-4 py-1.5 rounded-2xl shadow-md border border-blue-500/40">
-                    <span class="text-blue-500 font-black">GO</span>DEER
-                </div>
-                <h2 class="text-base font-bold text-slate-800">Lojistik & Depo Yönetim Sistemi</h2>
-                <p class="text-xs text-slate-500">Görev ekranınıza erişmek için kullanıcı adı ve şifrenizi girin</p>
-            </div>
+/**
+ * Korumalı Sunucu Taraflı HTML Şablonları.
+ * Giriş yapmamış kullanıcılara bu HTML bloklarından HİÇBİRİ gönderilmez.
+ * Giriş yapmış kullanıcılara ise yalnızca yetkili olduğu rollerin panelleri ve modalları sunulur.
+ */
 
-            <form onsubmit="handleLogin(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Kullanıcı Adı</label>
-                    <div class="relative">
-                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="text" id="login-username" required placeholder="Örn: ahmet_giris" class="w-full text-xs pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Şifre</label>
-                    <div class="relative">
-                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="password" id="login-password" required placeholder="••••••••" class="w-full text-xs pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
-                    </div>
-                </div>
-
-                <button type="submit" class="w-full bg-godeer-blue hover:bg-blue-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-2">
-                    <i data-lucide="log-in" class="w-4 h-4 text-orange-400"></i>
-                    <span>Sisteme Giriş Yap</span>
-                </button>
-            </form>
-
-            <div class="pt-3 border-t border-slate-100">
-                <p class="text-[11px] font-semibold text-slate-400 text-center mb-2">Hızlı Test Girişleri (Tek Tıkla Doldur):</p>
-                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
-                    <button type="button" onclick="quickFillLogin('yonetici', '1234')" class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-orange-50 hover:border-orange-200 text-slate-700 font-medium text-left truncate">
-                        👔 <strong>Yönetici</strong> (Mertcan)
-                    </button>
-                    <button type="button" onclick="quickFillLogin('giris', '1234')" class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-slate-700 font-medium text-left truncate">
-                        📦 <strong>Stok Giriş</strong> (Ahmet)
-                    </button>
-                    <button type="button" onclick="quickFillLogin('kontrol', '1234')" class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-200 text-slate-700 font-medium text-left truncate">
-                        📋 <strong>Stok Kontrol</strong> (Mehmet)
-                    </button>
-                    <button type="button" onclick="quickFillLogin('cikis', '1234')" class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-700 font-medium text-left truncate">
-                        🚚 <strong>Stok Çıkış</strong> (Selin)
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================================================= -->
-    <!-- 2. ANA UYGULAMA KABUĞU                                                    -->
-    <!-- ========================================================================= -->
-    <div id="app-shell" class="min-h-screen flex flex-col hidden">
-
+const SHELL_HEADER = `
+    <div id="app-shell" class="min-h-screen flex flex-col">
         <!-- Top Header -->
         <header class="bg-godeer-blue text-white shadow-lg sticky top-0 z-40 border-b border-slate-700">
             <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -117,7 +29,7 @@
                             <h1 class="font-bold text-sm md:text-base leading-tight">Mobil Depo Yönetim Sistemi</h1>
                             <span class="text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-2 py-0.5 rounded-full border border-emerald-400/30 flex items-center gap-1">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                                Canlı Senkron
+                                Güvenli Canlı Senkron
                             </span>
                         </div>
                         <p class="text-[11px] text-blue-200">Giyim Mağazaları Merkezi Dağıtım Deposu</p>
@@ -128,12 +40,10 @@
 
                 <div class="flex items-center gap-2">
                     <div class="bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700 flex items-center gap-2 text-xs">
-                        <div class="w-5 h-5 rounded-full bg-orange-500 text-white font-bold flex items-center justify-center text-[10px]" id="header-user-avatar">
-                            M
-                        </div>
+                        <div class="w-5 h-5 rounded-full bg-orange-500 text-white font-bold flex items-center justify-center text-[10px]" id="header-user-avatar">-</div>
                         <div class="text-left leading-tight">
-                            <p class="font-bold text-[11px]" id="header-user-name">Mertcan Tuna</p>
-                            <p class="text-[10px] text-slate-400" id="header-user-role">Yönetici</p>
+                            <p class="font-bold text-[11px]" id="header-user-name">-</p>
+                            <p class="text-[10px] text-slate-400" id="header-user-role">-</p>
                         </div>
                     </div>
                     <button onclick="handleLogout()" title="Çıkış Yap" class="p-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-xl transition border border-rose-500/30 text-xs flex items-center gap-1 font-semibold">
@@ -146,10 +56,10 @@
 
         <!-- Main Body -->
         <main class="flex-1 max-w-7xl w-full mx-auto p-3 md:p-6 space-y-5">
+`;
 
-            <!-- ========================================================================= -->
-            <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL (PERON-A)                                -->
-            <!-- ========================================================================= -->
+const VIEW_GIRIS = `
+            <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL (PERON-A) -->
             <div id="view-giris" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-blue-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex items-center justify-between border border-blue-800">
                     <div>
@@ -163,7 +73,6 @@
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <!-- Bekleyen Fabrika Tedarik / Mal Kabul Emirleri (Anında Onaylı) -->
                     <div class="lg:col-span-3 bg-indigo-50 border border-indigo-200 p-4 rounded-2xl shadow-sm space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-indigo-900 uppercase flex items-center gap-1.5">
@@ -173,12 +82,9 @@
                             </h3>
                             <span class="text-[11px] text-indigo-700">Fabrikadan istenen tedarikler anında onaylanır; ilgili ürün ve adedin Mal Kabul girişi yapıldığında görev otomatik "Giriş Tamamlandı" olur</span>
                         </div>
-                        <div id="giris-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            <!-- JS ile doldurulacak -->
-                        </div>
+                        <div id="giris-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
                     </div>
 
-                    <!-- Giriş Formu -->
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between gap-2 mb-3">
                             <h3 id="giris-form-baslik" class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
@@ -205,7 +111,6 @@
                                 <p class="text-[11px] text-slate-400 mt-1">Ürün seçtiğinizde çoktan seçmeli beden & adet penceresi açılır.</p>
                             </div>
 
-                            <!-- Mal Kabul Listesi (Çoklu Ürün ve Beden) -->
                             <div id="giris-sepet-box" class="p-3 rounded-xl border border-slate-200 bg-slate-50 w-full">
                                 <div class="flex items-center justify-between gap-2 mb-2">
                                     <span class="text-xs font-bold text-slate-700">Mal Kabul Listesi (Seçilen Bedenler)</span>
@@ -226,7 +131,6 @@
                         </form>
                     </div>
 
-                    <!-- Giriş Hareketleri -->
                     <div class="lg:col-span-2 bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
@@ -252,10 +156,10 @@
                     </div>
                 </div>
             </div>
+`;
 
-            <!-- ========================================================================= -->
-            <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA, MİNİMUM STOK)      -->
-            <!-- ========================================================================= -->
+const VIEW_KONTROL = `
+            <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA, MİNİMUM STOK) -->
             <div id="view-kontrol" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-amber-700 to-amber-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
                     <div>
@@ -268,7 +172,6 @@
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
                 </div>
 
-                <!-- Kontrol Alt Sekmeleri -->
                 <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
                     <button onclick="switchKontrolTab('transfer')" id="kontrol-tab-btn-transfer" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white flex items-center gap-1.5">
                         <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Raflar Arası Transfer
@@ -287,7 +190,6 @@
 
                 <!-- Tab 1: Transfer -->
                 <div id="kontrol-tab-transfer" class="kontrol-tab-content grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <!-- Şu An Boşta Olan Ürünler (Raf Ataması Bekleyenler) -->
                     <div id="bosta-urunler-panel" class="md:col-span-2 bg-orange-50 border-2 border-orange-300 p-4 rounded-2xl shadow-sm space-y-2.5 hidden">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-orange-900 uppercase flex items-center gap-1.5">
@@ -317,7 +219,6 @@
                                 </div>
                             </div>
 
-                            <!-- Seçilen Bedenler Özeti -->
                             <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/40 space-y-1.5">
                                 <div class="flex items-center justify-between">
                                     <span class="font-bold text-amber-900">Transfer Edilecek Bedenler</span>
@@ -381,7 +282,6 @@
                                 </div>
                             </div>
 
-                            <!-- Sayım Yapılan Bedenler Özeti -->
                             <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-1.5">
                                 <div class="flex items-center justify-between">
                                     <span class="font-bold text-indigo-900">Sayım Girilen Bedenler & Farklar</span>
@@ -471,10 +371,10 @@
                     </div>
                 </div>
             </div>
+`;
 
-            <!-- ========================================================================= -->
-            <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT (PERON-B)                                  -->
-            <!-- ========================================================================= -->
+const VIEW_CIKIS = `
+            <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT (PERON-B) -->
             <div id="view-cikis" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
                     <div>
@@ -488,7 +388,6 @@
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <!-- Bekleyen Çıkış Emirleri -->
                     <div class="lg:col-span-3 bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 uppercase flex items-center gap-1.5">
@@ -501,7 +400,6 @@
                         <div id="cikis-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
                     </div>
 
-                    <!-- Çıkış Formu -->
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
                         <h3 class="font-bold text-xs text-slate-700 mb-3 flex items-center gap-1.5 uppercase">
                             <i data-lucide="arrow-up-right" class="w-4 h-4 text-emerald-600"></i>
@@ -522,7 +420,6 @@
                                 <p class="text-[11px] text-slate-400 mt-1">Ürün seçtiğinizde mevcut raflı bedenler çoktan seçmeli olarak açılır.</p>
                             </div>
 
-                            <!-- Sevkiyat Listesi (Çoklu Ürün ve Beden) -->
                             <div id="cikis-sepet-box" class="p-3 rounded-xl border border-slate-200 bg-slate-50 w-full">
                                 <div class="flex items-center justify-between gap-2 mb-2">
                                     <span class="text-xs font-bold text-slate-700">Sevkiyat Listesi (Seçilen Bedenler)</span>
@@ -549,7 +446,6 @@
                         </form>
                     </div>
 
-                    <!-- Çıkış Listesi -->
                     <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between mb-3">
                             <h3 class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase">
@@ -576,10 +472,52 @@
                     </div>
                 </div>
             </div>
+`;
 
-            <!-- ========================================================================= -->
-            <!-- EKRAN 4: YÖNETİCİ EKRANI                                                  -->
-            <!-- ========================================================================= -->
+function buildYoneticiView(user) {
+    const deleteBtn = canDeleteUrun(user)
+        ? `<button type="button" onclick="openUrunSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Ürün Sil</span>
+           </button>`
+        : '';
+
+    const personelSection = canManagePersonel(user)
+        ? `
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                        <div>
+                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                                <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                                Personel Kullanıcı & Yetki Yönetimi
+                            </h3>
+                            <p class="text-xs text-slate-500">Kullanıcı adı, şifre belirleme (hashli koruma), iş tanımı ve sorumlu alan yetkilendirmesi</p>
+                        </div>
+                        <button onclick="openYeniPersonelModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 shadow">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Yeni Personel Ekle
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b">
+                                <tr>
+                                    <th class="p-2.5">Ad Soyad</th>
+                                    <th class="p-2.5">Kullanıcı Adı</th>
+                                    <th class="p-2.5">Şifre Güvenliği</th>
+                                    <th class="p-2.5">İş Tanımı / Görev</th>
+                                    <th class="p-2.5">Sorumlu Olduğu Alanlar</th>
+                                    <th class="p-2.5 text-right">İşlemler</th>
+                                </tr>
+                            </thead>
+                            <tbody id="personel-tablo" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>`
+        : '';
+
+    return `
+            <!-- EKRAN 4: YÖNETİCİ EKRANI -->
             <div id="view-yonetici" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3 border border-slate-700">
                     <div>
@@ -590,15 +528,11 @@
                         <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button type="button" onclick="openUrunSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            <span>Ürün Sil</span>
-                        </button>
+                        ${deleteBtn}
                         <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
                     </div>
                 </div>
 
-                <!-- KPI Kartları -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
                         <div>
@@ -645,7 +579,6 @@
                     </div>
                 </div>
 
-                <!-- Onay Masası & Kritik Stok -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -707,43 +640,13 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Personel Yönetimi & Yetkilendirme -->
-                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-                        <div>
-                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
-                                <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
-                                Personel Kullanıcı & Yetki Yönetimi
-                            </h3>
-                            <p class="text-xs text-slate-500">Kullanıcı adı, şifre belirleme, iş tanımı ve sorumlu alan yetkilendirmesi</p>
-                        </div>
-                        <button onclick="openYeniPersonelModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 shadow">
-                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Yeni Personel Ekle
-                        </button>
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-600 border-b">
-                                <tr>
-                                    <th class="p-2.5">Ad Soyad</th>
-                                    <th class="p-2.5">Kullanıcı Adı</th>
-                                    <th class="p-2.5">Şifre</th>
-                                    <th class="p-2.5">İş Tanımı / Görev</th>
-                                    <th class="p-2.5">Sorumlu Olduğu Alanlar</th>
-                                    <th class="p-2.5 text-right">İşlemler</th>
-                                </tr>
-                            </thead>
-                            <tbody id="personel-tablo" class="divide-y divide-slate-100"></tbody>
-                        </table>
-                    </div>
-                </div>
+                ${personelSection}
             </div>
+`;
+}
 
-            <!-- ========================================================================= -->
-            <!-- ORTAK EKRAN: GENEL ÜRÜN KATALOĞU (BEDENLER AYRI SATIRLARDA GÖRÜNÜR)       -->
-            <!-- ========================================================================= -->
+const SHELL_KATALOG_AND_FOOTER = `
+            <!-- ORTAK EKRAN: GENEL ÜRÜN KATALOĞU -->
             <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
                     <div>
@@ -793,17 +696,15 @@
                     </table>
                 </div>
             </div>
-
         </main>
 
         <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 mt-auto">
             GODEER Depo ve Stok Takip Sistemi &bull; CENG 409 Sistem Analizi ve Tasarımı 2026-2027
         </footer>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: YÖNETİCİ ÜRÜN SİLME (ÜRÜN KODUYLA SORGULAMA)                       -->
-    <!-- ========================================================================= -->
+const MODAL_URUN_SIL = `
     <div id="modal-urun-sil" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[65] flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] flex flex-col">
             <div class="flex items-start justify-between gap-3 border-b pb-3">
@@ -829,7 +730,6 @@
                     <p class="text-[11px] text-slate-400 mt-1">Ürün kodunu yazdığınızda aşağıda ürün bilgisi ve kayıtlı bedenleri listelenir.</p>
                 </div>
 
-                <!-- Eşleşen Ürün & Beden Önizlemesi -->
                 <div id="sil-urun-onizleme" class="flex-1 min-h-0 overflow-y-auto terminal-scroll rounded-2xl border border-slate-200 bg-slate-50 p-3">
                     <p class="text-xs text-slate-400 italic text-center py-4">Silinecek ürünün kodunu yukarıya yazın veya listeden seçin.</p>
                 </div>
@@ -844,13 +744,11 @@
             </form>
         </div>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: ÇOKTAN SEÇMELİ BEDEN & ADET PENCERESİ (GİRİŞ / ÇIKIŞ / TRANSFER / SAYIM) -->
-    <!-- ========================================================================= -->
+const MODAL_BEDEN_SECIM = `
     <div id="modal-beden-secim" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col border border-slate-200">
-            <!-- Başlık -->
             <div class="flex items-start justify-between gap-3 border-b pb-3">
                 <div>
                     <div class="flex items-center gap-2">
@@ -864,7 +762,6 @@
                 </button>
             </div>
 
-            <!-- Hızlı Kontrol Çubuğu -->
             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200 text-xs">
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="toggleTumBedenlerModal(true)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700">Tümünü Seç</button>
@@ -877,7 +774,6 @@
                 </div>
             </div>
 
-            <!-- Beden Listesi -->
             <div class="overflow-y-auto terminal-scroll flex-1 border border-slate-200 rounded-2xl">
                 <table class="w-full text-left text-xs">
                     <thead class="bg-slate-50 text-slate-600 font-semibold border-b sticky top-0">
@@ -893,11 +789,8 @@
                 </table>
             </div>
 
-            <!-- Alt Özet & Onay -->
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
-                <div id="beden-modal-ozet" class="text-xs font-bold text-slate-600">
-                    Seçili: 0 Beden
-                </div>
+                <div id="beden-modal-ozet" class="text-xs font-bold text-slate-600">Seçili: 0 Beden</div>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="closeBedenModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">İptal</button>
                     <button type="button" id="btn-beden-modal-onayla" onclick="confirmBedenModal()" class="px-5 py-2 rounded-xl bg-godeer-blue hover:bg-blue-900 text-white font-bold text-xs shadow flex items-center gap-1.5">
@@ -908,10 +801,9 @@
             </div>
         </div>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: YENİ PERSONEL EKLEME & YETKİLENDİRME                               -->
-    <!-- ========================================================================= -->
+const MODAL_PERSONEL = `
     <div id="modal-personel" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto terminal-scroll border border-slate-200">
             <div class="flex items-center justify-between border-b pb-3">
@@ -930,14 +822,14 @@
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Kullanıcı Adı (Giriş İçin)</label>
-                        <input type="text" id="yeni-per-username" required placeholder="Örn: burak_k" class="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="yeni-per-username" required autocomplete="off" placeholder="Örn: burak_k" class="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">Şifre</label>
-                        <input type="text" id="yeni-per-sifre" required placeholder="1234" value="1234" class="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <label class="block font-bold text-slate-700 mb-1">Şifre (Hashlenerek Saklanır)</label>
+                        <input type="password" id="yeni-per-sifre" required minlength="4" autocomplete="new-password" placeholder="En az 4 karakter" class="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Yetki / Görev Şablonu</label>
@@ -959,42 +851,15 @@
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Sorumlu Olduğu Alanlar (Yetkiler)</label>
                     <div class="space-y-1.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Stok Girişi & Mal Kabul (Peron-A)" class="rounded text-indigo-600">
-                            <span>1. Stok Girişi & Mal Kabul (Peron-A)</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Raflar Arası Transfer" class="rounded text-indigo-600">
-                            <span>2. Raflar Arası Transfer</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Fiziki Sayım & Raf Fark Düzeltme" class="rounded text-indigo-600">
-                            <span>3. Fiziki Sayım & Raf Fark Düzeltme</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Raf Sorgulama & Uyuşmazlık Kontrolü" class="rounded text-indigo-600">
-                            <span>4. Raf Sorgulama & Uyuşmazlık Kontrolü</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Stok Çıkış & Sevkiyat Yükleme (Peron-B)" class="rounded text-indigo-600">
-                            <span>5. Stok Çıkış & Sevkiyat Yükleme (Peron-B)</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Kritik Stok Görme & Tedarik Talebi Oluşturma" class="rounded text-indigo-600">
-                            <span>6. Kritik Stok Görme & Tedarik Talebi Oluşturma</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Mağaza & Fabrika İade Onay Masası" class="rounded text-indigo-600">
-                            <span>7. Mağaza & Fabrika İade Onay Masası</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Genel Ürün Kataloğu Görüntüleme" checked class="rounded text-indigo-600">
-                            <span>8. Genel Ürün Kataloğu Görüntüleme</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="alan-chk" value="Personel Ekleme & Yetki Yönetimi" class="rounded text-indigo-600">
-                            <span>9. Personel Ekleme & Yetki Yönetimi</span>
-                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Girişi & Mal Kabul (Peron-A)" class="rounded text-indigo-600"><span>1. Stok Girişi & Mal Kabul (Peron-A)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Raflar Arası Transfer" class="rounded text-indigo-600"><span>2. Raflar Arası Transfer</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Fiziki Sayım & Raf Fark Düzeltme" class="rounded text-indigo-600"><span>3. Fiziki Sayım & Raf Fark Düzeltme</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Raf Sorgulama & Uyuşmazlık Kontrolü" class="rounded text-indigo-600"><span>4. Raf Sorgulama & Uyuşmazlık Kontrolü</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Çıkış & Sevkiyat Yükleme (Peron-B)" class="rounded text-indigo-600"><span>5. Stok Çıkış & Sevkiyat Yükleme (Peron-B)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Kritik Stok Görme & Tedarik Talebi Oluşturma" class="rounded text-indigo-600"><span>6. Kritik Stok Görme & Tedarik Talebi Oluşturma</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Mağaza & Fabrika İade Onay Masası" class="rounded text-indigo-600"><span>7. Mağaza & Fabrika İade Onay Masası</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Genel Ürün Kataloğu Görüntüleme" checked class="rounded text-indigo-600"><span>8. Genel Ürün Kataloğu Görüntüleme</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Personel Ekleme & Yetki Yönetimi" class="rounded text-indigo-600"><span>9. Personel Ekleme & Yetki Yönetimi</span></label>
 
                         <div class="pt-2 border-t border-slate-200">
                             <label class="flex items-center gap-2 cursor-pointer font-bold text-orange-600">
@@ -1015,10 +880,9 @@
             </form>
         </div>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: PERSONEL DÜZENLEME                                                 -->
-    <!-- ========================================================================= -->
+const MODAL_EDIT_USER = `
     <div id="modal-edit-user" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto terminal-scroll">
             <div class="flex items-center justify-between border-b pb-2">
@@ -1039,8 +903,8 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                        <label class="block font-semibold text-slate-600 mb-1">Şifre</label>
-                        <input type="text" id="edit-user-sifre" required class="w-full border rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <label class="block font-semibold text-slate-600 mb-1">Yeni Şifre (İsteğe Bağlı)</label>
+                        <input type="password" id="edit-user-sifre" autocomplete="new-password" placeholder="Boş = mevcut şifre korunur" class="w-full border rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-600 mb-1">Sistem Yetki Rolü</label>
@@ -1076,10 +940,9 @@
             </form>
         </div>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: ÇOKLU BEDENLİ TEDARİK İSTEĞİ OLUŞTURMA                             -->
-    <!-- ========================================================================= -->
+const MODAL_TEDARIK = `
     <div id="modal-tedarik" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-3 border border-slate-200 max-h-[90vh] flex flex-col">
             <div class="flex items-center justify-between border-b pb-2.5">
@@ -1097,7 +960,6 @@
                     </select>
                 </div>
 
-                <!-- Çoklu Beden Seçim Tablosu -->
                 <div class="flex-1 min-h-0 flex flex-col space-y-1.5">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-slate-700">Talep Edilecek Bedenler & Adetler</span>
@@ -1133,10 +995,9 @@
             </form>
         </div>
     </div>
+`;
 
-    <!-- ========================================================================= -->
-    <!-- MODAL: BOŞTA OLAN ÜRÜNÜ RAFA YERLEŞTİRME PANELİ                           -->
-    <!-- ========================================================================= -->
+const MODAL_RAF_YERLESTIR = `
     <div id="modal-raf-yerlestir" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[62] flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-lg w-full p-5 md:p-6 shadow-2xl space-y-3 border-2 border-orange-300 max-h-[90vh] overflow-y-auto terminal-scroll">
             <div class="flex items-center justify-between border-b pb-2.5">
@@ -1178,7 +1039,35 @@
             </form>
         </div>
     </div>
+`;
 
-    <script src="app.js?v=20261130_v9"></script>
-</body>
-</html>
+function buildAppShellForUser(user) {
+    const allowedViews = getAllowedViews(user);
+    const parts = [SHELL_HEADER];
+
+    if (allowedViews.includes('giris')) parts.push(VIEW_GIRIS);
+    if (allowedViews.includes('kontrol')) parts.push(VIEW_KONTROL);
+    if (allowedViews.includes('cikis')) parts.push(VIEW_CIKIS);
+    if (allowedViews.includes('yonetici')) parts.push(buildYoneticiView(user));
+
+    parts.push(SHELL_KATALOG_AND_FOOTER);
+
+    // Yalnızca yetkili olunan modalları ekle
+    if (canDeleteUrun(user)) parts.push(MODAL_URUN_SIL);
+    if (canGiris(user) || canKontrol(user) || canCikis(user)) parts.push(MODAL_BEDEN_SECIM);
+    if (canManagePersonel(user)) {
+        parts.push(MODAL_PERSONEL);
+        parts.push(MODAL_EDIT_USER);
+    }
+    parts.push(MODAL_TEDARIK);
+    if (canKontrol(user)) parts.push(MODAL_RAF_YERLESTIR);
+
+    return {
+        allowedViews,
+        html: parts.join('\n')
+    };
+}
+
+module.exports = {
+    buildAppShellForUser
+};
