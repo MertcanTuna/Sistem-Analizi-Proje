@@ -51,12 +51,18 @@ function formatUrunAdiWithBeden(u) {
 function findUrunFromTalep(talep, urunler) {
     if (!talep || !talep.urun || !Array.isArray(urunler)) return null;
     const raw = String(talep.urun);
-    const exactCode = urunler.find(u => u.urun_kodu && raw.includes(u.urun_kodu));
-    if (exactCode) return exactCode;
-
     const bedenMatch = raw.match(/\(([^)]+)\)\s*$/);
     const bedenStr = bedenMatch ? bedenMatch[1].trim().toUpperCase() : '';
     const kodPart = raw.split(' - ')[0].trim().toUpperCase();
+
+    if (bedenStr) {
+        const sameBeden = urunler.find(
+            u => String(u.beden || '').toUpperCase() === bedenStr && u.urun_kodu && raw.toUpperCase().includes(getBaseUrunKodu(u).toUpperCase())
+        );
+        if (sameBeden) return sameBeden;
+    }
+    const exactCode = urunler.find(u => u.urun_kodu && raw.includes(u.urun_kodu));
+    if (exactCode && !bedenStr) return exactCode;
 
     if (kodPart && bedenStr) {
         const byKodAndBeden = urunler.find(

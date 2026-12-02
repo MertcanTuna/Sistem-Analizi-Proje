@@ -1143,12 +1143,18 @@ function confirmBedenModal() {
 function findUrunFromTalep(talep) {
     if (!talep || !talep.urun) return null;
     const raw = String(talep.urun);
-    const exactCode = APP_STATE.urunler.find(u => raw.includes(u.urun_kodu));
-    if (exactCode) return exactCode;
-
     const bedenMatch = raw.match(/\(([^)]+)\)\s*$/);
     const bedenStr = bedenMatch ? bedenMatch[1].trim().toUpperCase() : '';
     const kodPart = raw.split(' - ')[0].trim().toUpperCase();
+
+    if (bedenStr) {
+        const sameBeden = APP_STATE.urunler.find(
+            u => (u.beden || '').toUpperCase() === bedenStr && raw.toUpperCase().includes(String(u.urun_kodu || '').toUpperCase())
+        );
+        if (sameBeden) return sameBeden;
+    }
+    const exactCode = APP_STATE.urunler.find(u => raw.includes(u.urun_kodu));
+    if (exactCode && !bedenStr) return exactCode;
 
     if (kodPart && bedenStr) {
         const byKodAndBeden = APP_STATE.urunler.find(
