@@ -492,6 +492,7 @@ function resetAllUserSessionUI() {
     [
         'giris-log-arama', 'giris-log-tarih', 'giris-log-depo', 'raf-filtre-input', 'min-stok-arama-input',
         'giris-kaynak-tedarikci', 'transfer-hedef-raf', 'sayim-aciklama',
+        'giris-urun-arama', 'cikis-urun-arama',
         'giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select', 'tedarik-ana-urun-select'
     ].forEach(id => {
         const el = document.getElementById(id);
@@ -1970,22 +1971,55 @@ function renderBekleyenCikislar() {
         return;
     }
 
-    const kart = (t, bitti) => `
-        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : 'border-amber-300'} shadow-sm flex flex-col gap-1 text-xs">
+    const kart = (t, bitti) => {
+        const u = findUrunFromTalep(t);
+        const mevcutStok = u ? (Number(u.mevcut_stok) || 0) : null;
+        const stokYetersiz = !bitti && u !== null && Number(t.miktar) > mevcutStok;
+        const zatenBildirildi = stokYetersiz && APP_STATE.onayTalepleri.some(
+            b => b.tip === 'TEDARIK_TALEBI' && (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && String(b.baslik || '').includes(`Talep #${t.id}`)
+        );
+
+        const uyariAlani = stokYetersiz
+            ? `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-rose-700">⚠️ Yetersiz Stok (Mevcut: ${mevcutStok} ad.)</span>
+                    ${zatenBildirildi
+                        ? '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">✔ Yöneticiye Bildirildi</span>'
+                        : `<button type="button" onclick="bildirYetersizStok(${t.id})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Yetersiz Stok Bildir</button>`
+                    }
+               </div>`
+            : '';
+
+        return `
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (stokYetersiz ? 'border-rose-400 bg-rose-50/30' : 'border-amber-300')} shadow-sm flex flex-col gap-1 text-xs">
             <div class="flex items-center justify-between text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-amber-800'}">
                 <span>${escapeHtml(t.baslik)}</span>
                 <span class="${bitti ? 'bg-emerald-100' : 'bg-amber-100'} px-1.5 py-0.5 rounded">${escapeHtml(t.islemTarihi || t.tarih)}</span>
             </div>
             <h5 class="font-bold text-slate-800">${escapeHtml(t.urun)}</h5>
             <div class="flex items-center justify-between">
-                <p class="text-slate-600">Sevk Adedi: <strong class="text-rose-600 font-black">${Number(t.miktar)} Adet</strong></p>
+                <p class="text-slate-600">Sevk Adedi: <strong class="text-rose-600 font-black">${Number(t.miktar)} Adet</strong>${mevcutStok !== null && !bitti ? ` <span class="text-slate-400">(Stok: ${mevcutStok})</span>` : ''}</p>
                 <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                     ${bitti ? '✔ Çıkışı Yapıldı' : '⏳ Çıkış Bekliyor'}
                 </span>
             </div>
+            ${uyariAlani}
         </div>`;
+    };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+}
+
+async function bildirYetersizStok(talepId) {
+    try {
+        await apiFetch('/api/talepler', {
+            method: 'POST',
+            body: { action: 'yetersiz_stok_bildir', talepId }
+        });
+        await syncFromServer(true);
+        showToast('Yetersiz stok geri bildirimi yöneticiye iletildi.', 'warning');
+    } catch (err) {
+        showToast(`Bildirim Hatası: ${err.message}`, 'error');
+    }
 }
 
 // ==========================================
@@ -2031,7 +2065,28 @@ function renderOnayTalepleri() {
         if (bekleyenler.length === 0) {
             container.innerHTML = '<p class="text-xs text-slate-400 italic py-3 text-center">Bekleyen mağaza sevkiyat veya fabrika iade onayı bulunmuyor.</p>';
         } else {
-            container.innerHTML = bekleyenler.map(t => `
+            container.innerHTML = bekleyenler.map(t => {
+                if (t.tip === 'TEDARIK_TALEBI') {
+                    const u = findUrunFromTalep(t);
+                    const baseKod = u ? getBaseUrunKodu(u) : '';
+                    const uId = u ? u.id : 'null';
+                    return `
+                    <div class="p-3 rounded-xl border border-rose-300 bg-rose-50/70 flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
+                        <div>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">
+                                ⚠️ Yetersiz Stok Bildirimi
+                            </span>
+                            <h5 class="font-bold text-xs text-slate-800 mt-1">${escapeHtml(t.baslik)}</h5>
+                            <p class="text-[11px] text-slate-600">${escapeHtml(t.urun)} &bull; <strong class="text-rose-700">Eksik: ${Number(t.miktar)} Adet</strong> &bull; <span class="text-slate-400 font-mono">${escapeHtml(t.tarih)}</span></p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${baseKod ? `<button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${uId})" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">Tedarik İste</button>` : ''}
+                            <button onclick="reddetTalep(${t.id})" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold">Kapat</button>
+                        </div>
+                    </div>`;
+                }
+
+                return `
                 <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
                     <div>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded ${t.tip === 'MAGAZA_TALEBI' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">
@@ -2048,8 +2103,8 @@ function renderOnayTalepleri() {
                             <i data-lucide="x" class="w-3.5 h-3.5"></i> Reddet
                         </button>
                     </div>
-                </div>
-            `).join('');
+                </div>`;
+            }).join('');
         }
     }
 
@@ -2361,16 +2416,16 @@ const ROL_DEFAULT_ALANLAR = {
         'Tüm Sistem ve Yönetim',
         'Personel Ekleme & Yetki Yönetimi',
         'Mağaza & Fabrika İade Onay Masası',
-        'Stok Girişi & Mal Kabul (Peron-A)',
+        'Stok Girişi & Mal Kabul',
         'Raflar Arası Transfer',
         'Fiziki Sayım & Raf Fark Düzeltme',
         'Raf Sorgulama & Uyuşmazlık Kontrolü',
-        'Stok Çıkış & Sevkiyat Yükleme (Peron-B)',
+        'Stok Çıkış & Sevkiyat Yükleme',
         'Kritik Stok Görme & Tedarik Talebi Oluşturma',
         'Genel Ürün Kataloğu Görüntüleme'
     ],
     giris: [
-        'Stok Girişi & Mal Kabul (Peron-A)',
+        'Stok Girişi & Mal Kabul',
         'Genel Ürün Kataloğu Görüntüleme'
     ],
     kontrol: [
@@ -2381,7 +2436,7 @@ const ROL_DEFAULT_ALANLAR = {
         'Genel Ürün Kataloğu Görüntüleme'
     ],
     cikis: [
-        'Stok Çıkış & Sevkiyat Yükleme (Peron-B)',
+        'Stok Çıkış & Sevkiyat Yükleme',
         'Genel Ürün Kataloğu Görüntüleme'
     ],
     ozel: ['Genel Ürün Kataloğu Görüntüleme']
@@ -2683,31 +2738,66 @@ async function handleSaveEditUser(event) {
 // ==========================================
 // 11. ANA ÜRÜN DROPDOWNLARI & GENEL ÜRÜN KATALOĞU
 // ==========================================
+function buildUrunDropdownOptions(gruplar, query = '') {
+    const q = String(query || '').trim().toLocaleLowerCase('tr');
+    const filtered = q
+        ? gruplar.filter(g =>
+            g.anaKod.toLocaleLowerCase('tr').includes(q) ||
+            g.urunAdi.toLocaleLowerCase('tr').includes(q)
+        )
+        : gruplar;
+
+    const header = q
+        ? `<option value="">-- Arama Sonucu (${filtered.length} ürün) --</option>`
+        : '<option value="">-- Ana Ürün Seçiniz --</option>';
+
+    return header + filtered.map(g => `
+        <option value="${escapeHtml(g.anaKod)}">${escapeHtml(g.anaKod)} - ${escapeHtml(g.urunAdi)} (${g.bedenSayisi} Beden | Stok: ${g.toplamStok})</option>
+    `).join('');
+}
+
+function filterUrunDropdown(mode) {
+    const selectId = mode === 'giris' ? 'giris-urun-select' : (mode === 'cikis' ? 'cikis-urun-select' : '');
+    const searchId = mode === 'giris' ? 'giris-urun-arama' : (mode === 'cikis' ? 'cikis-urun-arama' : '');
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const query = document.getElementById(searchId)?.value || '';
+    const gruplar = getAnaUrunGruplari();
+    const options = buildUrunDropdownOptions(gruplar, query);
+    const prevVal = sel.value;
+    sel.innerHTML = options;
+    sel._optionsHTML = options;
+    if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+    } else {
+        sel.value = '';
+    }
+}
+
 function renderDropdowns(preserve = false) {
-    const selects = [
-        document.getElementById('giris-urun-select'),
-        document.getElementById('transfer-urun-select'),
-        document.getElementById('sayim-urun-select'),
-        document.getElementById('cikis-urun-select'),
-        document.getElementById('tedarik-ana-urun-select')
+    const entries = [
+        { sel: document.getElementById('giris-urun-select'), searchId: 'giris-urun-arama' },
+        { sel: document.getElementById('transfer-urun-select'), searchId: null },
+        { sel: document.getElementById('sayim-urun-select'), searchId: null },
+        { sel: document.getElementById('cikis-urun-select'), searchId: 'cikis-urun-arama' },
+        { sel: document.getElementById('tedarik-ana-urun-select'), searchId: null }
     ];
 
     const gruplar = getAnaUrunGruplari();
-    const options = '<option value="">-- Ana Ürün Seçiniz --</option>' + gruplar.map(g => `
-        <option value="${escapeHtml(g.anaKod)}">${escapeHtml(g.anaKod)} - ${escapeHtml(g.urunAdi)} (${g.bedenSayisi} Beden | Stok: ${g.toplamStok})</option>
-    `).join('');
 
-    selects.forEach(sel => {
+    entries.forEach(({ sel, searchId }) => {
         if (!sel) return;
         const prevVal = sel.value;
         if (preserve && document.activeElement === sel) return;
+        const query = searchId ? (document.getElementById(searchId)?.value || '') : '';
+        const options = buildUrunDropdownOptions(gruplar, query);
         if (sel._optionsHTML === options) {
             if (!preserve) sel.value = '';
             return;
         }
         sel.innerHTML = options;
         sel._optionsHTML = options;
-        sel.value = (preserve && prevVal) ? prevVal : '';
+        sel.value = (preserve && prevVal && [...sel.options].some(o => o.value === prevVal)) ? prevVal : '';
     });
 }
 

@@ -59,13 +59,13 @@ const SHELL_HEADER = `
 `;
 
 const VIEW_GIRIS = `
-            <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL (PERON-A) -->
+            <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL -->
             <div id="view-giris" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-blue-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex items-center justify-between border border-blue-800">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="package-plus" class="w-5 h-5 text-orange-400"></i>
-                            Stok Girişi & Mal Kabul (Peron-A)
+                            Stok Girişi & Mal Kabul
                         </h2>
                         <p class="text-xs text-blue-200 mt-0.5">Depoya gelen kıyafetlerin çoklu beden seçimiyle fiziki kabulü ve raf konumlandırması</p>
                     </div>
@@ -99,6 +99,7 @@ const VIEW_GIRIS = `
                         <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" novalidate class="space-y-3">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1">Ana Ürün Seç (Format: CİNSİYET-KATEGORİ-RENK)</label>
+                                <input type="text" id="giris-urun-arama" oninput="filterUrunDropdown('giris')" placeholder="🔍 Ürün kodu veya adı ile manuel ara..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-1.5 mb-1.5 bg-white outline-none focus:ring-2 focus:ring-blue-500">
                                 <div class="flex gap-1.5">
                                     <select id="giris-urun-select" onchange="onAnaUrunSecildi('giris')" class="flex-1 min-w-0 text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500">
                                         <option value="">-- Ana Ürün Seçiniz --</option>
@@ -374,13 +375,13 @@ const VIEW_KONTROL = `
 `;
 
 const VIEW_CIKIS = `
-            <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT (PERON-B) -->
+            <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT -->
             <div id="view-cikis" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="truck" class="w-5 h-5 text-emerald-300"></i>
-                            Stok Çıkışı & Sevkiyat Yükleme (Peron-B)
+                            Stok Çıkışı & Sevkiyat Yükleme
                         </h2>
                         <p class="text-xs text-emerald-200 mt-0.5">Mağazalara sevk edilecek ürünlerin çoklu beden seçimiyle toplanması ve sevkiyat kaydı</p>
                     </div>
@@ -408,6 +409,7 @@ const VIEW_CIKIS = `
                         <form id="form-stok-cikis" onsubmit="handleStokCikis(event)" novalidate class="space-y-3 text-xs">
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Sevk Edilecek Ana Ürün</label>
+                                <input type="text" id="cikis-urun-arama" oninput="filterUrunDropdown('cikis')" placeholder="🔍 Ürün kodu veya adı ile manuel ara..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-1.5 mb-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
                                 <div class="flex gap-1.5">
                                     <select id="cikis-urun-select" onchange="onAnaUrunSecildi('cikis')" class="flex-1 min-w-0 font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-emerald-500">
                                         <option value="">-- Ana Ürün Seçiniz --</option>
@@ -856,11 +858,11 @@ const MODAL_PERSONEL = `
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Sorumlu Olduğu Alanlar (Yetkiler)</label>
                     <div class="space-y-1.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Girişi & Mal Kabul (Peron-A)" class="rounded text-indigo-600"><span>1. Stok Girişi & Mal Kabul (Peron-A)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Girişi & Mal Kabul" class="rounded text-indigo-600"><span>1. Stok Girişi & Mal Kabul</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Raflar Arası Transfer" class="rounded text-indigo-600"><span>2. Raflar Arası Transfer</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Fiziki Sayım & Raf Fark Düzeltme" class="rounded text-indigo-600"><span>3. Fiziki Sayım & Raf Fark Düzeltme</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Raf Sorgulama & Uyuşmazlık Kontrolü" class="rounded text-indigo-600"><span>4. Raf Sorgulama & Uyuşmazlık Kontrolü</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Çıkış & Sevkiyat Yükleme (Peron-B)" class="rounded text-indigo-600"><span>5. Stok Çıkış & Sevkiyat Yükleme (Peron-B)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Stok Çıkış & Sevkiyat Yükleme" class="rounded text-indigo-600"><span>5. Stok Çıkış & Sevkiyat Yükleme</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Kritik Stok Görme & Tedarik Talebi Oluşturma" class="rounded text-indigo-600"><span>6. Kritik Stok Görme & Tedarik Talebi Oluşturma</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Mağaza & Fabrika İade Onay Masası" class="rounded text-indigo-600"><span>7. Mağaza & Fabrika İade Onay Masası</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="alan-chk" value="Genel Ürün Kataloğu Görüntüleme" checked class="rounded text-indigo-600"><span>8. Genel Ürün Kataloğu Görüntüleme</span></label>
@@ -934,11 +936,11 @@ const MODAL_EDIT_USER = `
                 <div>
                     <label class="block font-semibold text-slate-600 mb-1">Sorumlu Olduğu Alanlar (Göreve Göre Otomatik Güncellenir)</label>
                     <div class="space-y-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200 max-h-40 overflow-y-auto terminal-scroll">
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Stok Girişi & Mal Kabul (Peron-A)" class="rounded text-indigo-600"><span>Stok Girişi & Mal Kabul (Peron-A)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Stok Girişi & Mal Kabul" class="rounded text-indigo-600"><span>Stok Girişi & Mal Kabul</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Raflar Arası Transfer" class="rounded text-indigo-600"><span>Raflar Arası Transfer</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Fiziki Sayım & Raf Fark Düzeltme" class="rounded text-indigo-600"><span>Fiziki Sayım & Raf Fark Düzeltme</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Raf Sorgulama & Uyuşmazlık Kontrolü" class="rounded text-indigo-600"><span>Raf Sorgulama & Uyuşmazlık Kontrolü</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Stok Çıkış & Sevkiyat Yükleme (Peron-B)" class="rounded text-indigo-600"><span>Stok Çıkış & Sevkiyat Yükleme (Peron-B)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Stok Çıkış & Sevkiyat Yükleme" class="rounded text-indigo-600"><span>Stok Çıkış & Sevkiyat Yükleme</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Kritik Stok Görme & Tedarik Talebi Oluşturma" class="rounded text-indigo-600"><span>Kritik Stok Görme & Tedarik Talebi Oluşturma</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Mağaza & Fabrika İade Onay Masası" class="rounded text-indigo-600"><span>Mağaza & Fabrika İade Onay Masası</span></label>
                         <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="edit-alan-chk" value="Genel Ürün Kataloğu Görüntüleme" class="rounded text-indigo-600"><span>Genel Ürün Kataloğu Görüntüleme</span></label>

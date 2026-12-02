@@ -6,12 +6,14 @@ const {
     verifySameOrigin,
     readJsonBody,
     requireAuth,
+    canCikis,
     canManageOnay,
     handleApiError
 } = require('./_lib/security');
 const {
     getBaseUrunKodu,
     formatUrunAdiWithBeden,
+    findUrunFromTalep,
     sanitizeText,
     parsePositiveInt
 } = require('./_lib/domain');
@@ -111,6 +113,72 @@ module.exports = async function handler(req, res) {
                 return sendJson(res, 201, {
                     ok: true,
                     talep: Array.isArray(rows) && rows[0] ? rows[0] : { tip, baslik, urun: urunStr, miktar }
+                });
+            }
+
+            if (action === 'yetersiz_stok_bildir') {
+                if (!canCikis(user)) {
+                    return sendJson(res, 403, { error: 'Yetki hatası: Yetersiz stok bildirimi gönderme yetkiniz yok.' });
+                }
+
+                const talepId = parsePositiveInt(body.talepId, { min: 1 });
+                if (talepId === null) {
+                    return sendJson(res, 400, { error: 'Geçersiz emir ID.' });
+                }
+
+                const [talepler, urunler] = await Promise.all([
+                    sbSelect('onay_talepleri', `select=*&id=${pgEq(talepId)}`),
+                    sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden,mevcut_stok')
+                ]);
+
+                const talep = Array.isArray(talepler) && talepler[0] ? talepler[0] : null;
+                if (!talep || talep.durum !== 'ONAYLANDI' || (talep.tip !== 'MAGAZA_TALEBI' && talep.tip !== 'FABRIKA_IADE')) {
+                    return sendJson(res, 404, { error: 'Aktif sevkiyat/çıkış emri bulunamadı.' });
+                }
+
+                const u = findUrunFromTalep(talep, urunler);
+                if (!u) {
+                    return sendJson(res, 404, { error: 'Emirdeki ürün depoda bulunamadı.' });
+                }
+
+                const mevcutStok = Number(u.mevcut_stok) || 0;
+                const istenenMiktar = Number(talep.miktar) || 0;
+                if (mevcutStok >= istenenMiktar) {
+                    return sendJson(res, 400, { error: `Bu ürün için mevcut stok (${mevcutStok} ad.) yeterlidir.` });
+                }
+
+                const mevcutBildirimler = await sbSelect(
+                    'onay_talepleri',
+                    `select=id,baslik,durum&tip=${pgEq('TEDARIK_TALEBI')}&order=created_at.desc&limit=50`
+                );
+                const zatenBildirildi = (mevcutBildirimler || []).some(
+                    b => (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && String(b.baslik || '').includes(`Talep #${talepId}`)
+                );
+                if (zatenBildirildi) {
+                    return sendJson(res, 409, { error: 'Bu emir için yöneticiye zaten yetersiz stok bildirimi gönderilmiş.' });
+                }
+
+                const eksikAdet = Math.max(1, istenenMiktar - mevcutStok);
+                const baslik = sanitizeText(
+                    `Yetersiz Stok Bildirimi (${user.ad}): Talep #${talepId} için ${mevcutStok} ad. mevcut, ${istenenMiktar} ad. gerekli`,
+                    200
+                );
+                const rows = await sbInsert(
+                    'onay_talepleri',
+                    [
+                        {
+                            tip: 'TEDARIK_TALEBI',
+                            baslik,
+                            urun: talep.urun,
+                            miktar: eksikAdet,
+                            durum: 'BEKLEMEDE'
+                        }
+                    ],
+                    { returning: true }
+                );
+                return sendJson(res, 201, {
+                    ok: true,
+                    bildirim: Array.isArray(rows) && rows[0] ? rows[0] : { tip: 'TEDARIK_TALEBI', baslik, urun: talep.urun, miktar: eksikAdet }
                 });
             }
 
