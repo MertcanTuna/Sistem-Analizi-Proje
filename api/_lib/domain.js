@@ -67,6 +67,19 @@ function findUrunFromTalep(talep, urunler) {
     return urunler.find(u => raw.includes(getBaseUrunKodu(u)) || raw.includes(getBaseUrunAdi(u))) || null;
 }
 
+const LEGACY_NUMERIC_SKU_RE = /^[WMKBE]-\d+-\d+/i;
+const LEGACY_SERI_NAME_RE = /\bSeri-\d+\b/i;
+
+function isLegacyOrOrphanTalep(talep, urunler) {
+    const raw = String(talep && talep.urun ? talep.urun : '').trim();
+    if (!raw) return true;
+    if (LEGACY_NUMERIC_SKU_RE.test(raw) || LEGACY_SERI_NAME_RE.test(raw)) return true;
+    if (Array.isArray(urunler) && urunler.length > 0 && !findUrunFromTalep(talep, urunler)) {
+        return true;
+    }
+    return false;
+}
+
 function eslesenGirisEmirleriniBul(items, urunler, onayTalepleri) {
     const adaylar = (onayTalepleri || [])
         .filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI'))
@@ -182,6 +195,7 @@ module.exports = {
     getBaseUrunAdi,
     formatUrunAdiWithBeden,
     findUrunFromTalep,
+    isLegacyOrOrphanTalep,
     eslesenGirisEmirleriniBul,
     eslesenCikisEmirleriniBul,
     sanitizeText,

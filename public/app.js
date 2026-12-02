@@ -289,16 +289,18 @@ async function syncFromServer(forceRender = false) {
         APP_STATE.sayimHareketleri = sayimlar;
         APP_STATE.transferHareketleri = transferler;
 
-        APP_STATE.onayTalepleri = (res.onayTalepleri || []).map(t => ({
-            id: Number(t.id),
-            tip: t.tip,
-            baslik: t.baslik,
-            urun: t.urun,
-            miktar: Number(t.miktar) || 0,
-            durum: t.durum,
-            tarih: formatTarihSaat(t.created_at || new Date()),
-            islemTarihi: t.islem_tarihi ? formatTarihSaat(t.islem_tarihi) : null
-        }));
+        APP_STATE.onayTalepleri = (res.onayTalepleri || [])
+            .filter(t => !isLegacyOrOrphanTalepClient(t))
+            .map(t => ({
+                id: Number(t.id),
+                tip: t.tip,
+                baslik: t.baslik,
+                urun: t.urun,
+                miktar: Number(t.miktar) || 0,
+                durum: t.durum,
+                tarih: formatTarihSaat(t.created_at || new Date()),
+                islemTarihi: t.islem_tarihi ? formatTarihSaat(t.islem_tarihi) : null
+            }));
 
         if (currentUser) refreshAllUI(!forceRender ? true : true);
     } catch (e) {
@@ -1156,12 +1158,19 @@ function findUrunFromTalep(talep) {
     return APP_STATE.urunler.find(u => raw.includes(getBaseUrunKodu(u)) || raw.includes(getBaseUrunAdi(u))) || null;
 }
 
+function isLegacyOrOrphanTalepClient(t) {
+    const raw = String(t?.urun || '').trim();
+    if (!raw || /^[WMKBE]-\d+-\d+/i.test(raw) || /\bSeri-\d+\b/i.test(raw)) return true;
+    if (APP_STATE.urunler.length > 0 && !findUrunFromTalep(t)) return true;
+    return false;
+}
+
 function renderBekleyenGirisler() {
     const listEl = document.getElementById('giris-bekleyen-listesi');
     const rozetEl = document.getElementById('giris-bekleyen-rozet');
     if (!listEl) return;
 
-    const tumEmirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI');
+    const tumEmirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI' && !isLegacyOrOrphanTalepClient(t));
     const bekleyen = tumEmirler.filter(t => t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI');
     const biten = tumEmirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
 

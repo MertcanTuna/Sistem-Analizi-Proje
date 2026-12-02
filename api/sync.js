@@ -1,6 +1,7 @@
 'use strict';
 
 const { sbSelect, sbSelectAll } = require('./_lib/supabase');
+const { isLegacyOrOrphanTalep } = require('./_lib/domain');
 const {
     sendJson,
     requireAuth,
@@ -34,11 +35,13 @@ module.exports = async function handler(req, res) {
             ? (rawPersoneller || []).filter(p => p.aktif !== false).map(sanitizeUserRow)
             : [];
 
+        const temizTalepler = (onayTalepleri || []).filter(t => !isLegacyOrOrphanTalep(t, urunler || []));
+
         return sendJson(res, 200, {
             user,
             urunler: urunler || [],
             hareketler: hareketler || [],
-            onayTalepleri: onayTalepleri || [],
+            onayTalepleri: temizTalepler,
             personeller
         });
     } catch (err) {

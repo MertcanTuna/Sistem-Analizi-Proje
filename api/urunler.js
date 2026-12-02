@@ -11,7 +11,7 @@ const {
     canDeleteUrun,
     handleApiError
 } = require('./_lib/security');
-const { getBaseUrunKodu, getBaseUrunAdi, sanitizeText, parsePositiveInt } = require('./_lib/domain');
+const { getBaseUrunKodu, getBaseUrunAdi, findUrunFromTalep, sanitizeText, parsePositiveInt } = require('./_lib/domain');
 
 const VALID_KATEGORILER = new Set(['Kadın', 'Erkek', 'Çocuk', 'Bebek']);
 
@@ -171,6 +171,21 @@ module.exports = async function handler(req, res) {
                 return sendJson(res, 400, { error: 'Silinecek en az 1 geçerli ürün bedeni seçiniz.' });
             }
 
+            const idSet = new Set(ids);
+            const [tumUrunler, tumTalepler] = await Promise.all([
+                sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden'),
+                sbSelectAll('onay_talepleri', 'select=id,urun')
+            ]);
+            const silinenUrunler = tumUrunler.filter(u => idSet.has(Number(u.id)));
+            const kalanUrunler = tumUrunler.filter(u => !idSet.has(Number(u.id)));
+            const yetimTalepIds = tumTalepler
+                .filter(t => findUrunFromTalep(t, silinenUrunler) && !findUrunFromTalep(t, kalanUrunler))
+                .map(t => Number(t.id))
+                .filter(n => Number.isInteger(n) && n > 0);
+
+            if (yetimTalepIds.length > 0) {
+                await sbDelete('onay_talepleri', `id=${pgInInts(yetimTalepIds)}`);
+            }
             await sbDelete('stok_hareketleri', `urun_id=${pgInInts(ids)}`);
             await sbDelete('urunler', `id=${pgInInts(ids)}`);
             return sendJson(res, 200, { ok: true, deletedCount: ids.length });
