@@ -492,7 +492,6 @@ function resetAllUserSessionUI() {
     [
         'giris-log-arama', 'giris-log-tarih', 'giris-log-depo', 'raf-filtre-input', 'min-stok-arama-input',
         'giris-kaynak-tedarikci', 'transfer-hedef-raf', 'sayim-aciklama',
-        'giris-urun-arama', 'cikis-urun-arama',
         'giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select', 'tedarik-ana-urun-select'
     ].forEach(id => {
         const el = document.getElementById(id);
@@ -516,6 +515,7 @@ function resetAllUserSessionUI() {
     renderCikisSepeti();
     renderTransferSecimOzeti();
     renderSayimSecimOzeti();
+    window.refreshSearchableUrunDropdowns?.(true);
     window.scrollTo(0, 0);
 }
 
@@ -2738,67 +2738,34 @@ async function handleSaveEditUser(event) {
 // ==========================================
 // 11. ANA ÜRÜN DROPDOWNLARI & GENEL ÜRÜN KATALOĞU
 // ==========================================
-function buildUrunDropdownOptions(gruplar, query = '') {
-    const q = String(query || '').trim().toLocaleLowerCase('tr');
-    const filtered = q
-        ? gruplar.filter(g =>
-            g.anaKod.toLocaleLowerCase('tr').includes(q) ||
-            g.urunAdi.toLocaleLowerCase('tr').includes(q)
-        )
-        : gruplar;
-
-    const header = q
-        ? `<option value="">-- Arama Sonucu (${filtered.length} ürün) --</option>`
-        : '<option value="">-- Ana Ürün Seçiniz --</option>';
-
-    return header + filtered.map(g => `
-        <option value="${escapeHtml(g.anaKod)}">${escapeHtml(g.anaKod)} - ${escapeHtml(g.urunAdi)} (${g.bedenSayisi} Beden | Stok: ${g.toplamStok})</option>
-    `).join('');
-}
-
-function filterUrunDropdown(mode) {
-    const selectId = mode === 'giris' ? 'giris-urun-select' : (mode === 'cikis' ? 'cikis-urun-select' : '');
-    const searchId = mode === 'giris' ? 'giris-urun-arama' : (mode === 'cikis' ? 'cikis-urun-arama' : '');
-    const sel = document.getElementById(selectId);
-    if (!sel) return;
-    const query = document.getElementById(searchId)?.value || '';
-    const gruplar = getAnaUrunGruplari();
-    const options = buildUrunDropdownOptions(gruplar, query);
-    const prevVal = sel.value;
-    sel.innerHTML = options;
-    sel._optionsHTML = options;
-    if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
-        sel.value = prevVal;
-    } else {
-        sel.value = '';
-    }
-}
-
 function renderDropdowns(preserve = false) {
-    const entries = [
-        { sel: document.getElementById('giris-urun-select'), searchId: 'giris-urun-arama' },
-        { sel: document.getElementById('transfer-urun-select'), searchId: null },
-        { sel: document.getElementById('sayim-urun-select'), searchId: null },
-        { sel: document.getElementById('cikis-urun-select'), searchId: 'cikis-urun-arama' },
-        { sel: document.getElementById('tedarik-ana-urun-select'), searchId: null }
+    const selects = [
+        document.getElementById('giris-urun-select'),
+        document.getElementById('transfer-urun-select'),
+        document.getElementById('sayim-urun-select'),
+        document.getElementById('cikis-urun-select'),
+        document.getElementById('tedarik-ana-urun-select')
     ];
 
     const gruplar = getAnaUrunGruplari();
+    const options = '<option value="">-- Ana Ürün Seçiniz --</option>' + gruplar.map(g => `
+        <option value="${escapeHtml(g.anaKod)}">${escapeHtml(g.anaKod)} - ${escapeHtml(g.urunAdi)} (${g.bedenSayisi} Beden | Stok: ${g.toplamStok})</option>
+    `).join('');
 
-    entries.forEach(({ sel, searchId }) => {
+    selects.forEach(sel => {
         if (!sel) return;
         const prevVal = sel.value;
         if (preserve && document.activeElement === sel) return;
-        const query = searchId ? (document.getElementById(searchId)?.value || '') : '';
-        const options = buildUrunDropdownOptions(gruplar, query);
         if (sel._optionsHTML === options) {
             if (!preserve) sel.value = '';
             return;
         }
         sel.innerHTML = options;
         sel._optionsHTML = options;
-        sel.value = (preserve && prevVal && [...sel.options].some(o => o.value === prevVal)) ? prevVal : '';
+        sel.value = (preserve && prevVal) ? prevVal : '';
     });
+
+    window.refreshSearchableUrunDropdowns?.(false);
 }
 
 function renderKatalog(list = APP_STATE.urunler) {
@@ -3001,8 +2968,162 @@ function showToast(message, type = 'info') {
             if (!sel || !saved || sel.value !== '') return;
             if (![...sel.options].some(o => o.value === saved)) return;
             sel.value = saved;
+            window.refreshSearchableUrunDropdowns?.(false);
         });
     }, 250);
+})();
+
+// ==========================================
+// 13B. AÇILIR LİSTE İÇİ MANUEL ÜRÜN ARAMA (STOK GİRİŞ & ÇIKIŞ)
+// ==========================================
+(function installSearchableUrunDropdowns() {
+    const TARGET_IDS = ['giris-urun-select', 'cikis-urun-select'];
+    const instances = new Map();
+
+    function closeAll(exceptId = null) {
+        instances.forEach((inst, id) => {
+            if (id !== exceptId) inst.panel.classList.add('hidden');
+        });
+    }
+
+    function ensureInstance(sel) {
+        if (!sel || instances.has(sel.id)) return instances.get(sel?.id) || null;
+        if (sel.dataset.searchableMounted === '1') return null;
+
+        sel.dataset.searchableMounted = '1';
+        sel.classList.add('hidden');
+
+        const wrap = document.createElement('div');
+        wrap.className = 'relative flex-1 min-w-0';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 hover:bg-white focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 flex items-center justify-between gap-2 transition';
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'truncate text-slate-700';
+        labelSpan.textContent = '-- Ana Ürün Seçiniz --';
+
+        const arrowSpan = document.createElement('span');
+        arrowSpan.className = 'shrink-0 text-slate-400 text-[10px]';
+        arrowSpan.textContent = '▼';
+
+        btn.appendChild(labelSpan);
+        btn.appendChild(arrowSpan);
+
+        const panel = document.createElement('div');
+        panel.className = 'hidden absolute left-0 top-full mt-1 w-full min-w-[280px] sm:min-w-[380px] bg-white border border-slate-300 rounded-xl shadow-2xl z-50 overflow-hidden';
+
+        const searchWrap = document.createElement('div');
+        searchWrap.className = 'p-2 border-b border-slate-200 bg-slate-50';
+
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.placeholder = '🔍 Ürün kodu veya adı ile manuel ara...';
+        searchInput.className = 'w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-blue-500';
+        searchWrap.appendChild(searchInput);
+
+        const listBox = document.createElement('div');
+        listBox.className = 'max-h-72 overflow-y-auto divide-y divide-slate-100';
+
+        panel.appendChild(searchWrap);
+        panel.appendChild(listBox);
+
+        wrap.appendChild(btn);
+        wrap.appendChild(panel);
+        sel.parentNode.insertBefore(wrap, sel);
+
+        const inst = { sel, wrap, btn, labelSpan, panel, searchInput, listBox };
+        instances.set(sel.id, inst);
+
+        function renderList() {
+            const q = searchInput.value.trim().toLocaleLowerCase('tr');
+            const opts = [...sel.options].filter(o => {
+                if (!q) return true;
+                return o.value === '' || o.textContent.toLocaleLowerCase('tr').includes(q);
+            });
+
+            if (opts.length === 0 || (q && opts.every(o => o.value === ''))) {
+                listBox.innerHTML = '<div class="p-3 text-center text-xs text-slate-400 italic">Eşleşen ürün bulunamadı.</div>';
+                return;
+            }
+
+            listBox.innerHTML = '';
+            opts.forEach(o => {
+                if (q && o.value === '') return;
+                const itemBtn = document.createElement('button');
+                itemBtn.type = 'button';
+                const selected = sel.value === o.value;
+                itemBtn.className = `w-full text-left px-3 py-2 text-xs font-mono transition ${
+                    selected
+                        ? 'bg-blue-600 text-white font-bold'
+                        : 'text-slate-700 hover:bg-blue-50'
+                }`;
+                itemBtn.textContent = o.textContent;
+                itemBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    sel.value = o.value;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    syncLabel();
+                    panel.classList.add('hidden');
+                });
+                listBox.appendChild(itemBtn);
+            });
+        }
+
+        function syncLabel() {
+            const opt = [...sel.options].find(o => o.value === sel.value);
+            labelSpan.textContent = opt ? opt.textContent : '-- Ana Ürün Seçiniz --';
+        }
+
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const isHidden = panel.classList.contains('hidden');
+            closeAll(sel.id);
+            if (isHidden) {
+                panel.classList.remove('hidden');
+                renderList();
+                setTimeout(() => searchInput.focus(), 10);
+            } else {
+                panel.classList.add('hidden');
+            }
+        });
+
+        searchInput.addEventListener('input', renderList);
+        searchInput.addEventListener('click', (ev) => ev.stopPropagation());
+        sel.addEventListener('change', syncLabel);
+
+        inst.renderList = renderList;
+        inst.syncLabel = syncLabel;
+        syncLabel();
+        return inst;
+    }
+
+    window.refreshSearchableUrunDropdowns = (clearSearch = false) => {
+        TARGET_IDS.forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const inst = ensureInstance(sel);
+            if (!inst) return;
+            if (clearSearch) {
+                inst.searchInput.value = '';
+                inst.panel.classList.add('hidden');
+            }
+            inst.syncLabel();
+            if (!inst.panel.classList.contains('hidden')) {
+                inst.renderList();
+            }
+        });
+    };
+
+    document.addEventListener('click', (e) => {
+        const inside = [...instances.values()].some(inst => inst.wrap.contains(e.target));
+        if (!inside) closeAll();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAll();
+    });
 })();
 
 // ==========================================

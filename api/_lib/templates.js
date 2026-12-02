@@ -99,7 +99,6 @@ const VIEW_GIRIS = `
                         <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" novalidate class="space-y-3">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1">Ana Ürün Seç (Format: CİNSİYET-KATEGORİ-RENK)</label>
-                                <input type="text" id="giris-urun-arama" oninput="filterUrunDropdown('giris')" placeholder="🔍 Ürün kodu veya adı ile manuel ara..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-1.5 mb-1.5 bg-white outline-none focus:ring-2 focus:ring-blue-500">
                                 <div class="flex gap-1.5">
                                     <select id="giris-urun-select" onchange="onAnaUrunSecildi('giris')" class="flex-1 min-w-0 text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500">
                                         <option value="">-- Ana Ürün Seçiniz --</option>
@@ -409,7 +408,6 @@ const VIEW_CIKIS = `
                         <form id="form-stok-cikis" onsubmit="handleStokCikis(event)" novalidate class="space-y-3 text-xs">
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Sevk Edilecek Ana Ürün</label>
-                                <input type="text" id="cikis-urun-arama" oninput="filterUrunDropdown('cikis')" placeholder="🔍 Ürün kodu veya adı ile manuel ara..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-1.5 mb-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
                                 <div class="flex gap-1.5">
                                     <select id="cikis-urun-select" onchange="onAnaUrunSecildi('cikis')" class="flex-1 min-w-0 font-mono border rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-emerald-500">
                                         <option value="">-- Ana Ürün Seçiniz --</option>
