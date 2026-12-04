@@ -412,7 +412,7 @@ async function syncFromServer(forceRender = false) {
             if (h.islem_turu === 'GIRIS') {
                 girisler.push({
                     saat: zaman,
-                    ts: new Date(h.created_at || Date.now()).getTime(),
+                    ts: h.created_at ? new Date(h.created_at).getTime() : 0,
                     urunKodu: kod,
                     urunAdi: ad,
                     miktar: Number(h.miktar) || 0,
@@ -423,6 +423,7 @@ async function syncFromServer(forceRender = false) {
             } else if (h.islem_turu === 'CIKIS') {
                 cikislar.push({
                     saat: zaman,
+                    ts: h.created_at ? new Date(h.created_at).getTime() : 0,
                     urunKodu: kod,
                     urunAdi: ad,
                     miktar: Number(h.miktar) || 0,
@@ -1487,8 +1488,18 @@ async function handleMalKabul(e) {
     }
 }
 
+function isBugunTs(ts) {
+    if (!ts) return false;
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return false;
+    const now = new Date();
+    return d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+}
+
 function renderGirisHareketleri() {
-    let toplam = 0;
+    let bugunToplam = 0;
     const el = document.getElementById('giris-hareket-tablo');
     if (!el) return;
 
@@ -1497,7 +1508,9 @@ function renderGirisHareketleri() {
     const depoF = (document.getElementById('giris-log-depo')?.value || '').trim().toUpperCase();
 
     const filtered = APP_STATE.girisHareketleri.filter(h => {
-        toplam += Number(h.miktar) || 0;
+        if (isBugunTs(h.ts)) {
+            bugunToplam += Number(h.miktar) || 0;
+        }
         const matchArama = !arama ||
             (h.urunAdi || '').toLowerCase().includes(arama) ||
             (h.urunKodu || '').toLowerCase().includes(arama) ||
@@ -1508,7 +1521,7 @@ function renderGirisHareketleri() {
     });
 
     const topEl = document.getElementById('bugun-giris-toplam');
-    if (topEl) topEl.textContent = `${toplam} adet`;
+    if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
         el.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">Filtreye uygun mal kabul kaydı bulunamadı.</div>';
@@ -2588,11 +2601,13 @@ async function handleStokCikis(e) {
 }
 
 function renderCikisHareketleri() {
-    let toplam = 0;
+    let bugunToplam = 0;
     const el = document.getElementById('cikis-hareket-tablo');
     if (!el) return;
     el.innerHTML = APP_STATE.cikisHareketleri.map(c => {
-        toplam += Number(c.miktar) || 0;
+        if (isBugunTs(c.ts)) {
+            bugunToplam += Number(c.miktar) || 0;
+        }
         return `<tr class="hover:bg-slate-50">` +
             `<td class="p-2.5 font-mono text-slate-500">${escapeHtml(c.saat)}</td>` +
             `<td class="p-2.5"><span class="font-mono font-bold block">${escapeHtml(c.urunKodu)}</span><span>${escapeHtml(c.urunAdi)}</span></td>` +
@@ -2603,7 +2618,7 @@ function renderCikisHareketleri() {
             `</tr>`;
     }).join('');
     const topEl = document.getElementById('bugun-cikis-toplam');
-    if (topEl) topEl.textContent = `${toplam} adet`;
+    if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 }
 
 function renderBekleyenCikislar() {
