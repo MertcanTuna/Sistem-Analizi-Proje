@@ -167,7 +167,7 @@ const VIEW_GIRIS = `
 const VIEW_KONTROL = `
             <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA, MİNİMUM STOK) -->
             <div id="view-kontrol" class="role-view space-y-4 hidden">
-                <div class="bg-gradient-to-r from-amber-700 to-amber-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
+                <div class="bg-gradient-to-r from-amber-700 to-amber-900 text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
@@ -175,7 +175,13 @@ const VIEW_KONTROL = `
                         </h2>
                         <p class="text-xs text-amber-200 mt-0.5">Raflar arası çoklu beden transferi, fiziki sayım farkı düzeltme, raf kontrol ve minimum stok seviyeleri</p>
                     </div>
-                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                            <span>+ Raf Ekle (<span class="raf-toplam-badge">200</span>)</span>
+                        </button>
+                        <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
@@ -530,13 +536,6 @@ const VIEW_CIKIS = `
 `;
 
 function buildYoneticiView(user) {
-    const deleteBtn = canDeleteUrun(user)
-        ? `<button type="button" onclick="openUrunSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                <span>Ürün Sil</span>
-           </button>`
-        : '';
-
     const personelSection = canManagePersonel(user)
         ? `
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
@@ -582,12 +581,7 @@ function buildYoneticiView(user) {
                         </h2>
                         <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
-                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
-                            <span>+ Raf Ekle (<span class="raf-toplam-badge">200</span>)</span>
-                        </button>
-                        ${deleteBtn}
+                    <div class="flex items-center gap-2">
                         <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
                     </div>
                 </div>
