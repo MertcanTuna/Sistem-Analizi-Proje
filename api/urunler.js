@@ -186,7 +186,7 @@ module.exports = async function handler(req, res) {
             if (yetimTalepIds.length > 0) {
                 await sbDelete('onay_talepleri', `id=${pgInInts(yetimTalepIds)}`);
             }
-            await sbDelete('stok_hareketleri', `urun_id=${pgInInts(ids)}`);
+            // stok_hareketleri silinmez: geçmiş korunur (urun_id otomatik NULL olur, ürün kodu/adı kayıtta kalır)
             await sbDelete('urunler', `id=${pgInInts(ids)}`);
             return sendJson(res, 200, { ok: true, deletedCount: ids.length });
         }

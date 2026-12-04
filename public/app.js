@@ -207,6 +207,40 @@ function formatTarihSaat(dateObj = new Date()) {
     return `${gun}.${ay}.${yil} ${saat}:${dakika}`;
 }
 
+// Talep başlığını ayrıştır: "Fabrika Tedarik (Açan Kişi): Not | Giriş Tamamlandı: Yapan Kişi"
+function parseTalepBaslik(baslik) {
+    const parcalar = String(baslik || '').split(' | ');
+    const ana = parcalar[0] || '';
+    const m = ana.match(/^(.*?)\s*\(([^)]+)\):\s*(.*)$/);
+    let acan = '';
+    let aciklama = ana;
+    if (m) {
+        acan = m[2].trim();
+        aciklama = m[3].trim();
+    }
+    let yapan = '';
+    let yapanEtiket = '';
+    parcalar.slice(1).forEach(p => {
+        const i = p.indexOf(':');
+        if (i > 0) {
+            yapanEtiket = p.slice(0, i).trim();
+            yapan = p.slice(i + 1).trim();
+        }
+    });
+    return { acan, aciklama, yapan, yapanEtiket };
+}
+
+function gunBasligi(ts) {
+    const d = new Date(ts);
+    if (!ts || isNaN(d.getTime())) return 'Tarih yok';
+    const baslangic = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const fark = Math.round((baslangic(new Date()) - baslangic(d)) / 86400000);
+    const tam = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    if (fark === 0) return `Bugün (${tam})`;
+    if (fark === 1) return `Dün (${tam})`;
+    return tam;
+}
+
 // ==========================================
 // 4. SUNUCUDAN CANLI VERİ SENKRONİZASYONU (YALNIZCA OTURUM AÇIKKEN)
 // ==========================================
@@ -245,6 +279,7 @@ async function syncFromServer(forceRender = false) {
             if (h.islem_turu === 'GIRIS') {
                 girisler.push({
                     saat: zaman,
+                    ts: new Date(h.created_at || Date.now()).getTime(),
                     urunKodu: kod,
                     urunAdi: ad,
                     miktar: Number(h.miktar) || 0,
@@ -299,7 +334,8 @@ async function syncFromServer(forceRender = false) {
                 miktar: Number(t.miktar) || 0,
                 durum: t.durum,
                 tarih: formatTarihSaat(t.created_at || new Date()),
-                islemTarihi: t.islem_tarihi ? formatTarihSaat(t.islem_tarihi) : null
+                islemTarihi: t.islem_tarihi ? formatTarihSaat(t.islem_tarihi) : null,
+                sortTs: new Date(t.islem_tarihi || t.created_at || 0).getTime() || 0
             }));
 
         if (currentUser) refreshAllUI(!forceRender ? true : true);
@@ -1207,14 +1243,32 @@ function renderBekleyenGirisler() {
             <h5 class="font-bold text-slate-800">${escapeHtml(t.urun)}</h5>
             <div class="flex items-center justify-between gap-2 pt-0.5">
                 <p class="text-slate-600">Giriş Adedi: <strong class="text-emerald-700 font-black">+${Number(t.miktar)} Adet</strong> <span class="text-slate-400 font-mono">(${escapeHtml(hedefRaf)})</span></p>
-                <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
-                    ${bitti ? '✔ Giriş Tamamlandı' : '⏳ Giriş Bekliyor'}
-                </span>
+                <div class="flex items-center gap-1 shrink-0">
+                    ${!bitti && currentAllowedViews.includes('yonetici') ? `<button type="button" onclick="iptalGirisEmri(${Number(t.id)})" class="font-bold text-[10px] px-2 py-0.5 rounded bg-red-100 text-red-700 hover:bg-red-200">✖ İptal</button>` : ''}
+                    <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
+                        ${bitti ? '✔ Giriş Tamamlandı' : '⏳ Giriş Bekliyor'}
+                    </span>
+                </div>
             </div>
         </div>`;
     };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+}
+
+async function iptalGirisEmri(id) {
+    const talep = APP_STATE.onayTalepleri.find(t => t.id === id);
+    if (!confirm(`Bu giriş emri iptal edilsin mi?\n\n${talep ? talep.urun + ' (+' + talep.miktar + ' adet)' : '#' + id}`)) return;
+    try {
+        await apiFetch('/api/talepler', {
+            method: 'PATCH',
+            body: { id, action: 'iptal_giris_emri' }
+        });
+        await syncFromServer(true);
+        showToast('Giriş emri iptal edildi.', 'info');
+    } catch (err) {
+        showToast(`İptal Hatası: ${err.message}`, 'error');
+    }
 }
 
 function girisSepettenSil(urunId) {
@@ -2116,48 +2170,96 @@ function renderOnayTalepleri() {
 
     const gecmisEl = document.getElementById('onay-gecmis-listesi');
     if (gecmisEl) {
-        const gecmis = APP_STATE.onayTalepleri.filter(t => t.durum !== 'BEKLEMEDE' || t.tip === 'FABRIKA_TALEBI');
-        if (gecmis.length === 0) {
+        const gecmis = APP_STATE.onayTalepleri.filter(t => t.durum !== 'BEKLEMEDE' || t.tip === 'FABRIKA_TALEBI')
+            .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+
+        const kartlar = gecmis.map(t => {
+            let badgeClass = 'bg-slate-100 text-slate-700';
+            let durumText = t.durum;
+            if (t.tip === 'FABRIKA_TALEBI') {
+                if (t.durum === 'TAMAMLANDI') {
+                    badgeClass = 'bg-emerald-600 text-white shadow-sm';
+                    durumText = '✔ GİRİŞ TAMAMLANDI';
+                } else {
+                    badgeClass = 'bg-indigo-100 text-indigo-800';
+                    durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';
+                }
+            } else if (t.durum === 'ONAYLANDI') {
+                badgeClass = 'bg-blue-100 text-blue-700';
+                durumText = 'ONAYLANDI • SEVK BEKLİYOR';
+            } else if (t.durum === 'REDDEDILDI') {
+                badgeClass = 'bg-rose-100 text-rose-700';
+                durumText = 'REDDEDİLDİ';
+            } else if (t.durum === 'TAMAMLANDI') {
+                badgeClass = 'bg-teal-100 text-teal-800';
+                durumText = '✔ SEVK EDİLDİ';
+            }
+
+            const b = parseTalepBaslik(t.baslik);
+            const tamTarihSaat = t.islemTarihi || t.tarih || '-';
+            const kisiler = [];
+            if (b.yapan) {
+                kisiler.push(`<span title="${escapeHtml(b.yapanEtiket)}">👤 <strong class="text-slate-800">${escapeHtml(b.yapan)}</strong> <span class="text-slate-500">(${escapeHtml(b.yapanEtiket)})</span></span>`);
+            }
+            if (b.acan && b.acan !== b.yapan) {
+                kisiler.push(`<span>${b.yapan ? '• Talebi açan:' : '👤 Talebi açan:'} <strong class="text-slate-700">${escapeHtml(b.acan)}</strong></span>`);
+            }
+
+            return {
+                ts: t.sortTs,
+                html: `
+                <div class="p-2.5 rounded-lg border ${t.tip === 'FABRIKA_TALEBI' && t.durum === 'TAMAMLANDI' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/70'} flex flex-col gap-1">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 text-xs">
+                            <span class="font-semibold text-slate-800">${escapeHtml(t.urun)}</span>
+                            <span class="text-slate-500 font-bold"> · ${Number(t.miktar)} ad.</span>
+                        </div>
+                        <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded ${badgeClass}">${escapeHtml(durumText)}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                        <span class="font-mono font-bold text-slate-800">🕒 ${escapeHtml(tamTarihSaat)}</span>
+                        ${kisiler.join(' ')}
+                    </div>
+                    ${b.aciklama ? `<div class="text-[11px] text-slate-500 break-words">📝 ${escapeHtml(b.aciklama)}</div>` : ''}
+                </div>`
+            };
+        });
+
+        // Fiili stok girişleri (mal kabul hareketleri) de geçmişte en üstte görünsün
+        (APP_STATE.girisHareketleri || []).forEach(h => {
+            kartlar.push({
+                ts: h.ts,
+                html: `
+                <div class="p-2.5 rounded-lg border border-teal-200 bg-teal-50/60 flex flex-col gap-1">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 text-xs">
+                            <span class="font-semibold text-slate-800">${escapeHtml(h.urunKodu)} - ${escapeHtml(h.urunAdi)}</span>
+                            <span class="text-slate-500 font-bold"> · +${Number(h.miktar)} ad.</span>
+                        </div>
+                        <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded bg-teal-600 text-white">📦 STOK GİRİŞİ YAPILDI</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                        <span class="font-mono font-bold text-slate-800">🕒 ${escapeHtml(h.saat)}</span>
+                        <span>👤 <strong class="text-slate-800">${escapeHtml(h.personel)}</strong></span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 break-words">📝 Kaynak: ${escapeHtml(h.tedarikci)} • Raf: ${escapeHtml(h.raf)}</div>
+                </div>`
+            });
+        });
+
+        kartlar.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+        if (kartlar.length === 0) {
             gecmisEl.innerHTML = '<p class="text-[11px] text-slate-400 italic py-2">Henüz sonuçlanan veya gönderilen bir tedarik işlemi yok.</p>';
         } else {
-            gecmisEl.innerHTML = gecmis.map(t => {
-                let badgeClass = 'bg-slate-100 text-slate-700';
-                let durumText = t.durum;
-                if (t.tip === 'FABRIKA_TALEBI') {
-                    if (t.durum === 'TAMAMLANDI') {
-                        badgeClass = 'bg-emerald-600 text-white shadow-sm';
-                        durumText = '✓ GİRİŞ TAMAMLANDI';
-                    } else {
-                        badgeClass = 'bg-indigo-100 text-indigo-800';
-                        durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';
-                    }
-                } else if (t.durum === 'ONAYLANDI') {
-                    badgeClass = 'bg-blue-100 text-blue-700';
-                    durumText = 'ONAYLANDI • SEVK BEKLİYOR';
-                } else if (t.durum === 'REDDEDILDI') {
-                    badgeClass = 'bg-rose-100 text-rose-700';
-                    durumText = 'REDDEDİLDİ';
-                } else if (t.durum === 'TAMAMLANDI') {
-                    badgeClass = 'bg-teal-100 text-teal-800';
-                    durumText = '✓ SEVK EDİLDİ';
-                }
-
-                return `
-                    <div class="p-2 rounded-lg border ${t.tip === 'FABRIKA_TALEBI' && t.durum === 'TAMAMLANDI' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-100 bg-slate-50/70'} flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <div class="truncate">
-                                <span class="font-semibold text-slate-700">${escapeHtml(t.urun)}</span>
-                                <span class="text-slate-500 font-bold"> (${Number(t.miktar)} ad.)</span>
-                            </div>
-                            <div class="text-[10px] text-slate-500 truncate">
-                                ${escapeHtml(t.baslik || '')} &bull; <span class="font-mono">${escapeHtml(t.islemTarihi || t.tarih)}</span>
-                            </div>
-                        </div>
-                        <span class="shrink-0 font-bold text-[10px] px-2 py-0.5 rounded ${badgeClass}">
-                            ${escapeHtml(durumText)}
-                        </span>
-                    </div>
-                `;
+            let sonGun = '';
+            gecmisEl.innerHTML = kartlar.map(k => {
+                const gun = gunBasligi(k.ts);
+                const baslik = gun !== sonGun
+                    ? `<div class="sticky top-0 z-10 bg-white/95 backdrop-blur text-[10px] font-black uppercase tracking-wider text-indigo-700 pt-2 pb-1 border-b border-indigo-100">── ${escapeHtml(gun)} ──</div>`
+                    : '';
+                sonGun = gun;
+                return baslik + k.html;
             }).join('');
         }
     }
@@ -2993,7 +3095,13 @@ function showToast(message, type = 'info') {
     }
 
     function ensureInstance(sel) {
-        if (!sel || instances.has(sel.id)) return instances.get(sel?.id) || null;
+        if (!sel) return null;
+        const existing = instances.get(sel.id);
+        if (existing) {
+            // Ekran şablonu yeniden yüklendiyse (yeni <select>) eski, DOM'dan kopmuş örneği at
+            if (existing.sel === sel && existing.wrap.isConnected) return existing;
+            instances.delete(sel.id);
+        }
         if (sel.dataset.searchableMounted === '1') return null;
 
         sel.dataset.searchableMounted = '1';

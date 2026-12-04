@@ -20,6 +20,19 @@ const {
     parsePositiveInt
 } = require('./_lib/domain');
 
+async function insertStokHareketleri(rows) {
+    try {
+        return await sbInsert('stok_hareketleri', rows, { returning: false });
+    } catch (err) {
+        const msg = String((err && (err.message || err.details)) || '');
+        if (/onceki_stok|sonraki_stok|PGRST204/i.test(msg)) {
+            const fallbackRows = rows.map(({ onceki_stok, sonraki_stok, ...rest }) => rest);
+            return await sbInsert('stok_hareketleri', fallbackRows, { returning: false });
+        }
+        throw err;
+    }
+}
+
 module.exports = async function handler(req, res) {
     try {
         if ((req.method || 'GET').toUpperCase() !== 'POST') {
@@ -90,13 +103,15 @@ module.exports = async function handler(req, res) {
                     islem_turu: 'GIRIS',
                     miktar: it.adet,
                     kaynak_tedarikci: tedarikciYazi,
+                    onceki_stok: Number(u.mevcut_stok) || 0,
+                    sonraki_stok: yeniStok,
                     hedef_raf: raf,
                     personel: personelAd
                 });
             });
 
             if (dbHareketler.length > 0) {
-                ops.push(sbInsert('stok_hareketleri', dbHareketler, { returning: false }));
+                ops.push(insertStokHareketleri(dbHareketler));
             }
 
             eslesme.hepsi.forEach(t => {
@@ -329,12 +344,14 @@ module.exports = async function handler(req, res) {
                     urun_id: u.id,
                     islem_turu: 'SAYIM_DUZELTME',
                     miktar: fark,
+                    onceki_stok: Number(u.mevcut_stok) || 0,
+                    sonraki_stok: it.fizikiAdet,
                     aciklama: gerekce,
                     personel: personelAd
                 });
             }
 
-            ops.push(sbInsert('stok_hareketleri', dbHareketler, { returning: false }));
+            ops.push(insertStokHareketleri(dbHareketler));
             await Promise.all(ops);
 
             return sendJson(res, 200, { ok: true, updatedCount: items.length });
@@ -398,17 +415,20 @@ module.exports = async function handler(req, res) {
                     urun_id: u.id,
                     islem_turu: 'CIKIS',
                     miktar: it.adet,
+                    onceki_stok: Number(u.mevcut_stok) || 0,
+                    sonraki_stok: yeniStok,
                     hedef_magaza: magazaYazi,
                     hedef_raf: u.raf_konumu,
                     personel: personelAd
                 });
             });
 
-            ops.push(sbInsert('stok_hareketleri', dbHareketler, { returning: false }));
+            ops.push(insertStokHareketleri(dbHareketler));
             eslesme.hepsi.forEach(t => {
                 ops.push(
                     sbUpdate('onay_talepleri', `id=${pgEq(t.id)}`, {
                         durum: 'TAMAMLANDI',
+                        baslik: `${String(t.baslik || '')} | Sevkiyatı Yapan: ${user.ad}`,
                         islem_tarihi: nowIso
                     })
                 );

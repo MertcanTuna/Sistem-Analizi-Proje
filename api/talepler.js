@@ -194,15 +194,40 @@ module.exports = async function handler(req, res) {
             const id = parsePositiveInt(body.id, { min: 1 });
             const action = String(body.action || '').trim().toLowerCase();
             if (id === null) return sendJson(res, 400, { error: 'Geçersiz talep ID.' });
+            if (action === 'iptal_giris_emri') {
+                // Yanlışlıkla açılmış / fazla fabrika tedarik emrini iptal et (silmez, durum REDDEDILDI olur)
+                const emir = await sbSelect(
+                    'onay_talepleri',
+                    `select=id,baslik,durum&id=${pgEq(id)}&tip=${pgEq('FABRIKA_TALEBI')}`
+                );
+                const e = Array.isArray(emir) ? emir[0] : null;
+                if (!e || (e.durum !== 'ONAYLANDI' && e.durum !== 'ILETILDI')) {
+                    return sendJson(res, 404, { error: 'Bekleyen giriş emri bulunamadı veya zaten işleme alınmış.' });
+                }
+                const iptalBaslik = sanitizeText(`${String(e.baslik || '')} | İptal Eden: ${user.ad}`, 400);
+                const iptal = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(id)}&durum=in.(ONAYLANDI,ILETILDI)`,
+                    { durum: 'REDDEDILDI', baslik: iptalBaslik, islem_tarihi: new Date().toISOString() },
+                    { returning: true }
+                );
+                if (!Array.isArray(iptal) || iptal.length === 0) {
+                    return sendJson(res, 404, { error: 'Giriş emri zaten işleme alınmış.' });
+                }
+                return sendJson(res, 200, { ok: true, talep: iptal[0] });
+            }
             if (action !== 'onayla' && action !== 'reddet') {
                 return sendJson(res, 400, { error: 'Geçersiz onay işlemi.' });
             }
 
             const yeniDurum = action === 'onayla' ? 'ONAYLANDI' : 'REDDEDILDI';
+            const mevcut = await sbSelect('onay_talepleri', `select=baslik&id=${pgEq(id)}&durum=${pgEq('BEKLEMEDE')}`);
+            const temelBaslik = Array.isArray(mevcut) && mevcut[0] ? String(mevcut[0].baslik || '') : '';
+            const yeniBaslik = `${temelBaslik} | ${action === 'onayla' ? 'Onaylayan' : 'Reddeden'}: ${user.ad}`;
             const updated = await sbUpdate(
                 'onay_talepleri',
                 `id=${pgEq(id)}&durum=${pgEq('BEKLEMEDE')}`,
-                { durum: yeniDurum, islem_tarihi: new Date().toISOString() },
+                { durum: yeniDurum, baslik: yeniBaslik, islem_tarihi: new Date().toISOString() },
                 { returning: true }
             );
             if (!Array.isArray(updated) || updated.length === 0) {
