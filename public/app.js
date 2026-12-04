@@ -78,11 +78,143 @@ async function apiFetch(path, { method = 'GET', body = undefined, suppressAuthRe
 }
 
 // ==========================================
-// 2. BELLEK İÇİ DURUM (LocalStorage/SessionStorage KULLANILMAZ)
+// 2. BELLEK İÇİ DURUM & 200 RAF KODLAMA MANTIĞI
 // ==========================================
+const VARSAYILAN_RAF_BLOKLARI = ['A', 'B', 'C', 'D'];
+const KORIDOR_PER_BLOK_CLIENT = 5;
+const GOZ_PER_KORIDOR_CLIENT = 10;
+const RAF_BLOK_ETIKETLERI = {
+    A: 'A Blok (Kadın)',
+    B: 'B Blok (Erkek)',
+    C: 'C Blok (Çocuk)',
+    D: 'D Blok (Bebek)'
+};
+
+function getBlokEtiketiClient(blok) {
+    const b = String(blok || '').trim().toUpperCase();
+    if (!b) return 'Depo Bloğu';
+    return RAF_BLOK_ETIKETLERI[b] || `${b} Blok (Ek Depo)`;
+}
+
+function formatRafKoduClient(blok, koridor, goz) {
+    return `${String(blok).trim().toUpperCase()}-${String(Number(koridor)).padStart(2, '0')}-${String(Number(goz)).padStart(2, '0')}`;
+}
+
+function parseRafKoduClient(kod) {
+    const clean = String(kod || '').trim().toUpperCase();
+    const m = clean.match(/^([A-Z]{1,2})-(\d{2,3})-(\d{2,3})$/);
+    if (!m) return null;
+    return {
+        kod: clean,
+        blok: m[1],
+        koridor: parseInt(m[2], 10),
+        goz: parseInt(m[3], 10)
+    };
+}
+
+function compareRafKoduClient(a, b) {
+    const pa = parseRafKoduClient(a);
+    const pb = parseRafKoduClient(b);
+    if (pa && pb) {
+        if (pa.blok.length !== pb.blok.length) return pa.blok.length - pb.blok.length;
+        const blkCmp = pa.blok.localeCompare(pb.blok, 'en');
+        if (blkCmp !== 0) return blkCmp;
+        if (pa.koridor !== pb.koridor) return pa.koridor - pb.koridor;
+        return pa.goz - pb.goz;
+    }
+    if (pa) return -1;
+    if (pb) return 1;
+    return String(a || '').localeCompare(String(b || ''), 'tr', { numeric: true });
+}
+
+function indexToBlokHarfiClient(idx) {
+    let n = idx;
+    let out = '';
+    while (n >= 0) {
+        out = String.fromCharCode(65 + (n % 26)) + out;
+        n = Math.floor(n / 26) - 1;
+    }
+    return out;
+}
+
+function getDefault200ShelvesClient() {
+    const list = [];
+    for (const blk of VARSAYILAN_RAF_BLOKLARI) {
+        for (let k = 1; k <= KORIDOR_PER_BLOK_CLIENT; k++) {
+            for (let g = 1; g <= GOZ_PER_KORIDOR_CLIENT; g++) {
+                list.push(formatRafKoduClient(blk, k, g));
+            }
+        }
+    }
+    return list;
+}
+
+function generateNextShelfCodesClient(existingIterable, { blok = 'AUTO', adet = 1 } = {}) {
+    const count = Math.max(1, Math.min(50, Number(adet) || 1));
+    const existing = new Set([...(existingIterable || [])].map(s => String(s || '').trim().toUpperCase()).filter(Boolean));
+    const added = [];
+    const targetBlok = String(blok || 'AUTO').trim().toUpperCase();
+
+    if (targetBlok && targetBlok !== 'AUTO' && /^[A-Z]{1,2}$/.test(targetBlok)) {
+        for (let k = 1; k <= 999 && added.length < count; k++) {
+            for (let g = 1; g <= GOZ_PER_KORIDOR_CLIENT && added.length < count; g++) {
+                const kod = formatRafKoduClient(targetBlok, k, g);
+                if (!existing.has(kod)) {
+                    existing.add(kod);
+                    added.push(kod);
+                }
+            }
+        }
+        return added;
+    }
+
+    for (let bIdx = 0; bIdx < 702 && added.length < count; bIdx++) {
+        const blk = indexToBlokHarfiClient(bIdx);
+        for (let k = 1; k <= KORIDOR_PER_BLOK_CLIENT && added.length < count; k++) {
+            for (let g = 1; g <= GOZ_PER_KORIDOR_CLIENT && added.length < count; g++) {
+                const kod = formatRafKoduClient(blk, k, g);
+                if (!existing.has(kod)) {
+                    existing.add(kod);
+                    added.push(kod);
+                }
+            }
+        }
+    }
+    return added;
+}
+
+function normalizeRafListesi(raflar, urunler = []) {
+    const base = Array.isArray(raflar) && raflar.length > 0 ? raflar : getDefault200ShelvesClient();
+    const set = new Set(base.map(r => String(r || '').trim().toUpperCase()).filter(r => r && r !== 'BOŞTA'));
+    for (const r of getDefault200ShelvesClient()) set.add(r);
+    for (const u of urunler || []) {
+        const rk = String(u?.raf_konumu || '').trim().toUpperCase();
+        if (rk && rk !== 'BOŞTA') set.add(rk);
+    }
+    return [...set].sort(compareRafKoduClient);
+}
+
+function getTumRaflar() {
+    return Array.isArray(APP_STATE.raflar) && APP_STATE.raflar.length > 0
+        ? APP_STATE.raflar
+        : getDefault200ShelvesClient();
+}
+
+function getRafDolulukHaritasi() {
+    const map = new Map();
+    (APP_STATE.urunler || []).forEach(u => {
+        const rk = String(u.raf_konumu || '').trim().toUpperCase();
+        if (!rk || rk === 'BOŞTA') return;
+        if (!map.has(rk)) map.set(rk, []);
+        map.get(rk).push(u);
+    });
+    return map;
+}
+
 function createEmptyState() {
     return {
         urunler: [],
+        raflar: getDefault200ShelvesClient(),
         personeller: [],
         girisHareketleri: [],
         cikisHareketleri: [],
@@ -262,6 +394,7 @@ async function syncFromServer(forceRender = false) {
         }
 
         APP_STATE.urunler = normalizeUrunListesi(res.urunler);
+        APP_STATE.raflar = normalizeRafListesi(res.raflar, APP_STATE.urunler);
         APP_STATE.personeller = Array.isArray(res.personeller) ? res.personeller : [];
 
         const urunMap = new Map(APP_STATE.urunler.map(u => [u.id, u]));
@@ -325,7 +458,7 @@ async function syncFromServer(forceRender = false) {
         APP_STATE.transferHareketleri = transferler;
 
         APP_STATE.onayTalepleri = (res.onayTalepleri || [])
-            .filter(t => !isLegacyOrOrphanTalepClient(t))
+            .filter(t => t.tip !== 'RAF_TANIMI' && !isLegacyOrOrphanTalepClient(t))
             .map(t => ({
                 id: Number(t.id),
                 tip: t.tip,
@@ -426,6 +559,7 @@ function clearProtectedSessionUI() {
 
     const yuModal = document.getElementById('yu-modal');
     if (yuModal) yuModal.remove();
+    window.closeGlobalRafPopover?.();
 
     showLoginScreen();
 }
@@ -526,12 +660,18 @@ function resetAllUserSessionUI() {
     });
 
     [
-        'giris-log-arama', 'giris-log-tarih', 'giris-log-depo', 'raf-filtre-input', 'min-stok-arama-input',
-        'giris-kaynak-tedarikci', 'transfer-hedef-raf', 'sayim-aciklama',
+        'giris-log-arama', 'giris-log-tarih', 'giris-log-depo', 'raf-filtre-input', 'raf-blok-filtre', 'min-stok-arama-input',
+        'giris-kaynak-tedarikci', 'transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'sayim-aciklama',
         'giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select', 'tedarik-ana-urun-select'
     ].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
+    });
+    const rafDurumEl = document.getElementById('raf-durum-filtre');
+    if (rafDurumEl) rafDurumEl.value = 'tumu';
+    ['transfer-raf-durum', 'yerlestir-raf-durum', 'degistir-raf-durum'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '';
     });
     ['raf-sadece-bosta-filtre', 'min-stok-kritik-filtre'].forEach(id => {
         const el = document.getElementById(id);
@@ -542,16 +682,18 @@ function resetAllUserSessionUI() {
         switchKontrolTab('transfer');
     }
 
-    ['modal-beden-secim', 'modal-urun-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir'].forEach(id => {
+    ['modal-beden-secim', 'modal-urun-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir', 'modal-raf-degistir', 'modal-raf-ekle'].forEach(id => {
         document.getElementById(id)?.classList.add('hidden');
     });
     document.getElementById('yu-modal')?.classList.remove('yu-open');
+    window.closeGlobalRafPopover?.();
 
     renderGirisSepeti();
     renderCikisSepeti();
     renderTransferSecimOzeti();
     renderSayimSecimOzeti();
     window.refreshSearchableUrunDropdowns?.(true);
+    window.refreshSearchableRafDropdowns?.(true);
     window.scrollTo(0, 0);
 }
 
@@ -656,6 +798,7 @@ function setActiveView(viewId) {
 
 function refreshAllUI(preserveSelections = false) {
     renderDropdowns(preserveSelections);
+    renderRafSeciciler(preserveSelections);
     const aramaVal = document.getElementById('katalog-arama-input')?.value || '';
     if (aramaVal.trim()) searchKatalog();
     else renderKatalog();
@@ -977,9 +1120,9 @@ function openBedenModal(mode) {
             if (ex) { checked = true; val = ex.fizikiAdet; }
         }
 
-        const stokYetersiz = (mode === 'cikis' || mode === 'transfer') && u.mevcut_stok <= 0;
+        const stokYetersiz = mode === 'cikis' && u.mevcut_stok <= 0;
         const maxAttr = (mode === 'cikis' || mode === 'transfer') ? `max="${u.mevcut_stok}"` : '';
-        const minAttr = mode === 'sayim' ? 'min="0"' : 'min="1"';
+        const minAttr = (mode === 'sayim' || mode === 'transfer') ? 'min="0"' : 'min="1"';
         const placeholder = mode === 'sayim' ? `Sistem: ${u.mevcut_stok}` : (stokYetersiz ? 'Stok Yok' : 'Adet');
 
         return `
@@ -1129,12 +1272,22 @@ function confirmBedenModal() {
                 return;
             }
             secilenler.push({ urunId, fizikiAdet: val });
+        } else if (mode === 'transfer') {
+            if (isNaN(val) || val < 0) {
+                hataMesaji = `${u.beden} bedeni için geçerli transfer adedi giriniz (0 veya daha büyük)!`;
+                return;
+            }
+            if (val > u.mevcut_stok) {
+                hataMesaji = `${u.beden} bedeni için mevcut stok (${u.mevcut_stok} ad.) aşılamaz!`;
+                return;
+            }
+            secilenler.push({ urunId, adet: val });
         } else {
             if (isNaN(val) || val <= 0) {
                 hataMesaji = `${u.beden} bedeni için 0'dan büyük adet giriniz!`;
                 return;
             }
-            if ((mode === 'cikis' || mode === 'transfer') && val > u.mevcut_stok) {
+            if (mode === 'cikis' && val > u.mevcut_stok) {
                 hataMesaji = `${u.beden} bedeni için mevcut stok (${u.mevcut_stok} ad.) aşılamaz!`;
                 return;
             }
@@ -1420,12 +1573,37 @@ function renderTransferSecimOzeti() {
     }).join('');
 }
 
+function checkTransferRafDurumu() {
+    const raf = (document.getElementById('transfer-hedef-raf')?.value || '').trim().toUpperCase();
+    const durumEl = document.getElementById('transfer-raf-durum');
+    if (!durumEl) return;
+    if (!raf) { durumEl.innerHTML = ''; return; }
+    const seciliIdSet = new Set(transferSecimi.map(i => i.urunId));
+    const seciliAnaKodlar = new Set(
+        transferSecimi
+            .map(i => APP_STATE.urunler.find(x => x.id === i.urunId))
+            .filter(Boolean)
+            .map(u => getBaseUrunKodu(u))
+    );
+    const baskaUrunler = APP_STATE.urunler.filter(
+        u => !seciliIdSet.has(u.id) && u.raf_konumu === raf && !seciliAnaKodlar.has(getBaseUrunKodu(u))
+    );
+    if (baskaUrunler.length === 0) {
+        durumEl.innerHTML = `<span class="text-emerald-700">✅ ${escapeHtml(raf)} rafı uygun / boş.</span>`;
+    } else {
+        durumEl.innerHTML = `<span class="text-amber-700">⚠️ ${escapeHtml(raf)} rafında ${baskaUrunler.length} beden ürün var (${escapeHtml(getBaseUrunKodu(baskaUrunler[0]))}). Transfer edilirse onlar BOŞTA durumuna çıkar.</span>`;
+    }
+}
+
 async function handleRafTransfer(e) {
     e.preventDefault();
     if (transferSecimi.length === 0) return showToast('HATA: Transfer edilecek en az 1 beden seçiniz!', 'error');
 
     const hedefRaf = (document.getElementById('transfer-hedef-raf')?.value || '').trim().toUpperCase();
-    if (!hedefRaf || hedefRaf === 'BOŞTA') return showToast('HATA: Geçerli bir hedef raf konumunu giriniz!', 'error');
+    if (!hedefRaf || hedefRaf === 'BOŞTA') return showToast('HATA: Lütfen mevcut raflardan bir hedef raf seçiniz!', 'error');
+    if (!getTumRaflar().includes(hedefRaf)) {
+        return showToast('HATA: Seçilen raf sistemde kayıtlı değil! Mevcut raflardan seçin veya "+ Raf Ekle" ile raf ekleyin.', 'error');
+    }
 
     const seciliAnaKodlar = new Set();
     for (const item of transferSecimi) {
@@ -1468,6 +1646,8 @@ async function handleRafTransfer(e) {
 
         transferSecimi = [];
         e.target.reset();
+        const durumEl = document.getElementById('transfer-raf-durum');
+        if (durumEl) durumEl.innerHTML = '';
         await syncFromServer(true);
 
         if (res.displacedCount > 0) {
@@ -1557,22 +1737,16 @@ function renderBostaUrunler() {
     window.lucide?.createIcons();
 }
 
-function getOnerilenBosRaflar(adet = 8) {
+function getOnerilenBosRaflar(adet = 8, tercihBlok = '') {
     const doluRaflar = new Set(APP_STATE.urunler.map(u => (u.raf_konumu || '').toUpperCase()));
-    const adaylar = [];
-    const bloklar = ['A', 'B', 'C', 'D', 'E', 'F'];
-    for (const blk of bloklar) {
-        for (let koridor = 1; koridor <= 5; koridor++) {
-            for (let goz = 1; goz <= 6; goz++) {
-                const kod = `${blk}-${String(koridor).padStart(2, '0')}-${String(goz).padStart(2, '0')}`;
-                if (!doluRaflar.has(kod)) {
-                    adaylar.push(kod);
-                    if (adaylar.length >= adet) return adaylar;
-                }
-            }
-        }
+    const tumRaflar = getTumRaflar();
+    const boslar = tumRaflar.filter(kod => !doluRaflar.has(kod));
+    if (tercihBlok) {
+        const oncelikli = boslar.filter(k => k.startsWith(`${tercihBlok}-`));
+        const diger = boslar.filter(k => !k.startsWith(`${tercihBlok}-`));
+        return [...oncelikli, ...diger].slice(0, adet);
     }
-    return adaylar;
+    return boslar.slice(0, adet);
 }
 
 function openRafYerlestirModal(selectedTarget = null) {
@@ -1614,19 +1788,25 @@ function openRafYerlestirModal(selectedTarget = null) {
         }
     }
 
+    renderRafSeciciler(false);
     const rafInput = document.getElementById('yerlestir-hedef-raf');
-    if (rafInput) rafInput.value = '';
+    if (rafInput) {
+        rafInput.value = '';
+        rafInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     const durumEl = document.getElementById('yerlestir-raf-durum');
     if (durumEl) durumEl.innerHTML = '';
 
     const bosRaflarEl = document.getElementById('yerlestir-bos-raflar');
     if (bosRaflarEl) {
         const boslar = getOnerilenBosRaflar(8);
-        bosRaflarEl.innerHTML = boslar.map(r => `
-            <button type="button" onclick="selectOneriBosRaf('${escapeJsAttr(r)}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-mono font-bold text-[11px] transition">
-                ${escapeHtml(r)}
-            </button>
-        `).join('');
+        bosRaflarEl.innerHTML = boslar.length > 0
+            ? boslar.map(r => `
+                <button type="button" onclick="selectOneriBosRaf('${escapeJsAttr(r)}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-mono font-bold text-[11px] transition">
+                    ${escapeHtml(r)}
+                </button>
+            `).join('')
+            : '<span class="text-[11px] text-amber-700">Boş raf kalmadı. "+ Raf Ekle" butonuyla yeni raf ekleyebilirsiniz.</span>';
     }
 
     document.getElementById('modal-raf-yerlestir')?.classList.remove('hidden');
@@ -1641,7 +1821,318 @@ function selectOneriBosRaf(rafKodu) {
     const input = document.getElementById('yerlestir-hedef-raf');
     if (input) {
         input.value = rafKodu;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
         checkYerlestirRafDurumu();
+    }
+}
+
+// ==========================================
+// SİSTEME YENİ RAF EKLEME & HIZLI RAF DEĞİŞTİRME MODALLARI
+// ==========================================
+let rafEkleHedefSelectId = null;
+
+function openRafEkleModal(targetSelectId = null) {
+    const modal = document.getElementById('modal-raf-ekle');
+    if (!modal) {
+        return showToast('YETKİ HATASI: Yeni raf ekleme yetkiniz bulunmuyor!', 'error');
+    }
+    rafEkleHedefSelectId = targetSelectId || null;
+    window.closeGlobalRafPopover?.();
+
+    const tumRaflar = getTumRaflar();
+    const doluluk = getRafDolulukHaritasi();
+    const doluSayisi = [...doluluk.keys()].filter(k => tumRaflar.includes(k)).length;
+    const bosSayisi = Math.max(0, tumRaflar.length - doluSayisi);
+
+    const ozetEl = document.getElementById('raf-ekle-mevcut-ozet');
+    if (ozetEl) {
+        ozetEl.textContent = `Mevcut: ${tumRaflar.length} Raf (${bosSayisi} Boş / ${doluSayisi} Dolu)`;
+    }
+
+    const blokSel = document.getElementById('raf-ekle-blok');
+    if (blokSel) {
+        const mevcutBloklar = [...new Set([
+            ...VARSAYILAN_RAF_BLOKLARI,
+            ...tumRaflar.map(r => parseRafKoduClient(r)?.blok).filter(Boolean)
+        ])];
+        blokSel.innerHTML =
+            `<option value="AUTO">Otomatik Sıradaki Blok Düzeni (Önerilen — 5×10 kuralıyla sıradaki raf)</option>` +
+            mevcutBloklar.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(getBlokEtiketiClient(b))} — Bloğa ek koridor/raf ekle</option>`).join('');
+        blokSel.value = 'AUTO';
+    }
+
+    const adetInput = document.getElementById('raf-ekle-adet');
+    if (adetInput) adetInput.value = '1';
+
+    updateRafEkleOnizleme();
+    modal.classList.remove('hidden');
+    window.lucide?.createIcons();
+}
+
+function closeRafEkleModal() {
+    document.getElementById('modal-raf-ekle')?.classList.add('hidden');
+    rafEkleHedefSelectId = null;
+}
+
+function setRafEkleAdet(adet) {
+    const input = document.getElementById('raf-ekle-adet');
+    if (input) {
+        input.value = String(adet);
+        updateRafEkleOnizleme();
+    }
+}
+
+function updateRafEkleOnizleme() {
+    const onizlemeEl = document.getElementById('raf-ekle-onizleme');
+    if (!onizlemeEl) return;
+    const blok = document.getElementById('raf-ekle-blok')?.value || 'AUTO';
+    const rawAdet = parseInt(document.getElementById('raf-ekle-adet')?.value || '1', 10);
+    const adet = isNaN(rawAdet) ? 1 : Math.max(1, Math.min(50, rawAdet));
+
+    const uretilen = generateNextShelfCodesClient(getTumRaflar(), { blok, adet });
+    const gosterilen = uretilen.slice(0, 12);
+    const kalan = uretilen.length - gosterilen.length;
+
+    onizlemeEl.innerHTML = gosterilen.map(kod =>
+        `<span class="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-mono font-bold text-[11px] shadow-sm">${escapeHtml(kod)}</span>`
+    ).join('') + (kalan > 0 ? `<span class="px-2 py-0.5 text-[11px] font-bold text-emerald-700">+${kalan} raf daha (Son: ${escapeHtml(uretilen[uretilen.length - 1])})</span>` : '');
+}
+
+async function handleYeniRafEkle(event) {
+    event.preventDefault();
+    const btn = document.getElementById('btn-raf-ekle-kaydet');
+    if (btn && btn.disabled) return;
+
+    const blok = document.getElementById('raf-ekle-blok')?.value || 'AUTO';
+    const adet = parseInt(document.getElementById('raf-ekle-adet')?.value || '1', 10);
+    if (isNaN(adet) || adet < 1 || adet > 50) {
+        return showToast('HATA: Eklenecek raf adedi 1 ile 50 arasında olmalıdır!', 'error');
+    }
+
+    const hedefSelectId = rafEkleHedefSelectId;
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await apiFetch('/api/raflar', {
+            method: 'POST',
+            body: { blok, adet }
+        });
+
+        const eklenenler = Array.isArray(res.added) ? res.added : [];
+        if (Array.isArray(res.raflar)) {
+            APP_STATE.raflar = normalizeRafListesi(res.raflar, APP_STATE.urunler);
+        }
+
+        closeRafEkleModal();
+        renderRafSeciciler(true);
+
+        if (hedefSelectId && eklenenler[0]) {
+            const sel = document.getElementById(hedefSelectId);
+            if (sel) {
+                sel.dataset.autoSuggested = '0';
+                sel.value = eklenenler[0];
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        await syncFromServer(true);
+
+        if (hedefSelectId && eklenenler[0]) {
+            const sel = document.getElementById(hedefSelectId);
+            if (sel && sel.value !== eklenenler[0]) {
+                sel.dataset.autoSuggested = '0';
+                sel.value = eklenenler[0];
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        const ilkSon = eklenenler.length === 1
+            ? eklenenler[0]
+            : `${eklenenler[0]} ... ${eklenenler[eklenenler.length - 1]}`;
+        showToast(
+            `YENİ RAF EKLENDİ: ${eklenenler.length} adet raf (${ilkSon}) sisteme kaydedildi. Toplam raf: ${APP_STATE.raflar.length}.`,
+            'success'
+        );
+    } catch (err) {
+        showToast(`Raf Ekleme Hatası: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+let aktifRafDegistirAnaKod = '';
+
+function openRafDegistirModal(anaKod, odakUrunId = null) {
+    const modal = document.getElementById('modal-raf-degistir');
+    if (!modal) {
+        return showToast('YETKİ HATASI: Ürün rafı değiştirme yetkiniz bulunmuyor!', 'error');
+    }
+
+    const cleanKod = getBaseUrunKodu(anaKod);
+    const varyantlar = getVaryantlarByAnaKod(cleanKod);
+    if (varyantlar.length === 0) {
+        return showToast('Seçilen ürüne ait kayıt bulunamadı.', 'error');
+    }
+
+    aktifRafDegistirAnaKod = cleanKod;
+    const mevcutRaflar = [...new Set(varyantlar.map(v => v.raf_konumu))];
+    const bilgiEl = document.getElementById('degistir-urun-bilgi');
+    if (bilgiEl) {
+        bilgiEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <span class="font-mono font-black text-godeer-blue text-sm">${escapeHtml(cleanKod)}</span>
+                    <span class="ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded bg-white border text-slate-600">${escapeHtml(varyantlar[0].kategori)}</span>
+                </div>
+                <span class="font-mono font-bold text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">Mevcut Raf: ${escapeHtml(mevcutRaflar.join(', '))}</span>
+            </div>
+            <p class="font-bold text-slate-800">${escapeHtml(getBaseUrunAdi(varyantlar[0]))}</p>
+        `;
+    }
+
+    const bedenEl = document.getElementById('degistir-beden-listesi');
+    if (bedenEl) {
+        bedenEl.innerHTML = varyantlar.map(v => `
+            <label class="flex items-center justify-between gap-1.5 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-amber-400">
+                <span class="flex items-center gap-1.5">
+                    <input type="checkbox" class="degistir-beden-chk rounded text-amber-600" data-urun-id="${v.id}" checked onchange="checkDegistirRafDurumu()">
+                    <strong class="text-slate-800">${escapeHtml(v.beden)}</strong>
+                </span>
+                <span class="text-[10px] font-mono text-slate-500">${v.mevcut_stok} ad.</span>
+            </label>
+        `).join('');
+    }
+
+    renderRafSeciciler(false);
+    const sel = document.getElementById('degistir-hedef-raf');
+    if (sel) {
+        sel.value = '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const durumEl = document.getElementById('degistir-raf-durum');
+    if (durumEl) durumEl.innerHTML = '';
+
+    modal.classList.remove('hidden');
+    window.lucide?.createIcons();
+}
+
+function closeRafDegistirModal() {
+    document.getElementById('modal-raf-degistir')?.classList.add('hidden');
+    aktifRafDegistirAnaKod = '';
+}
+
+function toggleRafDegistirBedenler(secili) {
+    document.querySelectorAll('.degistir-beden-chk').forEach(chk => {
+        chk.checked = secili;
+    });
+    checkDegistirRafDurumu();
+}
+
+function checkDegistirRafDurumu() {
+    const raf = (document.getElementById('degistir-hedef-raf')?.value || '').trim().toUpperCase();
+    const durumEl = document.getElementById('degistir-raf-durum');
+    if (!durumEl) return;
+    if (!raf) { durumEl.innerHTML = ''; return; }
+
+    const seciliIds = new Set(
+        [...document.querySelectorAll('.degistir-beden-chk:checked')].map(c => parseInt(c.dataset.urunId, 10))
+    );
+    const baskaUrunler = APP_STATE.urunler.filter(
+        u => !seciliIds.has(u.id) && u.raf_konumu === raf && getBaseUrunKodu(u) !== aktifRafDegistirAnaKod
+    );
+    if (baskaUrunler.length === 0) {
+        durumEl.innerHTML = `<span class="text-emerald-700">✅ ${escapeHtml(raf)} rafı boş / uygun, güvenle atayabilirsiniz.</span>`;
+    } else {
+        durumEl.innerHTML = `<span class="text-amber-700">⚠️ ${escapeHtml(raf)} rafında şu an ${baskaUrunler.length} beden ürün var (${escapeHtml(getBaseUrunKodu(baskaUrunler[0]))} - ${escapeHtml(getBaseUrunAdi(baskaUrunler[0]))}). Atarsanız onlar BOŞTA durumuna çıkar.</span>`;
+    }
+}
+
+async function handleHizliRafDegistir(event) {
+    event.preventDefault();
+    const btn = document.getElementById('btn-raf-degistir-kaydet');
+    if (btn && btn.disabled) return;
+
+    const hedefRaf = (document.getElementById('degistir-hedef-raf')?.value || '').trim().toUpperCase();
+    if (!hedefRaf || hedefRaf === 'BOŞTA') {
+        return showToast('HATA: Lütfen mevcut raflardan bir hedef raf seçiniz!', 'error');
+    }
+
+    const seciliIds = [...document.querySelectorAll('.degistir-beden-chk:checked')].map(c => parseInt(c.dataset.urunId, 10));
+    if (seciliIds.length === 0) {
+        return showToast('HATA: Rafı değiştirilecek en az 1 beden seçiniz!', 'error');
+    }
+
+    const seciliUrunler = APP_STATE.urunler.filter(u => seciliIds.includes(u.id) && u.raf_konumu !== hedefRaf);
+    if (seciliUrunler.length === 0) {
+        return showToast(`Seçilen bedenler zaten ${hedefRaf} rafında bulunuyor.`, 'warning');
+    }
+
+    const bostaOlanlar = seciliUrunler.filter(u => u.raf_konumu === 'BOŞTA');
+    const normalOlanlar = seciliUrunler.filter(u => u.raf_konumu !== 'BOŞTA');
+
+    const seciliIdSet = new Set(seciliUrunler.map(u => u.id));
+    const seciliAnaKodlar = new Set(seciliUrunler.map(u => getBaseUrunKodu(u)));
+    const raftakiBaskaUrunler = APP_STATE.urunler.filter(
+        x => !seciliIdSet.has(x.id) && x.raf_konumu === hedefRaf && !seciliAnaKodlar.has(getBaseUrunKodu(x))
+    );
+
+    let confirmDisplace = false;
+    if (raftakiBaskaUrunler.length > 0) {
+        const onay = window.confirm(
+            `DİKKAT: ${hedefRaf} rafında şu an ${raftakiBaskaUrunler.length} beden ürün bulunuyor (${getBaseUrunKodu(raftakiBaskaUrunler[0])} - ${getBaseUrunAdi(raftakiBaskaUrunler[0])}).\n\n` +
+            `Devam ederseniz mevcut ürünler "BOŞTA" durumuna çıkarılacaktır. Onaylıyor musunuz?`
+        );
+        if (!onay) return;
+        confirmDisplace = true;
+    }
+
+    if (btn) btn.disabled = true;
+    try {
+        let displacedCount = 0;
+        let firstDisplacedKod = null;
+
+        if (normalOlanlar.length > 0) {
+            const res = await apiFetch('/api/stok', {
+                method: 'POST',
+                body: {
+                    operation: 'transfer',
+                    hedefRaf,
+                    items: normalOlanlar.map(u => ({ urunId: u.id, adet: Number(u.mevcut_stok) || 0 })),
+                    confirmDisplace
+                }
+            });
+            displacedCount += Number(res.displacedCount) || 0;
+            if (res.firstDisplacedKod) firstDisplacedKod = res.firstDisplacedKod;
+        }
+
+        if (bostaOlanlar.length > 0) {
+            const resBosta = await apiFetch('/api/stok', {
+                method: 'POST',
+                body: {
+                    operation: 'bosta_yerlestir',
+                    ids: bostaOlanlar.map(u => u.id),
+                    yeniRaf: hedefRaf,
+                    confirmDisplace: true
+                }
+            });
+            displacedCount += Number(resBosta.displacedCount) || 0;
+        }
+
+        closeRafDegistirModal();
+        await syncFromServer(true);
+
+        if (displacedCount > 0) {
+            showToast(`RAF DEĞİŞTİRİLDİ! ${hedefRaf} rafındaki önceki ürün BOŞTA durumuna alındı.`, 'warning');
+            openRafYerlestirModal(firstDisplacedKod || null);
+        } else {
+            showToast(`RAF GÜNCELLENDİ: ${aktifRafDegistirAnaKod || 'Ürün'} (${seciliUrunler.length} beden) -> ${hedefRaf} rafına atandı.`, 'success');
+        }
+    } catch (err) {
+        showToast(`Raf Değiştirme Hatası: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -1811,43 +2302,150 @@ function renderSayimHareketleri() {
     ).join('');
 }
 
+function onRafSadeceBostaChk() {
+    const chk = document.getElementById('raf-sadece-bosta-filtre');
+    const durumSel = document.getElementById('raf-durum-filtre');
+    if (chk && durumSel) {
+        durumSel.value = chk.checked ? 'bosta' : 'tumu';
+    }
+    filterRafListesi();
+}
+
 function renderRafHaritasi(filtre = '') {
     const el = document.getElementById('raf-kartlari-grid');
-    if (!el) return;
-    const sadeceBosta = document.getElementById('raf-sadece-bosta-filtre')?.checked;
-    const q = (filtre || '').trim().toLowerCase();
-    let list = APP_STATE.urunler.filter(u => {
-        if (sadeceBosta && u.raf_konumu !== 'BOŞTA') return false;
-        if (!q) return true;
-        return (u.raf_konumu || '').toLowerCase().includes(q) ||
-            (u.urun_adi || '').toLowerCase().includes(q) ||
-            getBaseUrunKodu(u).toLowerCase().includes(q) ||
-            (u.beden || '').toLowerCase().includes(q);
-    });
-    list.sort((a, b) => (a.raf_konumu === 'BOŞTA' ? -1 : 1) - (b.raf_konumu === 'BOŞTA' ? -1 : 1));
-    list = list.slice(0, 80);
+    const tumRaflar = getTumRaflar();
+    const dolulukMap = getRafDolulukHaritasi();
+    const bostaUrunler = APP_STATE.urunler.filter(u => u.raf_konumu === 'BOŞTA');
 
-    if (list.length === 0) {
-        el.innerHTML = '<div class="col-span-full p-6 text-center text-xs text-slate-400">Filtreye uygun raf/ürün kaydı bulunamadı.</div>';
+    const doluRafSayisi = tumRaflar.filter(r => dolulukMap.has(r)).length;
+    const bosRafSayisi = Math.max(0, tumRaflar.length - doluRafSayisi);
+
+    const topEl = document.getElementById('raf-ozet-toplam');
+    const bosEl = document.getElementById('raf-ozet-bos');
+    const doluEl = document.getElementById('raf-ozet-dolu');
+    if (topEl) topEl.textContent = tumRaflar.length;
+    if (bosEl) bosEl.textContent = bosRafSayisi;
+    if (doluEl) doluEl.textContent = doluRafSayisi;
+
+    const blokSel = document.getElementById('raf-blok-filtre');
+    if (blokSel) {
+        const mevcutBloklar = [...new Set(tumRaflar.map(r => parseRafKoduClient(r)?.blok).filter(Boolean))];
+        const blokOpts = '<option value="">Tüm Bloklar (' + mevcutBloklar.join(', ') + ')</option>' +
+            mevcutBloklar.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(getBlokEtiketiClient(b))}</option>`).join('');
+        if (blokSel._lastOpts !== blokOpts) {
+            const prev = blokSel.value;
+            blokSel.innerHTML = blokOpts;
+            blokSel._lastOpts = blokOpts;
+            if ([...blokSel.options].some(o => o.value === prev)) blokSel.value = prev;
+        }
+    }
+
+    if (!el) return;
+
+    const durumFiltre = document.getElementById('raf-durum-filtre')?.value || 'tumu';
+    const chkBosta = document.getElementById('raf-sadece-bosta-filtre');
+    if (chkBosta && chkBosta.checked !== (durumFiltre === 'bosta')) {
+        chkBosta.checked = durumFiltre === 'bosta';
+    }
+
+    const blokFiltre = (document.getElementById('raf-blok-filtre')?.value || '').trim().toUpperCase();
+    const q = (filtre || '').trim().toLocaleLowerCase('tr');
+
+    const kartlar = [];
+
+    // 1. Boşta kalan ürünler (en üstte uyarıyla)
+    if (durumFiltre === 'tumu' || durumFiltre === 'bosta') {
+        bostaUrunler.forEach(u => {
+            if (blokFiltre) return;
+            const metin = `boşta ${getBaseUrunKodu(u)} ${u.urun_adi || ''} ${u.beden || ''}`.toLocaleLowerCase('tr');
+            if (q && !metin.includes(q)) return;
+            kartlar.push(`
+                <div class="p-3 rounded-xl border-2 border-orange-300 bg-orange-50/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center text-xs mb-1">
+                            <span class="font-mono font-bold px-2 py-0.5 rounded bg-orange-600 text-white animate-pulse">⚠️ BOŞTA</span>
+                            <span class="font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">${escapeHtml(u.beden)}</span>
+                        </div>
+                        <p class="font-mono text-[10px] text-slate-500">${escapeHtml(getBaseUrunKodu(u))}</p>
+                        <h5 class="font-bold text-xs line-clamp-1 text-slate-800">${escapeHtml(getBaseUrunAdi(u))}</h5>
+                    </div>
+                    <div class="mt-2 flex justify-between items-center text-xs pt-1.5 border-t border-orange-200">
+                        <span>Stok: <strong class="text-slate-800">${u.mevcut_stok} ad.</strong></span>
+                        <button type="button" onclick="openRafYerlestirModal(${u.id})" class="bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold px-2 py-0.5 rounded">Rafa Yerleştir</button>
+                    </div>
+                </div>
+            `);
+        });
+    }
+
+    // 2. Sistemdeki tüm kayıtlı raflar (200 + sonradan eklenenler)
+    if (durumFiltre !== 'bosta') {
+        tumRaflar.forEach(rafKodu => {
+            const parsed = parseRafKoduClient(rafKodu);
+            if (blokFiltre && (!parsed || parsed.blok !== blokFiltre)) return;
+
+            const urunler = dolulukMap.get(rafKodu) || [];
+            const doluMu = urunler.length > 0;
+            if (durumFiltre === 'bos' && doluMu) return;
+            if (durumFiltre === 'dolu' && !doluMu) return;
+
+            if (q) {
+                const urunMetin = urunler.map(u => `${getBaseUrunKodu(u)} ${u.urun_adi || ''} ${u.beden || ''}`).join(' ');
+                const blokAciklama = parsed ? getBlokEtiketiClient(parsed.blok) : '';
+                const aramaMetin = `${rafKodu} ${blokAciklama} ${doluMu ? 'dolu' : 'boş bos'} ${urunMetin}`.toLocaleLowerCase('tr');
+                if (!aramaMetin.includes(q)) return;
+            }
+
+            if (doluMu) {
+                const anaKodlar = [...new Set(urunler.map(u => getBaseUrunKodu(u)))];
+                const ilkUrun = urunler[0];
+                const toplamStok = urunler.reduce((a, u) => a + (Number(u.mevcut_stok) || 0), 0);
+                const bedenOzet = urunler.slice().sort(compareBeden).map(u => `${u.beden}:${u.mevcut_stok}`).join(' • ');
+                kartlar.push(`
+                    <div class="p-3 rounded-xl border border-blue-200 bg-blue-50/40 hover:bg-blue-50/80 transition flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center text-xs mb-1">
+                                <span class="font-mono font-bold px-2 py-0.5 rounded text-godeer-blue bg-blue-100">${escapeHtml(rafKodu)}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-600 text-white">DOLU (${urunler.length} Beden)</span>
+                            </div>
+                            <p class="font-mono text-[10px] font-bold text-slate-600 truncate" title="${escapeHtml(anaKodlar.join(', '))}">${escapeHtml(anaKodlar.join(', '))}</p>
+                            <h5 class="font-bold text-xs text-slate-800 line-clamp-1" title="${escapeHtml(getBaseUrunAdi(ilkUrun))}">${escapeHtml(getBaseUrunAdi(ilkUrun))}${anaKodlar.length > 1 ? ` (+${anaKodlar.length - 1} renk)` : ''}</h5>
+                            <p class="text-[10px] text-slate-500 font-mono truncate mt-0.5" title="${escapeHtml(bedenOzet)}">${escapeHtml(bedenOzet)}</p>
+                        </div>
+                        <div class="mt-2 flex justify-between items-center text-xs pt-1.5 border-t border-blue-200/70">
+                            <span>Toplam: <strong class="text-slate-800">${toplamStok} ad.</strong></span>
+                            <button type="button" onclick="openRafDegistirModal('${escapeJsAttr(anaKodlar[0])}')" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Değiştir</button>
+                        </div>
+                    </div>
+                `);
+            } else {
+                const konumAciklama = parsed
+                    ? `${getBlokEtiketiClient(parsed.blok)} • ${parsed.koridor}. Koridor • ${parsed.goz}. Göz`
+                    : 'Depo Rafı';
+                kartlar.push(`
+                    <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/30 hover:bg-emerald-50/70 transition flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center text-xs mb-1">
+                                <span class="font-mono font-bold px-2 py-0.5 rounded text-emerald-900 bg-emerald-100">${escapeHtml(rafKodu)}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">BOŞ RAF</span>
+                            </div>
+                            <p class="text-[11px] font-semibold text-slate-600 mt-1">${escapeHtml(konumAciklama)}</p>
+                        </div>
+                        <div class="mt-2 pt-1.5 border-t border-emerald-200/60 text-[10px] text-emerald-700 font-semibold">
+                            ✓ Ürün atamasına müsait
+                        </div>
+                    </div>
+                `);
+            }
+        });
+    }
+
+    if (kartlar.length === 0) {
+        el.innerHTML = '<div class="col-span-full p-6 text-center text-xs text-slate-400">Filtreye uygun raf veya ürün kaydı bulunamadı.</div>';
         return;
     }
 
-    el.innerHTML = list.map(u => {
-        const isBosta = u.raf_konumu === 'BOŞTA';
-        return `
-        <div class="p-3 rounded-xl border ${isBosta ? 'border-orange-300 bg-orange-50/70' : 'bg-slate-50'}">
-            <div class="flex justify-between items-center text-xs mb-1">
-                <span class="font-mono font-bold px-2 py-0.5 rounded ${isBosta ? 'bg-orange-600 text-white animate-pulse' : 'text-godeer-blue bg-blue-100'}">${isBosta ? '⚠️ BOŞTA' : escapeHtml(u.raf_konumu)}</span>
-                <span class="font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">${escapeHtml(u.beden)}</span>
-            </div>
-            <p class="font-mono text-[10px] text-slate-500">${escapeHtml(getBaseUrunKodu(u))}</p>
-            <h5 class="font-bold text-xs line-clamp-1">${escapeHtml(getBaseUrunAdi(u))}</h5>
-            <div class="mt-2 flex justify-between items-center text-xs pt-1 border-t">
-                <span>Stok: <strong class="${u.mevcut_stok <= u.kritik_stok ? 'text-rose-600' : 'text-emerald-700'}">${u.mevcut_stok} ad.</strong></span>
-                ${isBosta ? `<button type="button" onclick="openRafYerlestirModal(${u.id})" class="bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold px-2 py-0.5 rounded">Rafa Yerleştir</button>` : ''}
-            </div>
-        </div>`;
-    }).join('');
+    el.innerHTML = kartlar.join('');
 }
 const filterRafListesi = () => renderRafHaritasi(document.getElementById('raf-filtre-input')?.value || '');
 
@@ -2926,7 +3524,10 @@ function renderKatalog(list = APP_STATE.urunler) {
                    <span class="bg-orange-600 text-white px-2 py-0.5 rounded font-black text-[10px] animate-pulse">⚠️ BOŞTA</span>
                    ${canPlaceShelf ? `<button type="button" onclick="openRafYerlestirModal(${u.id})" class="bg-orange-100 hover:bg-orange-200 text-orange-800 px-1.5 py-0.5 rounded text-[10px] font-bold">Yerleştir</button>` : ''}
                </div>`
-            : `<span class="font-mono font-bold text-orange-600">${escapeHtml(u.raf_konumu)}</span>`;
+            : `<div class="flex items-center gap-1.5">
+                   <span class="font-mono font-bold text-orange-600">${escapeHtml(u.raf_konumu)}</span>
+                   ${canPlaceShelf ? `<button type="button" onclick="openRafDegistirModal('${escapeJsAttr(baseKod)}', ${u.id})" title="Ürünün rafını mevcut raflardan seçerek değiştir" class="bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 border border-slate-200 hover:border-amber-300 px-1.5 py-0.5 rounded text-[10px] font-semibold transition">Değiştir</button>` : ''}
+               </div>`;
 
         const minStokCell = isYonetici
             ? `<div class="flex items-center gap-1">
@@ -3241,10 +3842,384 @@ function showToast(message, type = 'info') {
 })();
 
 // ==========================================
+// 13C. ARANABİLİR MEVCUT RAF SEÇİCİ (200+ RAF İÇİN AÇILIR LİSTE)
+// ==========================================
+function renderRafSeciciler(preserve = true) {
+    const tumRaflar = getTumRaflar();
+    const dolulukMap = getRafDolulukHaritasi();
+
+    // Toplam raf rozetlerini güncelle
+    document.querySelectorAll('.raf-toplam-badge').forEach(el => {
+        el.textContent = tumRaflar.length;
+    });
+
+    // Stok Giriş log depo filtresine yeni bloklar eklendiyse yansıt
+    const girisDepoSel = document.getElementById('giris-log-depo');
+    if (girisDepoSel) {
+        const bloklar = [...new Set(tumRaflar.map(r => parseRafKoduClient(r)?.blok).filter(Boolean))];
+        const depoHtml = '<option value="">Tüm Depo / Raflar (' + tumRaflar.length + ' Raf)</option>' +
+            bloklar.map(b => `<option value="${escapeHtml(b)}-">${escapeHtml(getBlokEtiketiClient(b))}</option>`).join('');
+        if (girisDepoSel._lastOpts !== depoHtml) {
+            const prevDepo = girisDepoSel.value;
+            girisDepoSel.innerHTML = depoHtml;
+            girisDepoSel._lastOpts = depoHtml;
+            if (preserve && [...girisDepoSel.options].some(o => o.value === prevDepo)) girisDepoSel.value = prevDepo;
+        }
+    }
+
+    const selectIds = ['transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'yu-raf'];
+    const optionsHtml = '<option value="">-- Mevcut Raflardan Seçiniz --</option>' + tumRaflar.map(kod => {
+        const urunler = dolulukMap.get(kod) || [];
+        const etiket = urunler.length === 0
+            ? `${kod} — BOŞ`
+            : `${kod} — DOLU (${getBaseUrunKodu(urunler[0])})`;
+        return `<option value="${escapeHtml(kod)}">${escapeHtml(etiket)}</option>`;
+    }).join('');
+
+    selectIds.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel || sel.tagName !== 'SELECT') return;
+        const prev = sel.value;
+        if (sel._rafOptionsHtml !== optionsHtml) {
+            sel.innerHTML = optionsHtml;
+            sel._rafOptionsHtml = optionsHtml;
+        }
+        if (preserve && prev && [...sel.options].some(o => o.value === prev)) {
+            sel.value = prev;
+        } else if (!preserve) {
+            sel.value = '';
+        }
+    });
+
+    window.refreshSearchableRafDropdowns?.(false);
+}
+
+(function installSearchableRafDropdowns() {
+    const TARGET_IDS = ['transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'yu-raf'];
+    const instances = new Map();
+    let popover = null;
+    let activeInst = null;
+    let filterMode = 'tumu'; // 'tumu' | 'bos'
+    let filterBlok = '';
+
+    function ensurePopover() {
+        if (popover && popover.el.isConnected) return popover;
+        const el = document.createElement('div');
+        el.id = 'global-raf-picker-popover';
+        el.className = 'hidden fixed bg-white border-2 border-slate-300 rounded-2xl shadow-2xl overflow-hidden flex flex-col';
+        el.style.zIndex = '9992';
+        el.style.maxHeight = '340px';
+
+        el.innerHTML = `
+            <div class="p-2 border-b border-slate-200 bg-slate-50 space-y-1.5">
+                <input type="text" id="raf-pop-search" placeholder="🔍 Raf kodu (Örn: A-02, C-01-05) veya ürün ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                    <div id="raf-pop-bloklar" class="flex flex-wrap items-center gap-1"></div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" data-mode="bos" class="raf-pop-mode px-2 py-0.5 rounded text-[10px] font-bold border">Sadece Boş</button>
+                        <button type="button" data-mode="tumu" class="raf-pop-mode px-2 py-0.5 rounded text-[10px] font-bold border">Tümü</button>
+                    </div>
+                </div>
+            </div>
+            <div id="raf-pop-list" class="overflow-y-auto divide-y divide-slate-100 flex-1 terminal-scroll"></div>
+            <div class="p-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-[11px]">
+                <span id="raf-pop-count" class="text-slate-500 font-semibold">200 raf</span>
+                <button type="button" id="raf-pop-add-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-sm transition">+ Yeni Raf Ekle</button>
+            </div>
+        `;
+        document.body.appendChild(el);
+
+        const searchInput = el.querySelector('#raf-pop-search');
+        const bloklarBox = el.querySelector('#raf-pop-bloklar');
+        const listBox = el.querySelector('#raf-pop-list');
+        const countEl = el.querySelector('#raf-pop-count');
+        const addBtn = el.querySelector('#raf-pop-add-btn');
+
+        el.addEventListener('mousedown', ev => ev.stopPropagation());
+        el.addEventListener('click', ev => ev.stopPropagation());
+
+        searchInput.addEventListener('input', () => renderPopoverList());
+        el.querySelectorAll('.raf-pop-mode').forEach(b => {
+            b.addEventListener('click', () => {
+                filterMode = b.dataset.mode;
+                renderPopoverList();
+            });
+        });
+        addBtn.addEventListener('click', () => {
+            const targetId = activeInst ? activeInst.sel.id : null;
+            closePopover();
+            openRafEkleModal(targetId);
+        });
+
+        popover = { el, searchInput, bloklarBox, listBox, countEl, addBtn };
+        return popover;
+    }
+
+    function positionPopover(btn) {
+        if (!popover || !btn) return;
+        const rect = btn.getBoundingClientRect();
+        const width = Math.max(rect.width, Math.min(380, window.innerWidth - 24));
+        const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const spaceAbove = rect.top - 12;
+
+        popover.el.style.width = `${width}px`;
+        popover.el.style.left = `${left}px`;
+
+        if (spaceBelow >= 260 || spaceBelow >= spaceAbove) {
+            popover.el.style.top = `${rect.bottom + 4}px`;
+            popover.el.style.bottom = 'auto';
+            popover.el.style.maxHeight = `${Math.min(340, Math.max(180, spaceBelow))}px`;
+        } else {
+            popover.el.style.top = 'auto';
+            popover.el.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+            popover.el.style.maxHeight = `${Math.min(340, Math.max(180, spaceAbove))}px`;
+        }
+    }
+
+    function getYeniUrunCurrentKod() {
+        const kodEl = document.getElementById('yu-kod');
+        const bedenEl = document.getElementById('yu-beden');
+        if (!kodEl) return '';
+        const raw = kodEl.value.trim().toUpperCase().replace(/\s+/g, '');
+        const bdn = bedenEl ? bedenEl.value.trim().toUpperCase() : '';
+        return getBaseUrunKodu({ urun_kodu: raw, beden: bdn });
+    }
+
+    function renderPopoverList() {
+        if (!popover || !activeInst) return;
+        const isYeniUrun = activeInst.sel.id === 'yu-raf';
+        const yeniUrunAnaKod = isYeniUrun ? getYeniUrunCurrentKod() : '';
+
+        const tumRaflar = getTumRaflar();
+        const dolulukMap = getRafDolulukHaritasi();
+        const mevcutBloklar = [...new Set(tumRaflar.map(r => parseRafKoduClient(r)?.blok).filter(Boolean))];
+
+        // Blok butonları
+        popover.bloklarBox.innerHTML =
+            `<button type="button" data-blk="" class="raf-blk-pill px-2 py-0.5 rounded text-[10px] font-bold border ${filterBlok === '' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300'}">Tümü</button>` +
+            mevcutBloklar.map(b =>
+                `<button type="button" data-blk="${escapeHtml(b)}" class="raf-blk-pill px-2 py-0.5 rounded text-[10px] font-bold border ${filterBlok === b ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300'}">${escapeHtml(b)}</button>`
+            ).join('');
+
+        popover.bloklarBox.querySelectorAll('.raf-blk-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                filterBlok = btn.dataset.blk || '';
+                renderPopoverList();
+            });
+        });
+
+        popover.el.querySelectorAll('.raf-pop-mode').forEach(b => {
+            const active = b.dataset.mode === filterMode;
+            b.className = `raf-pop-mode px-2 py-0.5 rounded text-[10px] font-bold border ${
+                active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300'
+            }`;
+        });
+
+        const q = popover.searchInput.value.trim().toLocaleLowerCase('tr');
+        const eslesenler = tumRaflar.filter(kod => {
+            const parsed = parseRafKoduClient(kod);
+            if (filterBlok && (!parsed || parsed.blok !== filterBlok)) return false;
+            const urunler = dolulukMap.get(kod) || [];
+            const kendiRafi = isYeniUrun && yeniUrunAnaKod && urunler.some(u => getBaseUrunKodu(u) === yeniUrunAnaKod);
+            if (filterMode === 'bos' && urunler.length > 0 && !kendiRafi) return false;
+            if (!q) return true;
+            const urunTxt = urunler.map(u => `${getBaseUrunKodu(u)} ${getBaseUrunAdi(u)}`).join(' ');
+            const blkTxt = parsed ? getBlokEtiketiClient(parsed.blok) : '';
+            return `${kod} ${blkTxt} ${urunler.length ? 'dolu' : 'boş bos'} ${urunTxt}`.toLocaleLowerCase('tr').includes(q);
+        });
+
+        const bosToplam = tumRaflar.filter(k => !dolulukMap.has(k)).length;
+        popover.countEl.textContent = `${eslesenler.length} / ${tumRaflar.length} raf (${bosToplam} boş)`;
+
+        if (eslesenler.length === 0) {
+            popover.listBox.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 italic">Filtreye uygun raf bulunamadı. İsterseniz aşağıdan "+ Yeni Raf Ekle" ile raf oluşturabilirsiniz.</div>';
+            return;
+        }
+
+        popover.listBox.innerHTML = '';
+        eslesenler.forEach(kod => {
+            const parsed = parseRafKoduClient(kod);
+            const urunler = dolulukMap.get(kod) || [];
+            const bosMu = urunler.length === 0;
+            const kendiRafi = isYeniUrun && yeniUrunAnaKod && urunler.some(u => getBaseUrunKodu(u) === yeniUrunAnaKod);
+            const engelli = isYeniUrun && !bosMu && !kendiRafi;
+            const secili = activeInst.sel.value === kod;
+
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.disabled = engelli;
+            row.className = `w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition ${
+                secili
+                    ? 'bg-amber-600 text-white font-bold'
+                    : engelli
+                        ? 'bg-slate-50 text-slate-400 cursor-not-allowed opacity-65'
+                        : 'text-slate-800 hover:bg-amber-50'
+            }`;
+
+            const subTxt = parsed
+                ? `${getBlokEtiketiClient(parsed.blok)} • ${parsed.koridor}. Koridor • ${parsed.goz}. Göz`
+                : 'Depo Rafı';
+
+            let sagRozet = '';
+            if (bosMu) {
+                sagRozet = `<span class="shrink-0 px-2 py-0.5 rounded font-bold text-[10px] ${secili ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}">🟢 BOŞ</span>`;
+            } else if (kendiRafi) {
+                sagRozet = `<span class="shrink-0 px-2 py-0.5 rounded font-bold text-[10px] ${secili ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'}">🔵 Bu Ürünün Rafı</span>`;
+            } else {
+                const anaKod = getBaseUrunKodu(urunler[0]);
+                sagRozet = `<span class="shrink-0 px-2 py-0.5 rounded font-bold text-[10px] ${secili ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}">🟠 DOLU (${escapeHtml(anaKod)})</span>`;
+            }
+
+            row.innerHTML = `
+                <div class="min-w-0">
+                    <div class="font-mono font-bold text-xs">${escapeHtml(kod)}</div>
+                    <div class="text-[10px] truncate ${secili ? 'text-amber-100' : 'text-slate-500'}">${escapeHtml(subTxt)}</div>
+                </div>
+                ${sagRozet}
+            `;
+
+            if (!engelli) {
+                row.addEventListener('click', () => {
+                    activeInst.sel.dataset.autoSuggested = '0';
+                    activeInst.sel.value = kod;
+                    activeInst.sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    activeInst.sel.dispatchEvent(new Event('input', { bubbles: true }));
+                    activeInst.syncLabel();
+                    closePopover();
+                });
+            }
+            popover.listBox.appendChild(row);
+        });
+    }
+
+    function openPopoverFor(inst) {
+        const pop = ensurePopover();
+        activeInst = inst;
+        filterMode = inst.sel.id === 'yu-raf' ? 'bos' : 'tumu';
+        filterBlok = '';
+        pop.searchInput.value = '';
+        pop.el.classList.remove('hidden');
+        renderPopoverList();
+        positionPopover(inst.btn);
+        setTimeout(() => pop.searchInput.focus(), 10);
+    }
+
+    function closePopover() {
+        if (popover) popover.el.classList.add('hidden');
+        activeInst = null;
+    }
+
+    window.closeGlobalRafPopover = closePopover;
+
+    function ensureInstance(sel) {
+        if (!sel || sel.tagName !== 'SELECT') return null;
+        const existing = instances.get(sel.id);
+        if (existing) {
+            if (existing.sel === sel && existing.wrap.isConnected) return existing;
+            instances.delete(sel.id);
+        }
+
+        sel.classList.add('hidden');
+        const isYu = sel.id === 'yu-raf';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'relative w-full';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        if (isYu) {
+            btn.style.cssText = 'width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;font-size:13px;background:#fff;color:#0f172a;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;text-align:left;font-family:ui-monospace,monospace;font-weight:700';
+        } else {
+            btn.className = 'w-full text-left text-xs font-mono font-bold border border-amber-300 rounded-xl px-3 py-2 bg-white hover:bg-amber-50/40 outline-none focus:ring-2 focus:ring-amber-500 flex items-center justify-between gap-2 transition';
+        }
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'truncate';
+        labelSpan.textContent = '-- Mevcut Raflardan Seçiniz --';
+
+        const arrowSpan = document.createElement('span');
+        arrowSpan.style.fontSize = '10px';
+        arrowSpan.style.color = '#64748b';
+        arrowSpan.textContent = '▼';
+
+        btn.appendChild(labelSpan);
+        btn.appendChild(arrowSpan);
+        wrap.appendChild(btn);
+        sel.parentNode.insertBefore(wrap, sel);
+
+        const inst = { sel, wrap, btn, labelSpan };
+        instances.set(sel.id, inst);
+
+        function syncLabel() {
+            const val = (sel.value || '').trim().toUpperCase();
+            if (!val) {
+                labelSpan.textContent = '-- Mevcut Raflardan Seçiniz --';
+                labelSpan.style.color = '#64748b';
+                return;
+            }
+            const doluluk = getRafDolulukHaritasi().get(val) || [];
+            const parsed = parseRafKoduClient(val);
+            const blkKisa = parsed ? getBlokEtiketiClient(parsed.blok) : '';
+            const durumKisa = doluluk.length === 0 ? '🟢 BOŞ' : `🟠 DOLU (${getBaseUrunKodu(doluluk[0])})`;
+            labelSpan.textContent = `${val} — ${durumKisa}${blkKisa ? ' • ' + blkKisa : ''}`;
+            labelSpan.style.color = '#0f172a';
+        }
+
+        btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            if (activeInst === inst && popover && !popover.el.classList.contains('hidden')) {
+                closePopover();
+            } else {
+                openPopoverFor(inst);
+            }
+        });
+
+        sel.addEventListener('change', syncLabel);
+        sel.addEventListener('input', syncLabel);
+
+        inst.syncLabel = syncLabel;
+        syncLabel();
+        return inst;
+    }
+
+    window.refreshSearchableRafDropdowns = (clearOpen = false) => {
+        if (clearOpen) closePopover();
+        TARGET_IDS.forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const inst = ensureInstance(sel);
+            if (inst) inst.syncLabel();
+        });
+        if (activeInst && popover && !popover.el.classList.contains('hidden')) {
+            renderPopoverList();
+        }
+    };
+
+    document.addEventListener('click', e => {
+        if (!activeInst) return;
+        if (activeInst.wrap.contains(e.target)) return;
+        if (popover && popover.el.contains(e.target)) return;
+        closePopover();
+    });
+
+    window.addEventListener('resize', () => {
+        if (activeInst && popover && !popover.el.classList.contains('hidden')) {
+            positionPopover(activeInst.btn);
+        }
+    });
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closePopover();
+    });
+})();
+
+// ==========================================
 // 14. YENİ ÜRÜN TANIMLAMA ("+ Yeni Ürün Tanımla" butonu)
 // ==========================================
 (function installYeniUrunModulu() {
     const KATEGORI_ONEK = { 'Kadın': 'W', 'Erkek': 'M', 'Çocuk': 'K', 'Bebek': 'B' };
+    const KATEGORI_BLOK = { 'Kadın': 'A', 'Erkek': 'B', 'Çocuk': 'C', 'Bebek': 'D' };
     const $ = (id) => document.getElementById(id);
     const KAYDET_YAZI = 'Yeni Ürünü Tanımla &amp; Stoğa Al';
 
@@ -3325,11 +4300,15 @@ function showToast(message, type = 'info') {
         <label for="yu-beden">Beden (Tekil Varyant) *</label>
         <input id="yu-beden" class="yu-up" placeholder="Örn: M, XL, 5-6Y, 3-6M">
       </div>
-      <div class="yu-f">
-        <label for="yu-raf">Raf Ataması *</label>
-        <input id="yu-raf" class="yu-up" list="yu-raf-list" placeholder="Örn: A-01-01">
-        <datalist id="yu-raf-list"></datalist>
-        <div class="yu-hint">Boş bir raf yazın (dolu raflar seçilemez)</div>
+      <div class="yu-f yu-full">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px">
+          <label for="yu-raf" style="margin-bottom:0">Raf Ataması (Mevcut Raflardan Seçin) *</label>
+          <button type="button" id="yu-btn-raf-ekle" style="border:1px solid #6ee7b7;background:#ecfdf5;color:#047857;font-size:11px;font-weight:800;padding:2px 8px;border-radius:8px;cursor:pointer">+ Raf Ekle</button>
+        </div>
+        <select id="yu-raf">
+          <option value="">-- Mevcut Raflardan Seçiniz --</option>
+        </select>
+        <div class="yu-hint">Sistemdeki mevcut boş raflardan seçin; boş raf kalmazsa "+ Raf Ekle" ile yeni raf ekleyin.</div>
       </div>
       <div class="yu-f">
         <label for="yu-min">Min. Stok Eşiği *</label>
@@ -3355,11 +4334,14 @@ function showToast(message, type = 'info') {
 
         $('yu-close').addEventListener('click', closeModal);
         $('yu-cancel').addEventListener('click', closeModal);
+        $('yu-btn-raf-ekle').addEventListener('click', () => openRafEkleModal('yu-raf'));
         m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(); });
         $('yu-form').addEventListener('submit', handleSubmit);
-        $('yu-kategori').addEventListener('change', () => { applyPrefix(); validateLive(); });
-        ['yu-kod', 'yu-ad', 'yu-beden', 'yu-renk', 'yu-raf'].forEach(id => {
+        $('yu-kategori').addEventListener('change', () => { applyPrefix(); suggestShelfForCategoryOrKod(true); validateLive(); });
+        $('yu-kod').addEventListener('input', () => { suggestShelfForCategoryOrKod(false); validateLive(); });
+        ['yu-ad', 'yu-beden', 'yu-renk', 'yu-raf'].forEach(id => {
             $(id).addEventListener('input', validateLive);
+            $(id).addEventListener('change', validateLive);
         });
         return m;
     }
@@ -3381,8 +4363,45 @@ function showToast(message, type = 'info') {
         );
     }
 
-    function findRafOwner(raf) {
-        return (APP_STATE.urunler || []).find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf);
+    function findRafConflict(raf, baseKod) {
+        const urunler = APP_STATE.urunler || [];
+        const ayniAnaUrunRafta = baseKod && urunler.some(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === raf && getBaseUrunKodu(u) === baseKod
+        );
+        if (ayniAnaUrunRafta) return null;
+        return urunler.find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf) || null;
+    }
+
+    function suggestShelfForCategoryOrKod(forceCategoryChange = false) {
+        const rafSel = $('yu-raf');
+        if (!rafSel) return;
+        const beden = $('yu-beden').value.trim().toUpperCase();
+        const rawKod = $('yu-kod').value.trim().toUpperCase().replace(/\s+/g, '');
+        const baseKod = getBaseUrunKodu({ urun_kodu: rawKod, beden });
+
+        // Mevcut ana ürüne yeni beden ekleniyorsa kendi rafını otomatik seç
+        if (baseKod && !/^[WMKB]-?$/.test(baseKod)) {
+            const mevcutVaryant = (APP_STATE.urunler || []).find(
+                u => getBaseUrunKodu(u) === baseKod && u.raf_konumu && u.raf_konumu !== 'BOŞTA'
+            );
+            if (mevcutVaryant) {
+                if (rafSel.value !== mevcutVaryant.raf_konumu) {
+                    rafSel.value = mevcutVaryant.raf_konumu;
+                    rafSel.dataset.autoSuggested = '1';
+                    rafSel.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                return;
+            }
+        }
+
+        // Yeni ürün ise kategori bloğundaki ilk boş rafı öner (kullanıcı elle seçmediyse)
+        if (!rafSel.value || (forceCategoryChange && rafSel.dataset.autoSuggested === '1')) {
+            const tercihBlok = KATEGORI_BLOK[$('yu-kategori').value] || 'A';
+            const onerilen = getOnerilenBosRaflar(1, tercihBlok)[0] || '';
+            rafSel.value = onerilen;
+            rafSel.dataset.autoSuggested = '1';
+            rafSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
     }
 
     function validateLive() {
@@ -3398,8 +4417,10 @@ function showToast(message, type = 'info') {
         if (dup) {
             msg = `⚠️ Bu ürün ve beden depoda zaten kayıtlı: ${getBaseUrunKodu(dup)} (${dup.beden}) - ${getBaseUrunAdi(dup)} (Raf: ${dup.raf_konumu}). Mevcut bedene stok eklemek için Stok Giriş formunu kullanın.`;
         } else if (raf) {
-            const sahip = findRafOwner(raf);
-            if (sahip) msg = `⚠️ ${raf} rafı dolu: ${getBaseUrunKodu(sahip)} (${sahip.beden}) - ${getBaseUrunAdi(sahip)}. Lütfen boş bir raf yazın.`;
+            const sahip = findRafConflict(raf, kod);
+            if (sahip) {
+                msg = `⚠️ ${raf} rafı dolu: ${getBaseUrunKodu(sahip)} (${sahip.beden}) - ${getBaseUrunAdi(sahip)}. Lütfen boş bir raf seçin veya "+ Raf Ekle" ile raf ekleyin.`;
+            }
         }
         setErr(msg);
         if (save) save.disabled = !!msg;
@@ -3416,8 +4437,8 @@ function showToast(message, type = 'info') {
         const urunler = APP_STATE.urunler || [];
         const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'tr'));
         const opt = (v) => `<option value="${escapeHtml(v)}"></option>`;
-        $('yu-raf-list').innerHTML = '';
         $('yu-alt-list').innerHTML = uniq(urunler.map(u => u.alt_kategori)).map(opt).join('');
+        renderRafSeciciler(false);
     }
 
     function openModal() {
@@ -3429,11 +4450,17 @@ function showToast(message, type = 'info') {
         $('yu-save').disabled = false;
         fillLists();
         applyPrefix();
+        $('yu-raf').dataset.autoSuggested = '1';
+        suggestShelfForCategoryOrKod(true);
+        $('yu-raf').addEventListener('change', function markManual(ev) {
+            if (ev.isTrusted) $('yu-raf').dataset.autoSuggested = '0';
+        }, { once: true });
         m.classList.add('yu-open');
         setTimeout(() => { $('yu-kod').focus(); }, 50);
     }
 
     function closeModal() {
+        window.closeGlobalRafPopover?.();
         const m = $('yu-modal');
         if (m) m.classList.remove('yu-open');
     }
@@ -3460,7 +4487,7 @@ function showToast(message, type = 'info') {
         if (!ad) return setErr('Ürün adını giriniz.');
         if (!renk) return setErr('Rengi giriniz.');
         if (!beden) return setErr('Bedeni giriniz.');
-        if (!raf) return setErr('Ürünün atanacağı raf konumunu giriniz (Örn: A-01-01).');
+        if (!raf) return setErr('Lütfen mevcut raflardan bir raf seçiniz (boş raf kalmadıysa "+ Raf Ekle" butonunu kullanın).');
         if (isNaN(minStok) || minStok < 0) return setErr('Min. stok eşiği 0 veya daha büyük olmalıdır.');
         if (isNaN(miktar) || miktar < 1) return setErr('İlk kabul miktarı en az 1 olmalıdır.');
         if (!kaynak) return setErr('Malın nereden geldiğini (Tedarikçi / Kaynak) giriniz.');

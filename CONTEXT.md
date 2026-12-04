@@ -40,8 +40,13 @@
 
 ---
 
-## 3. SKU ve Ürün Varyant Yapısı (Model-Renk-Beden)
+## 3. SKU, Raf Kodlama Mimarisi (200+ Raf) ve Varyant Yapısı
 - **SKU Formatı:** `MODEL-RENK-BEDEN` (Örnek: `M-COAT-BLK-M`, `W-JEAN-BLU-S`, `K-TRK-GRY-7-8Y`).
+- **Raf Kodlama Mantığı (`BLOK-KORİDOR-GÖZ`):**
+  - **1. Hane (`BLOK`):** Depo bölümünü belirtir (`A`: Kadın, `B`: Erkek, `C`: Çocuk, `D`: Bebek, `E, F...`: Ek Depo Blokları).
+  - **2. Hane (`KORİDOR`):** İlgili bloktaki koridor numarası (`01` - `05`, her blokta 5 koridor).
+  - **3. Hane (`GÖZ`):** İlgili koridordaki raf gözü numarası (`01` - `10`, her koridorda 10 raf gözü).
+  - **Başlangıç Kapasitesi:** `4 Blok × 5 Koridor × 10 Göz = 200 Raf` (`A-01-01` .. `D-05-10`). Yeni ürün eklenirken veya mevcut ürünün rafı değiştirilirken yalnızca sistemde kayıtlı raflar arasından seçim yapılır; **"+ Raf Ekle"** butonu ile aynı kodlama kuralına sadık kalınarak (`E-01-01`... veya seçili bloğa `A-06-01`...) yeni raflar eklenebilir.
 - Ürün adlarında model bilgisi korunurken her model için birden fazla renk ve sıralı tüm bedenler (XS, S, M, L, XL vb.) tanımlanmıştır.
 - Her ürün rafında o ürünün varyantları sıralı olarak yerleştirilmiştir.
 - Stok miktarı ne olursa olsun katalogdaki tüm ürünlerde **"Tedarik İste"** butonu aktiftir.

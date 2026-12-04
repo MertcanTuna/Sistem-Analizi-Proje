@@ -12,6 +12,7 @@ const {
     handleApiError
 } = require('./_lib/security');
 const { getBaseUrunKodu, getBaseUrunAdi, findUrunFromTalep, sanitizeText, parsePositiveInt } = require('./_lib/domain');
+const { loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
 const VALID_KATEGORILER = new Set(['Kadın', 'Erkek', 'Çocuk', 'Bebek']);
 
@@ -75,7 +76,7 @@ module.exports = async function handler(req, res) {
             if (!renk) return sendJson(res, 400, { error: 'Rengi giriniz.' });
             if (!beden) return sendJson(res, 400, { error: 'Bedeni giriniz.' });
             if (!raf || raf === 'BOŞTA') {
-                return sendJson(res, 400, { error: 'Geçerli bir raf konumu giriniz (Örn: A-01-01).' });
+                return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan birini seçiniz.' });
             }
             if (kritikStok === null) {
                 return sendJson(res, 400, { error: 'Minimum stok eşiği 0 veya daha büyük tam sayı olmalıdır.' });
@@ -85,7 +86,18 @@ module.exports = async function handler(req, res) {
             }
             if (!kaynak) return sendJson(res, 400, { error: 'Tedarikçi / kaynak bilgisini giriniz.' });
 
-            const mevcutUrunler = await sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden,raf_konumu');
+            const [mevcutUrunler, kayitliRaflar] = await Promise.all([
+                sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden,raf_konumu'),
+                loadAllShelves([])
+            ]);
+            const tumRaflar = mergeShelvesWithUrunler(kayitliRaflar, mevcutUrunler);
+            const rafSet = new Set(tumRaflar);
+            if (!rafSet.has(raf)) {
+                return sendJson(res, 400, {
+                    error: `${raf} rafı sistemde kayıtlı değil. Lütfen halihazırda mevcut raflardan birini seçin veya "+ Raf Ekle" butonuyla yeni raf ekleyin.`
+                });
+            }
+
             const norm = s => String(s || '').trim().toLocaleLowerCase('tr');
 
             const dup = mevcutUrunler.find(
@@ -99,11 +111,17 @@ module.exports = async function handler(req, res) {
                 });
             }
 
-            const rafSahibi = mevcutUrunler.find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf);
-            if (rafSahibi) {
-                return sendJson(res, 409, {
-                    error: `${raf} rafı şu an dolu (${getBaseUrunKodu(rafSahibi)} - ${getBaseUrunAdi(rafSahibi)}). Lütfen boş bir raf seçin.`
-                });
+            // Aynı ana ürünün yeni bedeni ise kendi mevcut rafına konabilir; aksi halde raf boş olmalıdır
+            const ayniAnaUrunRafta = mevcutUrunler.some(
+                u => String(u.raf_konumu || '').trim().toUpperCase() === raf && getBaseUrunKodu(u) === baseKod
+            );
+            if (!ayniAnaUrunRafta) {
+                const rafSahibi = mevcutUrunler.find(u => String(u.raf_konumu || '').trim().toUpperCase() === raf);
+                if (rafSahibi) {
+                    return sendJson(res, 409, {
+                        error: `${raf} rafı şu an dolu (${getBaseUrunKodu(rafSahibi)} - ${getBaseUrunAdi(rafSahibi)}). Lütfen boş bir raf seçin veya "+ Raf Ekle" ile yeni raf ekleyin.`
+                    });
+                }
             }
 
             // Benzersiz SKU formatı: ANA_KOD-BEDEN (veritabanı UNIQUE kısıtıyla uyumlu)
@@ -174,12 +192,12 @@ module.exports = async function handler(req, res) {
             const idSet = new Set(ids);
             const [tumUrunler, tumTalepler] = await Promise.all([
                 sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden'),
-                sbSelectAll('onay_talepleri', 'select=id,urun')
+                sbSelectAll('onay_talepleri', 'select=id,tip,urun')
             ]);
             const silinenUrunler = tumUrunler.filter(u => idSet.has(Number(u.id)));
             const kalanUrunler = tumUrunler.filter(u => !idSet.has(Number(u.id)));
             const yetimTalepIds = tumTalepler
-                .filter(t => findUrunFromTalep(t, silinenUrunler) && !findUrunFromTalep(t, kalanUrunler))
+                .filter(t => t.tip !== 'RAF_TANIMI' && findUrunFromTalep(t, silinenUrunler) && !findUrunFromTalep(t, kalanUrunler))
                 .map(t => Number(t.id))
                 .filter(n => Number.isInteger(n) && n > 0);
 

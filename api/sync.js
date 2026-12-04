@@ -2,6 +2,7 @@
 
 const { sbSelect, sbSelectAll } = require('./_lib/supabase');
 const { isLegacyOrOrphanTalep } = require('./_lib/domain');
+const { loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 const {
     sendJson,
     requireAuth,
@@ -21,13 +22,14 @@ module.exports = async function handler(req, res) {
 
         const allowPersonel = canManagePersonel(user);
 
-        const [urunler, hareketler, onayTalepleri, rawPersoneller] = await Promise.all([
+        const [urunler, hareketler, onayTalepleri, rawPersoneller, kayitliRaflar] = await Promise.all([
             sbSelectAll('urunler', 'select=*&order=id.asc'),
             sbSelect('stok_hareketleri', 'select=*&order=created_at.desc&limit=100'),
             sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=200'),
             allowPersonel
                 ? sbSelect('personeller', 'select=id,ad,username,rol,alanlar,rol_tipi,aktif&order=id.asc')
-                : Promise.resolve([])
+                : Promise.resolve([]),
+            loadAllShelves([])
         ]);
 
         // Şifre sütunu hiçbir koşulda API'den dönmez
@@ -35,11 +37,15 @@ module.exports = async function handler(req, res) {
             ? (rawPersoneller || []).filter(p => p.aktif !== false).map(sanitizeUserRow)
             : [];
 
-        const temizTalepler = (onayTalepleri || []).filter(t => !isLegacyOrOrphanTalep(t, urunler || []));
+        const temizTalepler = (onayTalepleri || []).filter(
+            t => t.tip !== 'RAF_TANIMI' && !isLegacyOrOrphanTalep(t, urunler || [])
+        );
+        const raflar = mergeShelvesWithUrunler(kayitliRaflar, urunler || []);
 
         return sendJson(res, 200, {
             user,
             urunler: urunler || [],
+            raflar,
             hareketler: hareketler || [],
             onayTalepleri: temizTalepler,
             personeller

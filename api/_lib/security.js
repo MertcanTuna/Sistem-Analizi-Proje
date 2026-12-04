@@ -291,6 +291,10 @@ function canEditMinStok(user) {
     return canManageOnay(user) || canKontrol(user);
 }
 
+function canManageRaf(user) {
+    return canGiris(user) || canKontrol(user) || canManageOnay(user);
+}
+
 function getAllowedViews(user) {
     if (!user) return [];
     if (user.rolTipi === 'yonetici') {
@@ -416,6 +420,7 @@ module.exports = {
     canManagePersonel,
     canDeleteUrun,
     canEditMinStok,
+    canManageRaf,
     getAllowedViews,
     checkLoginRateLimit,
     recordFailedLogin,

@@ -19,6 +19,7 @@ const {
     sanitizeText,
     parsePositiveInt
 } = require('./_lib/domain');
+const { loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
 async function insertStokHareketleri(rows) {
     try {
@@ -146,21 +147,30 @@ module.exports = async function handler(req, res) {
             const hedefRaf = sanitizeText(body.hedefRaf, 40).toUpperCase();
             const rawItems = Array.isArray(body.items) ? body.items : [];
             if (!hedefRaf || hedefRaf === 'BOŞTA') {
-                return sendJson(res, 400, { error: 'Geçerli bir hedef raf konumu giriniz.' });
+                return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan bir hedef raf seçiniz.' });
             }
             if (rawItems.length === 0) return sendJson(res, 400, { error: 'Transfer edilecek en az 1 beden seçiniz.' });
 
             const items = [];
             for (const it of rawItems) {
                 const urunId = parsePositiveInt(it && it.urunId, { min: 1 });
-                const adet = parsePositiveInt(it && it.adet, { min: 1, max: 100000 });
+                const adet = parsePositiveInt(it && it.adet, { min: 0, max: 100000 });
                 if (urunId === null || adet === null) {
                     return sendJson(res, 400, { error: 'Geçersiz ürün ID veya transfer adedi.' });
                 }
                 items.push({ urunId, adet });
             }
 
-            const urunler = await sbSelectAll('urunler', 'select=*&order=id.asc');
+            const [urunler, kayitliRaflar] = await Promise.all([
+                sbSelectAll('urunler', 'select=*&order=id.asc'),
+                loadAllShelves([])
+            ]);
+            const rafSet = new Set(mergeShelvesWithUrunler(kayitliRaflar, urunler));
+            if (!rafSet.has(hedefRaf)) {
+                return sendJson(res, 400, {
+                    error: `${hedefRaf} rafı sistemde kayıtlı değil. Lütfen halihazırda mevcut raflardan birini seçin veya "+ Raf Ekle" ile yeni raf ekleyin.`
+                });
+            }
             const urunMap = new Map(urunler.map(u => [Number(u.id), u]));
 
             const seciliAnaKodlar = new Set();
@@ -242,13 +252,22 @@ module.exports = async function handler(req, res) {
             const ids = [...new Set(rawIds.map(n => parsePositiveInt(n, { min: 1 })).filter(n => n !== null))];
 
             if (!yeniRaf || yeniRaf === 'BOŞTA') {
-                return sendJson(res, 400, { error: 'Geçerli bir hedef raf kodu giriniz.' });
+                return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan bir hedef raf seçiniz.' });
             }
             if (ids.length === 0) {
                 return sendJson(res, 400, { error: 'Yerleştirilecek en az 1 boşta ürün seçiniz.' });
             }
 
-            const urunler = await sbSelectAll('urunler', 'select=*&order=id.asc');
+            const [urunler, kayitliRaflar] = await Promise.all([
+                sbSelectAll('urunler', 'select=*&order=id.asc'),
+                loadAllShelves([])
+            ]);
+            const rafSet = new Set(mergeShelvesWithUrunler(kayitliRaflar, urunler));
+            if (!rafSet.has(yeniRaf)) {
+                return sendJson(res, 400, {
+                    error: `${yeniRaf} rafı sistemde kayıtlı değil. Lütfen halihazırda mevcut raflardan birini seçin veya "+ Raf Ekle" ile yeni raf ekleyin.`
+                });
+            }
             const idSet = new Set(ids);
             const yerlestirilecekler = urunler.filter(u => idSet.has(Number(u.id)) && u.raf_konumu === 'BOŞTA');
             if (yerlestirilecekler.length === 0) {

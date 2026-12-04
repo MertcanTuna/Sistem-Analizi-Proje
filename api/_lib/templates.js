@@ -4,6 +4,7 @@ const {
     getAllowedViews,
     canManagePersonel,
     canDeleteUrun,
+    canManageRaf,
     canKontrol,
     canGiris,
     canCikis
@@ -86,14 +87,19 @@ const VIEW_GIRIS = `
                     </div>
 
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                        <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <h3 id="giris-form-baslik" class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
                                 <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
                                 Yeni Mal Kabul Kaydı
                             </h3>
-                            <button type="button" id="btn-toggle-yeni-urun" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition shrink-0">
-                                + Yeni Ürün Tanımla
-                            </button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="openRafEkleModal()" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+                                    + Raf Ekle (<span class="raf-toplam-badge">200</span>)
+                                </button>
+                                <button type="button" id="btn-toggle-yeni-urun" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition">
+                                    + Yeni Ürün Tanımla
+                                </button>
+                            </div>
                         </div>
 
                         <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" novalidate class="space-y-3">
@@ -181,7 +187,7 @@ const VIEW_KONTROL = `
                         <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Fiziki Sayım & Fark Düzeltme
                     </button>
                     <button onclick="switchKontrolTab('raf-haritasi')" id="kontrol-tab-btn-raf-haritasi" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Sorgulama & Uyuşmazlık
+                        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Yönetimi & Sorgulama (<span class="raf-toplam-badge">200</span>)
                     </button>
                     <button onclick="switchKontrolTab('min-stok')" id="kontrol-tab-btn-min-stok" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
                         <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Minimum Stok Seviyesi
@@ -230,8 +236,14 @@ const VIEW_KONTROL = `
                             </div>
 
                             <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Hedef Raf Konumu</label>
-                                <input type="text" id="transfer-hedef-raf" required placeholder="Örn: B-02-01" class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-amber-50/50 outline-none focus:ring-2 focus:ring-amber-500">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <label class="block font-semibold text-slate-600">Hedef Raf Seçimi (Mevcut Raflar)</label>
+                                    <button type="button" onclick="openRafEkleModal('transfer-hedef-raf')" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition">+ Raf Ekle</button>
+                                </div>
+                                <select id="transfer-hedef-raf" onchange="checkTransferRafDurumu()" required class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-amber-50/50 outline-none focus:ring-2 focus:ring-amber-500">
+                                    <option value="">-- Mevcut Raflardan Seçiniz --</option>
+                                </select>
+                                <div id="transfer-raf-durum" class="mt-1 text-[11px] font-semibold"></div>
                             </div>
                             <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center gap-2">
                                 <i data-lucide="check" class="w-4 h-4"></i> Seçili Bedenlerin Transferini Gerçekleştir
@@ -322,19 +334,46 @@ const VIEW_KONTROL = `
                     </div>
                 </div>
 
-                <!-- Tab 3: Raf Haritası -->
-                <div id="kontrol-tab-raf-haritasi" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hidden">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase">Raf Sorgulama & Uyuşmazlık Tespiti</h3>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-orange-50 border border-orange-200 rounded-lg cursor-pointer select-none text-xs">
-                                <input type="checkbox" id="raf-sadece-bosta-filtre" onchange="filterRafListesi()" class="rounded text-orange-600">
-                                <span class="font-bold text-orange-700">Sadece Boştakiler</span>
-                            </label>
-                            <input type="text" id="raf-filtre-input" onkeyup="filterRafListesi()" placeholder="Raf Ara (Örn: A-01-01 veya BOŞTA)..." class="text-xs border rounded-lg px-3 py-1.5 outline-none">
+                <!-- Tab 3: Raf Haritası & Yönetimi -->
+                <div id="kontrol-tab-raf-haritasi" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                                <i data-lucide="layers" class="w-4 h-4 text-amber-600"></i>
+                                Depo Raf Yönetimi & Sorgulama
+                            </h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Raf Kodu Mantığı: <code class="font-bold text-slate-700">[BLOK]-[KORİDOR]-[GÖZ]</code> (Örn: <code>A-01-01</code> &rarr; A Blok, 1. Koridor, 1. Raf Gözü &bull; Her blokta 5 koridor &times; 10 göz = 50 raf)
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold border border-slate-200">Toplam: <strong id="raf-ozet-toplam">200</strong> Raf</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">Boş: <strong id="raf-ozet-bos">0</strong></span>
+                            <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold border border-blue-200">Dolu: <strong id="raf-ozet-dolu">0</strong></span>
+                            <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                <span>+ Yeni Raf Ekle</span>
+                            </button>
                         </div>
                     </div>
-                    <div id="raf-kartlari-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+
+                    <div class="flex flex-wrap items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
+                        <select id="raf-durum-filtre" onchange="filterRafListesi()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-semibold text-slate-700 outline-none">
+                            <option value="tumu">Tüm Raflar (Dolu + Boş)</option>
+                            <option value="bos">🟢 Sadece Boş Raflar</option>
+                            <option value="dolu">🔵 Sadece Dolu Raflar</option>
+                            <option value="bosta">⚠️ Sadece Boştaki Ürünler</option>
+                        </select>
+                        <select id="raf-blok-filtre" onchange="filterRafListesi()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-semibold text-slate-700 outline-none">
+                            <option value="">Tüm Bloklar (A, B, C, D...)</option>
+                        </select>
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-orange-50 border border-orange-200 rounded-lg cursor-pointer select-none">
+                            <input type="checkbox" id="raf-sadece-bosta-filtre" onchange="onRafSadeceBostaChk()" class="rounded text-orange-600">
+                            <span class="font-bold text-orange-700">Sadece Boştakiler</span>
+                        </label>
+                        <input type="text" id="raf-filtre-input" oninput="filterRafListesi()" placeholder="Raf kodu (Örn: A-01-05), ürün kodu veya ad ara..." class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-1.5 bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div id="raf-kartlari-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 max-h-[540px] overflow-y-auto terminal-scroll pr-1"></div>
                 </div>
 
                 <!-- Tab 4: Minimum Stok Seviyesi Belirleme -->
@@ -527,7 +566,11 @@ function buildYoneticiView(user) {
                         </h2>
                         <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                            <span>+ Raf Ekle (<span class="raf-toplam-badge">200</span>)</span>
+                        </button>
                         ${deleteBtn}
                         <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
                     </div>
@@ -1064,8 +1107,13 @@ const MODAL_RAF_YERLESTIR = `
                     </label>
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-600 mb-1">Yerleştirilecek Yeni Raf Konumu</label>
-                    <input type="text" id="yerlestir-hedef-raf" oninput="checkYerlestirRafDurumu()" required placeholder="Örn: E-01-01" class="w-full font-mono font-bold uppercase border border-orange-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label class="block font-semibold text-slate-600">Yerleştirilecek Mevcut Raf Seçimi</label>
+                        <button type="button" onclick="openRafEkleModal('yerlestir-hedef-raf')" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition">+ Raf Ekle</button>
+                    </div>
+                    <select id="yerlestir-hedef-raf" onchange="checkYerlestirRafDurumu()" required class="w-full font-mono font-bold uppercase border border-orange-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                        <option value="">-- Mevcut Raflardan Seçiniz --</option>
+                    </select>
                     <div id="yerlestir-raf-durum" class="mt-1.5 text-[11px] font-semibold"></div>
                 </div>
                 <div>
@@ -1076,6 +1124,121 @@ const MODAL_RAF_YERLESTIR = `
                     <button type="button" onclick="closeRafYerlestirModal()" class="w-2/5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">Şimdilik Boşta Bırak</button>
                     <button type="submit" class="w-3/5 bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 rounded-xl transition shadow flex items-center justify-center gap-1.5">
                         <i data-lucide="check" class="w-4 h-4"></i> Rafa Yerleştir & Kaydet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+`;
+
+const MODAL_RAF_DEGISTIR = `
+    <div id="modal-raf-degistir" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[70] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 md:p-6 shadow-2xl space-y-3 border border-amber-300 max-h-[90vh] overflow-y-auto terminal-scroll">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4 text-amber-600"></i>
+                    Mevcut Ürünün Rafını Değiştir
+                </h4>
+                <button type="button" onclick="closeRafDegistirModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div id="degistir-urun-bilgi" class="p-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs space-y-1"></div>
+
+            <form id="form-raf-degistir" onsubmit="handleHizliRafDegistir(event)" class="space-y-3 text-xs">
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="font-bold text-slate-700">Taşınacak Bedenler:</span>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="toggleRafDegistirBedenler(true)" class="text-[11px] font-bold text-amber-700 hover:underline">Tümünü Seç</button>
+                            <button type="button" onclick="toggleRafDegistirBedenler(false)" class="text-[11px] font-semibold text-slate-500 hover:underline">Temizle</button>
+                        </div>
+                    </div>
+                    <div id="degistir-beden-listesi" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto terminal-scroll p-2 bg-slate-50 rounded-xl border border-slate-200"></div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label class="block font-bold text-slate-700">Atanacak Mevcut Raf <span class="text-rose-500">*</span></label>
+                        <button type="button" onclick="openRafEkleModal('degistir-hedef-raf')" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg transition">+ Raf Ekle</button>
+                    </div>
+                    <select id="degistir-hedef-raf" onchange="checkDegistirRafDurumu()" required class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="">-- Mevcut Raflardan Seçiniz --</option>
+                    </select>
+                    <div id="degistir-raf-durum" class="mt-1.5 text-[11px] font-semibold"></div>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeRafDegistirModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
+                    <button type="submit" id="btn-raf-degistir-kaydet" class="w-2/3 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl transition shadow flex items-center justify-center gap-1.5">
+                        <i data-lucide="check" class="w-4 h-4"></i> Seçilen Rafa Ata & Kaydet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+`;
+
+const MODAL_RAF_EKLE = `
+    <div id="modal-raf-ekle" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[95] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 md:p-6 shadow-2xl space-y-3.5 border-2 border-emerald-300 max-h-[92vh] overflow-y-auto terminal-scroll">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 uppercase">Depo Kapasite Yönetimi</span>
+                    <h4 class="font-bold text-sm text-slate-800 mt-1 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i>
+                        Sisteme Yeni Raf Ekle
+                    </h4>
+                </div>
+                <button type="button" onclick="closeRafEkleModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl text-[11px] text-slate-700 space-y-1.5">
+                <div class="font-bold text-slate-800 flex items-center justify-between">
+                    <span>📐 Raf Kodlama Mantığı: <code class="bg-white px-1.5 py-0.5 rounded border text-emerald-700">[BLOK]-[KORİDOR]-[GÖZ]</code></span>
+                    <span id="raf-ekle-mevcut-ozet" class="text-[10px] font-bold text-emerald-700">Toplam: 200 Raf</span>
+                </div>
+                <p class="text-slate-600 leading-relaxed">
+                    • <strong>1. Hane (Blok Harfi):</strong> <code>A</code> Kadın, <code>B</code> Erkek, <code>C</code> Çocuk, <code>D</code> Bebek, <code>E, F...</code> Ek Depo Blokları<br>
+                    • <strong>2. Hane (Koridor):</strong> Her blokta <code>01</code> - <code>05</code> arası 5 koridor<br>
+                    • <strong>3. Hane (Raf Gözü):</strong> Her koridorda <code>01</code> - <code>10</code> arası 10 raf gözü (Başlangıç: 4 &times; 50 = <strong>200 raf</strong>)<br>
+                    • Yeni raf eklediğinizde sistem bu kurala sadık kalarak <strong>otomatik sıradaki raf kodunu</strong> üretir.
+                </p>
+            </div>
+
+            <form id="form-raf-ekle" onsubmit="handleYeniRafEkle(event)" class="space-y-3 text-xs">
+                <div>
+                    <label for="raf-ekle-blok" class="block font-bold text-slate-700 mb-1">Hangi Bloğa Eklensin?</label>
+                    <select id="raf-ekle-blok" onchange="updateRafEkleOnizleme()" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="AUTO">Otomatik Sıradaki Blok Düzeni (Önerilen: E, F, G... sırasıyla)</option>
+                        <option value="A">A Blok (Kadın) — Bloğa ek koridor/raf ekle</option>
+                        <option value="B">B Blok (Erkek) — Bloğa ek koridor/raf ekle</option>
+                        <option value="C">C Blok (Çocuk) — Bloğa ek koridor/raf ekle</option>
+                        <option value="D">D Blok (Bebek) — Bloğa ek koridor/raf ekle</option>
+                    </select>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="raf-ekle-adet" class="font-bold text-slate-700">Eklenecek Raf Adedi (1 - 50)</label>
+                        <div class="flex gap-1">
+                            <button type="button" onclick="setRafEkleAdet(1)" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-[11px] text-slate-700">+1</button>
+                            <button type="button" onclick="setRafEkleAdet(5)" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-[11px] text-slate-700">+5</button>
+                            <button type="button" onclick="setRafEkleAdet(10)" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-[11px] text-slate-700">+10</button>
+                        </div>
+                    </div>
+                    <input type="number" id="raf-ekle-adet" min="1" max="50" value="1" oninput="updateRafEkleOnizleme()" required class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+                    <span class="text-[11px] font-bold text-emerald-900 block">Oluşturulacak Yeni Raf Kodları (Önizleme):</span>
+                    <div id="raf-ekle-onizleme" class="flex flex-wrap gap-1.5 pt-0.5"></div>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeRafEkleModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
+                    <button type="submit" id="btn-raf-ekle-kaydet" class="w-2/3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition shadow flex items-center justify-center gap-1.5">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Rafı Sisteme Ekle</span>
                     </button>
                 </div>
             </form>
@@ -1103,7 +1266,13 @@ function buildAppShellForUser(user) {
         parts.push(MODAL_RESET_PASSWORD);
     }
     parts.push(MODAL_TEDARIK);
-    if (canKontrol(user)) parts.push(MODAL_RAF_YERLESTIR);
+    if (canKontrol(user)) {
+        parts.push(MODAL_RAF_YERLESTIR);
+        parts.push(MODAL_RAF_DEGISTIR);
+    }
+    if (canManageRaf(user)) {
+        parts.push(MODAL_RAF_EKLE);
+    }
 
     return {
         allowedViews,
