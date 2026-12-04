@@ -828,7 +828,7 @@ function refreshAllUI(preserveSelections = false) {
 // ==========================================
 function openUrunSilModal(prefillKod = '') {
     if (!document.getElementById('modal-urun-sil')) {
-        return showToast('YETKİ HATASI: Ürün silme işlemini sadece Depo Müdürü / Yönetici yapabilir!', 'error');
+        return showToast('YETKİ HATASI: Ürün silme işlemini sadece Yönetici veya Stok Kontrol Personeli yapabilir!', 'error');
     }
 
     const datalist = document.getElementById('sil-urun-kodu-list');

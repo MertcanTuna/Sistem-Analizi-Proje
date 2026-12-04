@@ -284,7 +284,7 @@ function canManagePersonel(user) {
 }
 
 function canDeleteUrun(user) {
-    return !!user && (user.rolTipi === 'yonetici' || hasAlan(user, ['Tüm Sistem']));
+    return !!user && (user.rolTipi === 'yonetici' || canKontrol(user) || hasAlan(user, ['Tüm Sistem']));
 }
 
 function canEditMinStok(user) {

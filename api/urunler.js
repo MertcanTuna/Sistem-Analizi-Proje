@@ -176,10 +176,10 @@ module.exports = async function handler(req, res) {
             return sendJson(res, 200, { ok: true, id, kritik_stok: kritikStok });
         }
 
-        // 3. YÖNETİCİ KALICI ÜRÜN SİLME
+        // 3. YÖNETİCİ & STOK KONTROL KALICI ÜRÜN SİLME
         if (method === 'DELETE') {
             if (!canDeleteUrun(user)) {
-                return sendJson(res, 403, { error: 'Yetki hatası: Ürün silme işlemini sadece Depo Müdürü / Yönetici yapabilir!' });
+                return sendJson(res, 403, { error: 'Yetki hatası: Ürün silme işlemini sadece Yönetici veya Stok Kontrol Personeli yapabilir!' });
             }
 
             const body = await readJsonBody(req);

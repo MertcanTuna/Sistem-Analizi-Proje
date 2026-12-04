@@ -278,8 +278,24 @@ const VIEW_KONTROL = `
 
                 <!-- Tab 2: Sayım -->
                 <div id="kontrol-tab-sayim" class="kontrol-tab-content grid grid-cols-1 md:grid-cols-2 gap-4 hidden">
+                    <div class="md:col-span-2 bg-rose-50 border border-rose-200 p-3.5 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
+                                <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                                Sistemden Ürün / Varyant Kaydı Silme
+                            </h4>
+                            <p class="text-[11px] text-rose-700 mt-0.5">Fiziki sayım sonucunda depodan tamamen kaldırılan ürün veya bedenleri sistemden kalıcı olarak silebilirsiniz.</p>
+                        </div>
+                        <button type="button" onclick="openUrunSilModal(document.getElementById('sayim-urun-select')?.value || '')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition shrink-0">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>Ürün Sil</span>
+                        </button>
+                    </div>
+
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase">Fiziki Sayım Girişi (Çoklu Beden)</h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-xs text-slate-700 uppercase">Fiziki Sayım Girişi (Çoklu Beden)</h3>
+                        </div>
                         <form id="form-sayim" onsubmit="handleSayimDuzeltme(event)" novalidate class="space-y-3 text-xs">
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Sayılan Ana Ürün</label>
@@ -752,7 +768,7 @@ const MODAL_URUN_SIL = `
         <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] flex flex-col">
             <div class="flex items-start justify-between gap-3 border-b pb-3">
                 <div>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 uppercase">Yönetici Yetkisi</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 uppercase">Yönetici & Stok Kontrol Yetkisi</span>
                     <h4 class="font-bold text-sm text-slate-800 mt-1 flex items-center gap-1.5">
                         <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
                         Sistemden Ürün Sil (Ürün Kodu İle)
