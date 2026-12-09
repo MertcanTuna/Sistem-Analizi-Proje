@@ -5,6 +5,7 @@ const {
     canManagePersonel,
     canDeleteUrun,
     canManageRaf,
+    canViewKatalog,
     canKontrol,
     canGiris,
     canCikis
@@ -62,18 +63,32 @@ const SHELL_HEADER = `
 const VIEW_GIRIS = `
             <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL -->
             <div id="view-giris" class="role-view space-y-4 hidden">
-                <div class="bg-gradient-to-r from-blue-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex items-center justify-between border border-blue-800">
+                <div class="bg-gradient-to-r from-blue-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2 border border-blue-800">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="package-plus" class="w-5 h-5 text-orange-400"></i>
                             Stok Girişi & Mal Kabul
                         </h2>
-                        <p class="text-xs text-blue-200 mt-0.5">Depoya gelen kıyafetlerin çoklu beden seçimiyle fiziki kabulü ve raf konumlandırması</p>
+                        <p class="text-xs text-blue-200 mt-0.5">Sağlam ürün mal kabulü ve mağazadan gelen defolu ürünlerin K bloğu karantina raflarına girişi</p>
                     </div>
-                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Fiziki Mal Kabul</span>
+                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Fiziki Mal Kabul & Karantina Giriş</span>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Stok Giriş Mod Seçici: Sağlam Stok vs Karantina Deposu -->
+                <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+                    <button type="button" onclick="switchGirisTab('normal')" id="giris-tab-btn-normal" class="giris-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-godeer-blue text-white shadow-sm flex items-center gap-1.5 transition">
+                        <i data-lucide="package-check" class="w-3.5 h-3.5 text-orange-400"></i>
+                        <span>Sağlam Stok Mal Kabul</span>
+                    </button>
+                    <button type="button" onclick="switchGirisTab('karantina')" id="giris-tab-btn-karantina" class="giris-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 hover:bg-purple-100 hover:text-purple-900 flex items-center gap-1.5 transition">
+                        <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-purple-700"></i>
+                        <span>Karantina Girişi (Mağaza Defolu Ürün • K Rafı)</span>
+                        <span id="giris-karantina-tab-rozet" class="ml-1 bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
+                    </button>
+                </div>
+
+                <!-- SEKME 1: NORMAL SAĞLAM STOK MAL KABUL -->
+                <div id="giris-tab-normal" class="giris-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <div class="lg:col-span-3 bg-indigo-50 border border-indigo-200 p-4 rounded-2xl shadow-sm space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-indigo-900 uppercase flex items-center gap-1.5">
@@ -159,6 +174,126 @@ const VIEW_GIRIS = `
                         </div>
 
                         <div id="giris-hareket-tablo" class="space-y-2 max-h-96 overflow-y-auto terminal-scroll"></div>
+                    </div>
+                </div>
+
+                <!-- SEKME 2: KARANTİNA DEPOSU GİRİŞİ (MAĞAZA DEFOLU ÜRÜN -> K-* RAFLARI, STOĞA EKLENMEZ) -->
+                <div id="giris-tab-karantina" class="giris-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4 hidden">
+                    <div class="lg:col-span-3 bg-purple-50 border border-purple-200 p-4 rounded-2xl shadow-sm space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
+                                    <i data-lucide="store" class="w-4 h-4 text-purple-700"></i>
+                                    Mağazadan Gelen Defolu Ürün & Kusur Bildirimleri
+                                    <span id="karantina-bekleyen-rozet" class="ml-1 bg-purple-700 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
+                                </h3>
+                                <p class="text-[11px] text-purple-800 mt-0.5">Mağazanın kusur açıklamasını yazarak gönderdiği defolu ürün bildirimlerini tek tıkla forma aktarıp K-* karantina rafına kabul edebilirsiniz.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onclick="openMagazaDefoluModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                    <i data-lucide="file-warning" class="w-3.5 h-3.5 text-purple-700"></i>
+                                    <span>Mağaza Kusur Bildirimi Oluştur</span>
+                                </button>
+                                <button type="button" onclick="tetikleSimuleMagazaDefolu()" class="px-2.5 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-sm transition flex items-center gap-1">
+                                    <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                                    <span>Örnek Mağaza Bildirimi</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="karantina-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+                    </div>
+
+                    <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase tracking-wider">
+                                <i data-lucide="shield-alert" class="w-4 h-4 text-purple-700"></i>
+                                Karantina Rafına Defolu Giriş
+                            </h3>
+                            <button type="button" onclick="openRafEkleModal('karantina-giris-raf', 'K')" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition">
+                                + K-Raf Ekle (<span class="karantina-raf-toplam-badge">50</span>)
+                            </button>
+                        </div>
+
+                        <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                            <strong>🔒 İzole Karantina Kuralı:</strong> Kabul edilen defolu ürünler <strong>mevcut sağlam stoğa eklenmez</strong>; yalnızca <code>K-*</code> karantina raflarına ve ayrı <strong>Karantina Kataloğuna</strong> kaydedilir.
+                        </div>
+
+                        <div id="karantina-secili-bildirim-bar" class="hidden p-2.5 rounded-xl bg-purple-50 border border-purple-300 text-xs flex items-center justify-between gap-2">
+                            <span id="karantina-secili-bildirim-text" class="font-bold text-purple-900 truncate"></span>
+                            <button type="button" onclick="temizleSeciliMagazaBildirimi()" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Temizle</button>
+                        </div>
+
+                        <form id="form-karantina-giris" onsubmit="handleKarantinaGiris(event)" novalidate class="space-y-3 text-xs">
+                            <input type="hidden" id="karantina-giris-bildirim-id" value="">
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Gönderen Mağaza <span class="text-rose-500">*</span></label>
+                                <select id="karantina-giris-magaza" required class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                    <option value="GODEER Cevahir AVM Mağazası">GODEER Cevahir AVM Mağazası</option>
+                                    <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
+                                    <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
+                                    <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Defolu Gelen Ana Ürün Seç</label>
+                                <div class="flex gap-1.5">
+                                    <select id="karantina-giris-urun-select" onchange="onAnaUrunSecildi('karantina_giris')" class="flex-1 min-w-0 text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                        <option value="">-- Ana Ürün Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openBedenModal('karantina_giris')" class="shrink-0 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-xl border border-purple-200 bg-purple-50/40 w-full">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <span class="text-xs font-bold text-purple-950">Karantina Kabul Listesi (Bedenler)</span>
+                                    <button type="button" onclick="openBedenModal('karantina_giris')" class="text-[11px] font-bold text-purple-700 hover:text-purple-900">+ Beden Ekle / Düzenle</button>
+                                </div>
+                                <div id="karantina-giris-sepet-liste" class="space-y-1.5"></div>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <label class="block font-semibold text-slate-700">Karantina Rafı (<code>K-*</code>) <span class="text-rose-500">*</span></label>
+                                    <button type="button" onclick="openRafEkleModal('karantina-giris-raf', 'K')" class="text-[11px] font-bold text-purple-700 hover:underline">+ Yeni K-Rafı</button>
+                                </div>
+                                <select id="karantina-giris-raf" required class="w-full font-mono font-bold uppercase border border-purple-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                    <option value="">-- K-* Karantina Rafı Seçiniz --</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Mağazanın Yazdığı Kusur Açıklaması <span class="text-rose-500">*</span></label>
+                                <textarea id="karantina-giris-kusur" rows="2" required placeholder="Mağazanın iade fişinde belirttiği kusuru giriniz (Örn: Fermuar bozuk, sağ omuz dikişi sökük)..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500 resize-y"></textarea>
+                            </div>
+
+                            <button type="submit" id="btn-karantina-giris-submit" class="w-full bg-purple-700 hover:bg-purple-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
+                                <i data-lucide="shield-check" class="w-4 h-4 text-amber-300"></i>
+                                <span>Karantina Rafına Giriş Yap (Stoğa Eklenmez)</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase tracking-wider">
+                                <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
+                                Son Karantina Giriş Hareketleri (K Bloğu)
+                            </h3>
+                            <span class="text-xs text-slate-500">Bugünkü Karantina Girişi: <strong id="bugun-karantina-giris-toplam" class="text-purple-700">0 adet</strong></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <input type="text" id="karantina-giris-log-arama" oninput="renderKarantinaGirisHareketleri()" placeholder="Ürün, kod, K-rafı, mağaza veya kusur ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                            <input type="text" id="karantina-giris-log-tarih" oninput="renderKarantinaGirisHareketleri()" placeholder="Tarih (GG.AA.YYYY)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                        </div>
+
+                        <div id="karantina-giris-hareket-tablo" class="space-y-2 max-h-96 overflow-y-auto terminal-scroll"></div>
                     </div>
                 </div>
             </div>
@@ -437,18 +572,32 @@ const VIEW_KONTROL = `
 const VIEW_CIKIS = `
             <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT -->
             <div id="view-cikis" class="role-view space-y-4 hidden">
-                <div class="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
+                <div class="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="text-base font-bold flex items-center gap-2">
                             <i data-lucide="truck" class="w-5 h-5 text-emerald-300"></i>
                             Stok Çıkışı & Sevkiyat Yükleme
                         </h2>
-                        <p class="text-xs text-emerald-200 mt-0.5">Mağazalara sevk edilecek ürünlerin çoklu beden seçimiyle toplanması ve sevkiyat kaydı</p>
+                        <p class="text-xs text-emerald-200 mt-0.5">Sağlam stok mağaza sevkiyatları ve K bloğu Karantina Deposu defolu ürün çıkış işlemleri</p>
                     </div>
-                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Sevkiyat Çıkış</span>
+                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Sevkiyat & Karantina Çıkış</span>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Stok Çıkış Mod Seçici: Sağlam Stok vs Karantina Deposu -->
+                <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+                    <button type="button" onclick="switchCikisTab('normal')" id="cikis-tab-btn-normal" class="cikis-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 transition">
+                        <i data-lucide="truck" class="w-3.5 h-3.5 text-emerald-200"></i>
+                        <span>Sağlam Stok Sevkiyat Çıkışı</span>
+                    </button>
+                    <button type="button" onclick="switchCikisTab('karantina')" id="cikis-tab-btn-karantina" class="cikis-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 hover:bg-purple-100 hover:text-purple-900 flex items-center gap-1.5 transition">
+                        <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-purple-700"></i>
+                        <span>Karantina Deposu Çıkışı (Defolu Ürünler • K Rafı)</span>
+                        <span id="cikis-karantina-tab-rozet" class="ml-1 bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
+                    </button>
+                </div>
+
+                <!-- SEKME 1: NORMAL SAĞLAM STOK ÇIKIŞI -->
+                <div id="cikis-tab-normal" class="cikis-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <div class="lg:col-span-3 bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm space-y-2">
                         <div class="flex items-center justify-between">
                             <h3 class="font-bold text-xs text-amber-900 uppercase flex items-center gap-1.5">
@@ -528,6 +677,90 @@ const VIEW_CIKIS = `
                                     </tr>
                                 </thead>
                                 <tbody id="cikis-hareket-tablo" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEKME 2: KARANTİNA DEPOSU ÇIKIŞI (K BLOĞU DEFOLU ÜRÜNLER) -->
+                <div id="cikis-tab-karantina" class="cikis-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4 hidden">
+                    <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-3">
+                        <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase">
+                            <i data-lucide="arrow-up-right" class="w-4 h-4 text-purple-700"></i>
+                            Karantina Çıkış Emri (K Bloğu)
+                        </h3>
+
+                        <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-[11px] text-purple-900">
+                            Karantinadan çıkış yapılan defolu ürünler yalnızca <code>K-*</code> karantina stoğundan düşer; ana deponun sağlam stoğu etkilenmez.
+                        </div>
+
+                        <form id="form-karantina-cikis" onsubmit="handleKarantinaCikis(event)" novalidate class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Karantinadaki Ana Ürünü Seç</label>
+                                <div class="flex gap-1.5">
+                                    <select id="karantina-cikis-urun-select" onchange="onKarantinaCikisUrunSecildi()" class="flex-1 min-w-0 font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 outline-none focus:ring-2 focus:ring-purple-500">
+                                        <option value="">-- Karantinadaki Ürünü Seçiniz --</option>
+                                    </select>
+                                    <button type="button" onclick="openKarantinaCikisSecimModal()" class="shrink-0 bg-purple-700 hover:bg-purple-800 text-white font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+                                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                        <span>Beden Seç</span>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">Ürün seçtiğinizde K-* raflarındaki bedenler, kusur açıklamaları ve adetler açılır.</p>
+                            </div>
+
+                            <div class="p-3 rounded-xl border border-purple-200 bg-purple-50/40 w-full">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <span class="text-xs font-bold text-purple-950">Karantina Çıkış Listesi</span>
+                                    <button type="button" onclick="openKarantinaCikisSecimModal()" class="text-[11px] font-bold text-purple-700 hover:text-purple-900">+ Beden Ekle / Düzenle</button>
+                                </div>
+                                <div id="karantina-cikis-sepet-liste" class="space-y-1.5"></div>
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Çıkış Hedefi / İşlem Türü <span class="text-rose-500">*</span></label>
+                                <select id="karantina-cikis-hedef" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                    <option value="Fabrika İadesi (Kusurlu Ürün Sevki)">Fabrika İadesi (Kusurlu Ürün Sevki)</option>
+                                    <option value="Merkez Onarım / Tadilat Atölyesi">Merkez Onarım / Tadilat Atölyesi</option>
+                                    <option value="Outlet / İkinci Kalite Depo Sevkiyatı">Outlet / İkinci Kalite Depo Sevkiyatı</option>
+                                    <option value="Hurda / İmha Çıkışı (Tutanaklı)">Hurda / İmha Çıkışı (Tutanaklı)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Çıkış / Tutanak Notu (İsteğe Bağlı)</label>
+                                <input type="text" id="karantina-cikis-not" placeholder="Örn: İade irsaliye no veya atölye sevk notu..." class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                            </div>
+
+                            <button type="submit" id="btn-karantina-cikis-submit" class="w-full bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center gap-2 shadow">
+                                <i data-lucide="check-check" class="w-4 h-4"></i>
+                                <span>Karantina Çıkışını Tamamla & K-Rafından Düş</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase">
+                                <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
+                                Tamamlanan Karantina Çıkışları (K Bloğu)
+                            </h3>
+                            <span class="text-xs text-slate-500">Bugünkü Karantina Çıkışı: <strong id="bugun-karantina-cikis-toplam" class="text-purple-700">0 adet</strong></span>
+                        </div>
+                        <input type="text" id="karantina-cikis-log-arama" oninput="renderKarantinaCikisHareketleri()" placeholder="Ürün, kod, K-rafı, hedef veya kusur ara..." class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                        <div class="overflow-x-auto terminal-scroll max-h-80">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                    <tr>
+                                        <th class="p-2.5">Saat</th>
+                                        <th class="p-2.5">Ürün & Beden</th>
+                                        <th class="p-2.5">Miktar</th>
+                                        <th class="p-2.5">K-Rafı</th>
+                                        <th class="p-2.5">Çıkış Hedefi & Kusur</th>
+                                        <th class="p-2.5">Personel</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="karantina-cikis-hareket-tablo" class="divide-y divide-slate-100"></tbody>
                             </table>
                         </div>
                     </div>
@@ -698,24 +931,31 @@ function buildYoneticiView(user) {
 `;
 }
 
-const SHELL_KATALOG_AND_FOOTER = `
-            <!-- ORTAK EKRAN: GENEL ÜRÜN KATALOĞU -->
-            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+const SHELL_NORMAL_KATALOG = `
+            <!-- ORTAK EKRAN 1: GENEL ÜRÜN KATALOĞU (YALNIZCA SAĞLAM STOK - KARANTİNA ÜRÜNLERİ BURADA GÖRÜNMEZ) -->
+            <div id="normal-katalog-card" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
                     <div>
                         <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
                             <i data-lucide="layout-grid" class="w-4 h-4 text-godeer-blue"></i>
-                            GODEER Depo Stok & Raf Kataloğu
+                            GODEER Depo Stok & Raf Kataloğu (Sağlam Stok)
                         </h3>
-                        <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Stok durumu beden bazında ayrı satırlarda izlenir</p>
+                        <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Karantina (defolu) ürünleri bu katalogda ve mevcut stokta yer almaz</p>
                     </div>
 
-                    <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-                        <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
-                        <button onclick="filterKatalog('Kadın', this)" data-kat="Kadın" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
-                        <button onclick="filterKatalog('Erkek', this)" data-kat="Erkek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Erkek</button>
-                        <button onclick="filterKatalog('Çocuk', this)" data-kat="Çocuk" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Çocuk</button>
-                        <button onclick="filterKatalog('Bebek', this)" data-kat="Bebek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Bebek</button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="document.getElementById('karantina-katalog-card')?.scrollIntoView({behavior:'smooth'})" class="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold flex items-center gap-1.5 transition">
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-purple-700"></i>
+                            <span>Karantina Kataloğu</span>
+                            <span id="normal-kat-karantina-jump-badge" class="bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">0</span>
+                        </button>
+                        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                            <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
+                            <button onclick="filterKatalog('Kadın', this)" data-kat="Kadın" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
+                            <button onclick="filterKatalog('Erkek', this)" data-kat="Erkek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Erkek</button>
+                            <button onclick="filterKatalog('Çocuk', this)" data-kat="Çocuk" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Çocuk</button>
+                            <button onclick="filterKatalog('Bebek', this)" data-kat="Bebek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Bebek</button>
+                        </div>
                     </div>
                 </div>
 
@@ -749,6 +989,83 @@ const SHELL_KATALOG_AND_FOOTER = `
                     </table>
                 </div>
             </div>
+
+            <!-- ORTAK EKRAN 2: AYRI KARANTİNA DEPOSU ÜRÜN KATALOĞU (K BLOĞU - MAĞAZA DEFOLU ÜRÜNLER) -->
+            <div id="karantina-katalog-card" class="bg-white p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
+                                <i data-lucide="shield-alert" class="w-4 h-4 text-purple-700"></i>
+                                GODEER Karantina Deposu Kataloğu (Defolu Ürünler • K Bloğu)
+                            </h3>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                                Mevcut Sağlam Stoğa Dahil Değildir
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Mağazalardan kusur açıklamasıyla gelen ve <code>K-*</code> raflarında tutulan defolu ürünlerin izole kataloğu</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span class="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-900 font-bold border border-purple-200">
+                            Karantina Adedi: <strong id="karantina-kat-toplam-adet">0</strong>
+                        </span>
+                        <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                            Aktif Kayıt: <strong id="karantina-kat-kayit-sayisi">0</strong>
+                        </span>
+                        <span class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 font-bold border border-amber-200">
+                            Dolu K-Rafı: <strong id="karantina-kat-dolu-raf">0</strong> / <span class="karantina-raf-toplam-badge">50</span>
+                        </span>
+                        <div class="flex items-center gap-1 bg-purple-50 p-1 rounded-xl text-xs font-semibold border border-purple-100">
+                            <button type="button" onclick="filterKarantinaKatalog('hepsi', this)" data-kkat="hepsi" class="karantina-kat-btn px-2.5 py-1 rounded-lg bg-white shadow-sm text-purple-950">Tümü</button>
+                            <button type="button" onclick="filterKarantinaKatalog('Kadın', this)" data-kkat="Kadın" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Kadın</button>
+                            <button type="button" onclick="filterKarantinaKatalog('Erkek', this)" data-kkat="Erkek" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Erkek</button>
+                            <button type="button" onclick="filterKarantinaKatalog('Çocuk', this)" data-kkat="Çocuk" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Çocuk</button>
+                            <button type="button" onclick="filterKarantinaKatalog('Bebek', this)" data-kkat="Bebek" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Bebek</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-purple-400 absolute left-3 top-3"></i>
+                        <input type="text" id="karantina-katalog-arama-input" autocomplete="off" oninput="renderKarantinaKatalog()" placeholder="Karantina içinde ürün kodu, ürün adı, beden, K-rafı (Örn: K-01-01), mağaza veya kusur ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-purple-200 rounded-xl bg-purple-50/30 focus:bg-white focus:ring-2 focus:ring-purple-500 outline-none">
+                    </div>
+                    <select id="karantina-katalog-magaza-filtre" onchange="renderKarantinaKatalog()" class="text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500 font-semibold text-slate-700">
+                        <option value="">Tüm Gönderen Mağazalar</option>
+                        <option value="GODEER Cevahir AVM Mağazası">GODEER Cevahir AVM Mağazası</option>
+                        <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
+                        <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
+                        <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
+                    </select>
+                    <label class="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none shrink-0">
+                        <input type="checkbox" id="karantina-katalog-gecmis-filtre" onchange="renderKarantinaKatalog()" class="rounded text-purple-700 focus:ring-purple-500">
+                        <span class="text-xs font-semibold text-slate-700">Çıkışı Yapılanları da Göster</span>
+                    </label>
+                </div>
+
+                <div class="overflow-x-auto terminal-scroll max-h-96">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-purple-50/70 text-purple-950 font-semibold border-b border-purple-100">
+                            <tr>
+                                <th class="p-3">Ürün Kodu</th>
+                                <th class="p-3">Kategori</th>
+                                <th class="p-3">Ürün Adı</th>
+                                <th class="p-3">Beden</th>
+                                <th class="p-3">Karantina Rafı</th>
+                                <th class="p-3">Karantina Adedi</th>
+                                <th class="p-3">Gönderen Mağaza</th>
+                                <th class="p-3">Mağazanın Yazdığı Kusur Açıklaması</th>
+                                <th class="p-3">Durum & Kayıt</th>
+                            </tr>
+                        </thead>
+                        <tbody id="karantina-katalog-tablo-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+`;
+
+const SHELL_FOOTER_ONLY = `
         </main>
 
         <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 mt-auto">
@@ -1256,6 +1573,118 @@ const MODAL_RAF_EKLE = `
     </div>
 `;
 
+const MODAL_MAGAZA_DEFOLU = `
+    <div id="modal-magaza-defolu" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-5 md:p-6 shadow-2xl space-y-3.5 border-2 border-purple-300 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-800 uppercase">Mağaza İade Bildirim Formu</span>
+                    <h4 class="font-bold text-sm text-slate-800 mt-1 flex items-center gap-2">
+                        <i data-lucide="store" class="w-4 h-4 text-purple-700"></i>
+                        Mağaza Defolu Ürün & Kusur Bildirimi Oluştur
+                    </h4>
+                </div>
+                <button type="button" onclick="closeMagazaDefoluModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <p class="text-[11px] text-slate-600">Mağaza tarafından merkeze gönderilen defolu ürünlerin kusur açıklamasını mağaza ağzından kaydeder; Stok Giriş ekranına bekleyen karantina kabul bildirimi olarak düşer.</p>
+            <form id="form-magaza-defolu" onsubmit="handleMagazaDefoluGonder(event)" class="space-y-3 text-xs flex-1 flex flex-col min-h-0">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Gönderen Mağaza <span class="text-rose-500">*</span></label>
+                        <select id="magaza-defolu-sube" required class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                            <option value="GODEER Cevahir AVM Mağazası">GODEER Cevahir AVM Mağazası</option>
+                            <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
+                            <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
+                            <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Ana Ürün Kodu / Adı <span class="text-rose-500">*</span></label>
+                        <select id="magaza-defolu-ana-urun" onchange="renderMagazaDefoluBedenTablosu()" required class="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                            <option value="">-- Ana Ürün Seçiniz --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex-1 min-h-0 overflow-y-auto terminal-scroll max-h-44 border border-slate-200 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-600 border-b sticky top-0">
+                            <tr>
+                                <th class="p-2 w-10 text-center">Seç</th>
+                                <th class="p-2">Beden</th>
+                                <th class="p-2 w-32">Defolu Adet</th>
+                            </tr>
+                        </thead>
+                        <tbody id="magaza-defolu-beden-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Mağazanın Yazdığı Kusur Açıklaması <span class="text-rose-500">*</span></label>
+                    <textarea id="magaza-defolu-kusur" rows="2" required placeholder="Örn: Müşteri iadesi - Fermuar dişlisi bozuk ve sağ cep dikişi açılmış..." class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500 resize-y"></textarea>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeMagazaDefoluModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
+                    <button type="submit" id="btn-magaza-defolu-kaydet" class="w-2/3 bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 rounded-xl transition shadow">Defolu Bildirimini Depoya İlet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+`;
+
+const MODAL_KARANTINA_CIKIS_SECIM = `
+    <div id="modal-karantina-cikis-secim" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[82] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col border-2 border-purple-300">
+            <div class="flex items-start justify-between gap-3 border-b pb-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-800 uppercase">Karantina Çıkışı (K Bloğu)</span>
+                        <h4 id="karantina-cikis-modal-baslik" class="font-bold text-sm text-slate-800">Karantinadaki Beden & Parti Seçimi</h4>
+                    </div>
+                    <p id="karantina-cikis-modal-alt" class="text-xs text-slate-500 mt-1 font-mono">--</p>
+                </div>
+                <button type="button" onclick="closeKarantinaCikisSecimModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200 text-xs">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleTumKarantinaCikisModal(true)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700">Tümünü Seç</button>
+                    <button type="button" onclick="toggleTumKarantinaCikisModal(false)" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-semibold text-slate-500">Temizle</button>
+                </div>
+                <span class="text-[11px] text-purple-800 font-semibold">Seçilen kayıtlar yalnızca K-* karantina stoğundan düşülür</span>
+            </div>
+
+            <div class="overflow-y-auto terminal-scroll flex-1 border border-slate-200 rounded-2xl">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-purple-50 text-purple-950 font-semibold border-b sticky top-0">
+                        <tr>
+                            <th class="p-2.5 w-10 text-center">Seç</th>
+                            <th class="p-2.5">Beden</th>
+                            <th class="p-2.5">K-Rafı</th>
+                            <th class="p-2.5">Mağaza & Kusur Açıklaması</th>
+                            <th class="p-2.5">Karantinada</th>
+                            <th class="p-2.5 w-32">Çıkış Adedi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="karantina-cikis-modal-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                <div id="karantina-cikis-modal-ozet" class="text-xs font-bold text-slate-600">Seçili: 0 Kayıt</div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeKarantinaCikisSecimModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">İptal</button>
+                    <button type="button" onclick="confirmKarantinaCikisSecimModal()" class="px-5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow flex items-center gap-1.5">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i>
+                        <span>Seçilenleri Çıkış Listesine Ekle</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+`;
+
 function buildAppShellForUser(user) {
     const allowedViews = getAllowedViews(user);
     const parts = [SHELL_HEADER];
@@ -1265,17 +1694,24 @@ function buildAppShellForUser(user) {
     if (allowedViews.includes('cikis')) parts.push(VIEW_CIKIS);
     if (allowedViews.includes('yonetici')) parts.push(buildYoneticiView(user));
 
-    parts.push(SHELL_KATALOG_AND_FOOTER);
+    if (canViewKatalog(user)) {
+        parts.push(SHELL_NORMAL_KATALOG);
+    }
+    parts.push(SHELL_FOOTER_ONLY);
 
     // Yalnızca yetkili olunan modalları ekle
     if (canDeleteUrun(user)) parts.push(MODAL_URUN_SIL);
     if (canGiris(user) || canKontrol(user) || canCikis(user)) parts.push(MODAL_BEDEN_SECIM);
+    if (canGiris(user)) parts.push(MODAL_MAGAZA_DEFOLU);
+    if (canCikis(user)) parts.push(MODAL_KARANTINA_CIKIS_SECIM);
     if (canManagePersonel(user)) {
         parts.push(MODAL_PERSONEL);
         parts.push(MODAL_EDIT_USER);
         parts.push(MODAL_RESET_PASSWORD);
     }
-    parts.push(MODAL_TEDARIK);
+    if (canViewKatalog(user) || canKontrol(user) || allowedViews.includes('yonetici')) {
+        parts.push(MODAL_TEDARIK);
+    }
     if (canKontrol(user)) {
         parts.push(MODAL_RAF_YERLESTIR);
         parts.push(MODAL_RAF_DEGISTIR);

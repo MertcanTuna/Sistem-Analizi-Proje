@@ -19,7 +19,7 @@ const {
     sanitizeText,
     parsePositiveInt
 } = require('./_lib/domain');
-const { loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
+const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
 async function insertStokHareketleri(rows) {
     try {
@@ -149,6 +149,11 @@ module.exports = async function handler(req, res) {
             if (!hedefRaf || hedefRaf === 'BOŞTA') {
                 return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan bir hedef raf seçiniz.' });
             }
+            if (isKarantinaRaf(hedefRaf)) {
+                return sendJson(res, 400, {
+                    error: 'K harfi ile başlayan raflar (K-*) yalnızca Karantina Deposu içindir. Sağlam stok transferi için normal depo raflarını seçiniz.'
+                });
+            }
             if (rawItems.length === 0) return sendJson(res, 400, { error: 'Transfer edilecek en az 1 beden seçiniz.' });
 
             const items = [];
@@ -253,6 +258,11 @@ module.exports = async function handler(req, res) {
 
             if (!yeniRaf || yeniRaf === 'BOŞTA') {
                 return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan bir hedef raf seçiniz.' });
+            }
+            if (isKarantinaRaf(yeniRaf)) {
+                return sendJson(res, 400, {
+                    error: 'K harfi ile başlayan raflar (K-*) yalnızca Karantina Deposu içindir. Sağlam ürünler için normal depo raflarını seçiniz.'
+                });
             }
             if (ids.length === 0) {
                 return sendJson(res, 400, { error: 'Yerleştirilecek en az 1 boşta ürün seçiniz.' });

@@ -12,7 +12,7 @@ const {
     handleApiError
 } = require('./_lib/security');
 const { getBaseUrunKodu, getBaseUrunAdi, findUrunFromTalep, sanitizeText, parsePositiveInt } = require('./_lib/domain');
-const { loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
+const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
 const VALID_KATEGORILER = new Set(['Kadın', 'Erkek', 'Çocuk', 'Bebek']);
 
@@ -77,6 +77,11 @@ module.exports = async function handler(req, res) {
             if (!beden) return sendJson(res, 400, { error: 'Bedeni giriniz.' });
             if (!raf || raf === 'BOŞTA') {
                 return sendJson(res, 400, { error: 'Lütfen sistemdeki mevcut raflardan birini seçiniz.' });
+            }
+            if (isKarantinaRaf(raf)) {
+                return sendJson(res, 400, {
+                    error: 'K harfi ile başlayan raflar (K-*) yalnızca Karantina Deposu (defolu ürünler) içindir. Sağlam ürünler için normal depo raflarını seçiniz.'
+                });
             }
             if (kritikStok === null) {
                 return sendJson(res, 400, { error: 'Minimum stok eşiği 0 veya daha büyük tam sayı olmalıdır.' });
@@ -197,7 +202,13 @@ module.exports = async function handler(req, res) {
             const silinenUrunler = tumUrunler.filter(u => idSet.has(Number(u.id)));
             const kalanUrunler = tumUrunler.filter(u => !idSet.has(Number(u.id)));
             const yetimTalepIds = tumTalepler
-                .filter(t => t.tip !== 'RAF_TANIMI' && findUrunFromTalep(t, silinenUrunler) && !findUrunFromTalep(t, kalanUrunler))
+                .filter(
+                    t =>
+                        t.tip !== 'RAF_TANIMI' &&
+                        t.tip !== 'KARANTINA_KAYDI' &&
+                        findUrunFromTalep(t, silinenUrunler) &&
+                        !findUrunFromTalep(t, kalanUrunler)
+                )
                 .map(t => Number(t.id))
                 .filter(n => Number.isInteger(n) && n > 0);
 

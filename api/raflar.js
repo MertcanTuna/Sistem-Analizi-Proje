@@ -10,7 +10,13 @@ const {
     handleApiError
 } = require('./_lib/security');
 const { parsePositiveInt, sanitizeText } = require('./_lib/domain');
-const { generateNextShelfCodes, loadAllShelves, addShelvesToDb } = require('./_lib/shelves');
+const {
+    KARANTINA_BLOK,
+    generateNextShelfCodes,
+    loadAllShelves,
+    loadKarantinaShelves,
+    addShelvesToDb
+} = require('./_lib/shelves');
 
 module.exports = async function handler(req, res) {
     try {
@@ -22,8 +28,11 @@ module.exports = async function handler(req, res) {
 
         if (method === 'GET') {
             const urunler = await sbSelectAll('urunler', 'select=raf_konumu');
-            const raflar = await loadAllShelves(urunler);
-            return sendJson(res, 200, { ok: true, raflar });
+            const [raflar, karantinaRaflari] = await Promise.all([
+                loadAllShelves(urunler),
+                loadKarantinaShelves([])
+            ]);
+            return sendJson(res, 200, { ok: true, raflar, karantinaRaflari });
         }
 
         if (method === 'POST') {
@@ -46,20 +55,28 @@ module.exports = async function handler(req, res) {
             }
 
             const urunler = await sbSelectAll('urunler', 'select=raf_konumu');
-            const mevcutRaflar = await loadAllShelves(urunler);
-            const added = generateNextShelfCodes(mevcutRaflar, { blok, adet });
+            const isKarantina = blok === KARANTINA_BLOK;
+            const bazRaflar = isKarantina
+                ? await loadKarantinaShelves([])
+                : await loadAllShelves(urunler);
+            const added = generateNextShelfCodes(bazRaflar, { blok, adet });
 
             if (added.length === 0) {
                 return sendJson(res, 400, { error: 'Yeni raf kodu üretilemedi.' });
             }
 
             await addShelvesToDb(added, user);
-            const guncelRaflar = await loadAllShelves(urunler);
+            const [guncelRaflar, guncelKarantinaRaflari] = await Promise.all([
+                loadAllShelves(urunler),
+                loadKarantinaShelves([])
+            ]);
 
             return sendJson(res, 201, {
                 ok: true,
                 added,
-                raflar: guncelRaflar
+                isKarantina,
+                raflar: guncelRaflar,
+                karantinaRaflari: guncelKarantinaRaflari
             });
         }
 

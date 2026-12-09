@@ -295,6 +295,12 @@ function canManageRaf(user) {
     return canGiris(user) || canKontrol(user) || canManageOnay(user);
 }
 
+function canViewKatalog(user) {
+    if (!user) return false;
+    if (['yonetici', 'giris', 'kontrol', 'cikis'].includes(user.rolTipi)) return true;
+    return hasAlan(user, ['Kataloğu', 'Katalog', 'Tüm Sistem']);
+}
+
 function getAllowedViews(user) {
     if (!user) return [];
     if (user.rolTipi === 'yonetici') {
@@ -421,6 +427,7 @@ module.exports = {
     canDeleteUrun,
     canEditMinStok,
     canManageRaf,
+    canViewKatalog,
     getAllowedViews,
     checkLoginRateLimit,
     recordFailedLogin,

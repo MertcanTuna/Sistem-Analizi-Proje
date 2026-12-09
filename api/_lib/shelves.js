@@ -5,15 +5,19 @@ const { sbSelectAll, sbInsert, pgEq } = require('./supabase');
 /**
  * GODEER WMS - Raf Kodlama ve Yönetim Altyapısı
  *
- * Raf Kodu Formatı: [BLOK]-[KORİDOR]-[GÖZ]  (Örn: A-01-01)
- * - BLOK: A (Kadın), B (Erkek), C (Çocuk), D (Bebek), E..Z (Ek Depo Blokları)
+ * Raf Kodu Formatı: [BLOK]-[KORİDOR]-[GÖZ]  (Örn: A-01-01, K-01-01)
+ * - Normal Depo Blokları: A (Kadın), B (Erkek), C (Çocuk), D (Bebek), E..Z (K hariç Ek Depo Blokları)
+ * - Karantina Deposu Bloğu: K (Mağazadan gelen defolu ürünler - mevcut sağlam stoğa eklenmez)
  * - KORİDOR: Her blokta varsayılan 5 koridor (01 - 05)
  * - GÖZ: Her koridorda varsayılan 10 raf gözü (01 - 10)
  *
- * Başlangıç Kapasitesi: 4 Blok (A, B, C, D) × 5 Koridor × 10 Göz = 200 Raf.
+ * Başlangıç Kapasitesi:
+ * - Sağlam Depo: 4 Blok (A, B, C, D) × 5 Koridor × 10 Göz = 200 Raf.
+ * - Karantina Deposu: 1 Blok (K) × 5 Koridor × 10 Göz = 50 Karantina Rafı (K-01-01 .. K-05-10).
  */
 
 const VARSAYILAN_BLOKLAR = ['A', 'B', 'C', 'D'];
+const KARANTINA_BLOK = 'K';
 const KORIDOR_PER_BLOK = 5;
 const GOZ_PER_KORIDOR = 10;
 
@@ -21,7 +25,8 @@ const BLOK_ETIKETLERI = {
     A: 'A Blok (Kadın)',
     B: 'B Blok (Erkek)',
     C: 'C Blok (Çocuk)',
-    D: 'D Blok (Bebek)'
+    D: 'D Blok (Bebek)',
+    K: 'K Blok (Karantina Deposu)'
 };
 
 const RAF_KODU_RE = /^([A-Z]{1,2})-(\d{2,3})-(\d{2,3})$/;
@@ -49,6 +54,12 @@ function parseRafKodu(kod) {
         koridor: parseInt(m[2], 10),
         goz: parseInt(m[3], 10)
     };
+}
+
+function isKarantinaRaf(kod) {
+    const parsed = parseRafKodu(kod);
+    if (parsed) return parsed.blok === KARANTINA_BLOK;
+    return /^K-/i.test(String(kod || '').trim());
 }
 
 function compareBlok(a, b) {
@@ -93,16 +104,27 @@ function getDefault200Shelves() {
     return list;
 }
 
+function getDefaultKarantinaShelves() {
+    const list = [];
+    for (let koridor = 1; koridor <= KORIDOR_PER_BLOK; koridor++) {
+        for (let goz = 1; goz <= GOZ_PER_KORIDOR; goz++) {
+            list.push(formatRafKodu(KARANTINA_BLOK, koridor, goz));
+        }
+    }
+    return list;
+}
+
 const DEFAULT_200_SHELVES = Object.freeze(getDefault200Shelves());
+const DEFAULT_KARANTINA_SHELVES = Object.freeze(getDefaultKarantinaShelves());
 
 /**
  * Mevcut raf kodlama mantığına (BLOK-KORİDOR-GÖZ, 5 koridor × 10 göz) sadık kalarak
  * sıradaki yeni raf kodlarını üretir.
  *
- * - blok === 'AUTO' (varsayılan): A, B, C, D, E, F... sırasıyla her blokta 5×10=50 raf
- *   olacak şekilde sıradaki ilk tanımsız raf(lar)ı üretir (200 raftan sonra E-01-01 ile başlar).
- * - blok === 'A' / 'B' / vb.: Seçilen blokta 10'ar gözlü koridor düzenini koruyarak
- *   o bloğun sıradaki boş koridor-göz kodlarını üretir (Örn: A-06-01..A-06-10).
+ * - blok === 'AUTO' (varsayılan): K (Karantina) bloğunu atlayarak A, B, C, D, E, F... sırasıyla
+ *   her blokta 5×10=50 raf olacak şekilde sıradaki ilk tanımsız normal depo raf(lar)ını üretir.
+ * - blok === 'K': Karantina deposuna K harfi ile başlayan sıradaki yeni rafları üretir (Örn: K-06-01..).
+ * - blok === 'A' / 'B' / vb.: Seçilen blokta 10'ar gözlü koridor düzenini koruyarak üretir.
  */
 function generateNextShelfCodes(existingIterable, { blok = 'AUTO', adet = 1 } = {}) {
     const count = Math.max(1, Math.min(100, Number(adet) || 1));
@@ -127,6 +149,7 @@ function generateNextShelfCodes(existingIterable, { blok = 'AUTO', adet = 1 } = 
 
     for (let bIdx = 0; bIdx < 702 && added.length < count; bIdx++) {
         const blk = indexToBlokHarfi(bIdx);
+        if (blk === KARANTINA_BLOK) continue; // K harfi yalnızca Karantina Deposu için ayrılmıştır
         for (let koridor = 1; koridor <= KORIDOR_PER_BLOK && added.length < count; koridor++) {
             for (let goz = 1; goz <= GOZ_PER_KORIDOR && added.length < count; goz++) {
                 const kod = formatRafKodu(blk, koridor, goz);
@@ -145,38 +168,63 @@ function isMissingTableError(err) {
     return /42P01|PGRST205|does not exist|Could not find the table|schema cache/i.test(txt);
 }
 
-/**
- * Sistemdeki tüm tanımlı rafları (200 varsayılan + veritabanına sonradan eklenenler + ürünlerde aktif kullanılanlar)
- * sıralı dizi olarak döndürür.
- */
-async function loadAllShelves(urunler = []) {
-    const set = new Set(DEFAULT_200_SHELVES);
-
-    // 1) public.raflar tablosu kurulmuşsa oradan oku
+async function fetchStoredShelfCodesFromDb() {
     const [raflarRows, fallbackRows] = await Promise.all([
         sbSelectAll('raflar', 'select=raf_kodu&order=id.asc').catch(err => {
             if (isMissingTableError(err)) return [];
             throw err;
         }),
-        // 2) Tablo henüz kurulmamış ortamlarda eklenen raflar onay_talepleri (tip='RAF_TANIMI') kaydından okunur
         sbSelectAll('onay_talepleri', `select=urun&tip=${pgEq('RAF_TANIMI')}&order=id.asc`).catch(() => [])
     ]);
 
+    const codes = [];
     for (const r of raflarRows || []) {
         const kod = String(r && r.raf_kodu ? r.raf_kodu : '').trim().toUpperCase();
-        if (kod && kod !== 'BOŞTA') set.add(kod);
+        if (kod && kod !== 'BOŞTA') codes.push(kod);
     }
-
     for (const f of fallbackRows || []) {
         const raw = String(f && f.urun ? f.urun : '').trim().toUpperCase();
         const kod = raw.startsWith('RAF:') ? raw.slice(4).trim() : raw;
-        if (kod && kod !== 'BOŞTA') set.add(kod);
+        if (kod && kod !== 'BOŞTA') codes.push(kod);
+    }
+    return codes;
+}
+
+/**
+ * Sistemdeki tüm tanımlı SAĞLAM DEPO raflarını (K-* karantina rafları hariç)
+ * sıralı dizi olarak döndürür.
+ */
+async function loadAllShelves(urunler = []) {
+    const set = new Set(DEFAULT_200_SHELVES);
+    const dbCodes = await fetchStoredShelfCodesFromDb();
+
+    for (const kod of dbCodes) {
+        if (!isKarantinaRaf(kod)) set.add(kod);
     }
 
-    // 3) Mevcut ürünlerin üzerinde atanmış rafları da koru (hiçbir mevcut ürün yetim kalmasın)
     for (const u of urunler || []) {
         const kod = String(u && u.raf_konumu ? u.raf_konumu : '').trim().toUpperCase();
-        if (kod && kod !== 'BOŞTA') set.add(kod);
+        if (kod && kod !== 'BOŞTA' && !isKarantinaRaf(kod)) set.add(kod);
+    }
+
+    return [...set].sort(compareRafKodu);
+}
+
+/**
+ * Karantina Deposuna ait tüm tanımlı K-* raflarını (varsayılan 50 adet K-01-01..K-05-10 + sonradan eklenen K-* raflar)
+ * sıralı dizi olarak döndürür.
+ */
+async function loadKarantinaShelves(karantinaKayitlari = []) {
+    const set = new Set(DEFAULT_KARANTINA_SHELVES);
+    const dbCodes = await fetchStoredShelfCodesFromDb();
+
+    for (const kod of dbCodes) {
+        if (isKarantinaRaf(kod)) set.add(kod);
+    }
+
+    for (const k of karantinaKayitlari || []) {
+        const kod = String(k && k.karantina_rafi ? k.karantina_rafi : '').trim().toUpperCase();
+        if (kod && isKarantinaRaf(kod)) set.add(kod);
     }
 
     return [...set].sort(compareRafKodu);
@@ -184,8 +232,6 @@ async function loadAllShelves(urunler = []) {
 
 /**
  * Yeni üretilen raf kodlarını kalıcı olarak veritabanına kaydeder.
- * Önce public.raflar tablosunu dener; tablo henüz oluşturulmamışsa onay_talepleri (tip='RAF_TANIMI')
- * üzerinden sıfır kesintiyle kalıcı olarak saklar.
  */
 async function addShelvesToDb(shelfCodes, user) {
     const cleanCodes = [...new Set((shelfCodes || []).map(c => String(c || '').trim().toUpperCase()).filter(Boolean))];
@@ -226,25 +272,47 @@ async function addShelvesToDb(shelfCodes, user) {
 }
 
 function mergeShelvesWithUrunler(shelves = [], urunler = []) {
-    const set = new Set((shelves || []).map(s => String(s || '').trim().toUpperCase()).filter(s => s && s !== 'BOŞTA'));
+    const set = new Set(
+        (shelves || [])
+            .map(s => String(s || '').trim().toUpperCase())
+            .filter(s => s && s !== 'BOŞTA' && !isKarantinaRaf(s))
+    );
     for (const u of urunler || []) {
         const kod = String(u && u.raf_konumu ? u.raf_konumu : '').trim().toUpperCase();
-        if (kod && kod !== 'BOŞTA') set.add(kod);
+        if (kod && kod !== 'BOŞTA' && !isKarantinaRaf(kod)) set.add(kod);
+    }
+    return [...set].sort(compareRafKodu);
+}
+
+function mergeKarantinaShelves(shelves = [], karantinaKayitlari = []) {
+    const set = new Set([
+        ...DEFAULT_KARANTINA_SHELVES,
+        ...(shelves || []).map(s => String(s || '').trim().toUpperCase()).filter(s => s && isKarantinaRaf(s))
+    ]);
+    for (const k of karantinaKayitlari || []) {
+        const kod = String(k && k.karantina_rafi ? k.karantina_rafi : '').trim().toUpperCase();
+        if (kod && isKarantinaRaf(kod)) set.add(kod);
     }
     return [...set].sort(compareRafKodu);
 }
 
 module.exports = {
     VARSAYILAN_BLOKLAR,
+    KARANTINA_BLOK,
     KORIDOR_PER_BLOK,
     GOZ_PER_KORIDOR,
     DEFAULT_200_SHELVES,
+    DEFAULT_KARANTINA_SHELVES,
     getBlokEtiketi,
     formatRafKodu,
     parseRafKodu,
+    isKarantinaRaf,
     compareRafKodu,
     generateNextShelfCodes,
+    isMissingTableError,
     loadAllShelves,
+    loadKarantinaShelves,
     mergeShelvesWithUrunler,
+    mergeKarantinaShelves,
     addShelvesToDb
 };

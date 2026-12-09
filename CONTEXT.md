@@ -9,7 +9,8 @@
 ## 1. Mimari ve Senkronizasyon (Supabase Entegrasyonu)
 - **Veritabanı Tabloları:**
   - `urunler`: Model, renk, beden varyantları, raf konumu, mevcut stok ve minimum kritik stok (`kritik_stok`).
-  - `stok_hareketleri`: Tüm mal kabul (GİRİŞ), sevkiyat (ÇIKIŞ), raf transferi (TRANSFER) ve sayım fark düzeltmeleri (SAYIM_DUZELTME). `kaynak_tedarikci` ve `created_at` alanlarıyla donatılmıştır.
+  - `karantina_kayitlari`: Mağazalardan kusur açıklamasıyla gelen ve `K-*` raflarında izole tutulan defolu ürünler (mevcut sağlam stoğa `urunler.mevcut_stok` kesinlikle eklenmez; tablo henüz kurulmamışsa sıfır kesintiyle yedek katmandan çalışır).
+  - `stok_hareketleri`: Tüm mal kabul (`GIRIS`), sevkiyat (`CIKIS`), karantina giriş/çıkış (`KARANTINA_GIRIS`, `KARANTINA_CIKIS`), raf transferi (`TRANSFER`) ve sayım fark düzeltmeleri (`SAYIM_DUZELTME`). `kaynak_tedarikci` ve `created_at` alanlarıyla donatılmıştır.
   - `personeller`: Kullanıcı hesapları, roller (`rol`), sistem yetki seviyeleri (`rol_tipi`) ve sorumlu alanlar (`alanlar`).
   - `onay_talepleri`: Mağaza sevkiyat talepleri (`MAGAZA_TALEBI`), fabrika iadeleri (`FABRIKA_IADE`) ve fabrikaya iletilen doğrudan tedarik talepleri (`FABRIKA_TALEBI`).
 - **Çoklu Cihaz / Realtime Senkronizasyonu:**
@@ -46,7 +47,11 @@
   - **1. Hane (`BLOK`):** Depo bölümünü belirtir (`A`: Kadın, `B`: Erkek, `C`: Çocuk, `D`: Bebek, `E, F...`: Ek Depo Blokları).
   - **2. Hane (`KORİDOR`):** İlgili bloktaki koridor numarası (`01` - `05`, her blokta 5 koridor).
   - **3. Hane (`GÖZ`):** İlgili koridordaki raf gözü numarası (`01` - `10`, her koridorda 10 raf gözü).
-  - **Başlangıç Kapasitesi:** `4 Blok × 5 Koridor × 10 Göz = 200 Raf` (`A-01-01` .. `D-05-10`). Yeni ürün eklenirken veya mevcut ürünün rafı değiştirilirken yalnızca sistemde kayıtlı raflar arasından seçim yapılır; **"+ Raf Ekle"** butonu ile aynı kodlama kuralına sadık kalınarak (`E-01-01`... veya seçili bloğa `A-06-01`...) yeni raflar eklenebilir.
+  - **Başlangıç Kapasitesi:** `4 Blok × 5 Koridor × 10 Göz = 200 Sağlam Depo Rafı` (`A-01-01` .. `D-05-10`) + `1 Karantina Bloğu (K) × 5 Koridor × 10 Göz = 50 Karantina Rafı` (`K-01-01` .. `K-05-10`). `K` harfiyle başlayan raflar yalnızca Karantina Deposu için ayrılmıştır; otomatik yeni raf üretiminde sağlam depo `K` bloğunu atlar.
+- **Karantina Deposu ve Ayrı Karantina Kataloğu (`K` Bloğu):**
+  - Mağazalar gönderdikleri defolu ürünlerin kusur açıklamasını yazar; **Stok Giriş Personeli** bu ürünleri `K-*` raflarına giriş yapar ve mevcut sağlam stoğa (`mevcut_stok`) eklenmez.
+  - **Stok Çıkış Personeli** `K-*` raflarındaki karantina ürünlerini çoklu beden/parti seçimiyle çıkış yapabilir.
+  - Ürün kataloğuna erişimi olan tüm kullanıcılar defolu ürünleri normal katalogdan tamamen ayrı olan **Karantina Deposu Kataloğu** üzerinden görebilir ve ürün kodu, ad, beden, `K-*` rafı, mağaza veya kusur açıklamasına göre arayabilir.
 - Ürün adlarında model bilgisi korunurken her model için birden fazla renk ve sıralı tüm bedenler (XS, S, M, L, XL vb.) tanımlanmıştır.
 - Her ürün rafında o ürünün varyantları sıralı olarak yerleştirilmiştir.
 - Stok miktarı ne olursa olsun katalogdaki tüm ürünlerde **"Tedarik İste"** butonu aktiftir.
