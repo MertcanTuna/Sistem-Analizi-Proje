@@ -313,6 +313,50 @@ async function decrementKarantinaKaydi(existing, cikisAdedi, { cikisHedefi, ciki
     );
 }
 
+async function transferKarantinaKayitlariRaf(kayitlar, hedefRaf) {
+    const raf = String(hedefRaf || '').trim().toUpperCase();
+    if (!isKarantinaRaf(raf)) {
+        const err = new Error('Karantina ürünleri yalnızca K-* karantina raflarına transfer edilebilir.');
+        err.status = 400;
+        throw err;
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const existing of kayitlar || []) {
+        if (!existing || existing.durum !== 'KARANTINADA' || (Number(existing.miktar) || 0) <= 0) continue;
+        if (existing._source === 'table') {
+            await sbUpdate(
+                'karantina_kayitlari',
+                `id=${pgEq(existing.id)}`,
+                { karantina_rafi: raf }
+            );
+        } else {
+            const meta = {
+                urun_id: existing.urun_id,
+                urun_kodu: existing.urun_kodu,
+                urun_adi: existing.urun_adi,
+                kategori: existing.kategori,
+                renk: existing.renk,
+                beden: existing.beden,
+                ilk_miktar: existing.ilk_miktar,
+                karantina_rafi: raf,
+                kaynak_magaza: existing.kaynak_magaza,
+                kusur_aciklamasi: existing.kusur_aciklamasi,
+                teslim_alan_personel: existing.teslim_alan_personel,
+                cikis_hedefi: existing.cikis_hedefi,
+                cikis_notu: existing.cikis_notu,
+                cikis_personeli: existing.cikis_personeli,
+                cikis_tarihi: existing.cikis_tarihi
+            };
+            await sbUpdate(
+                'onay_talepleri',
+                `id=${pgEq(existing.id)}&tip=${pgEq('KARANTINA_KAYDI')}`,
+                buildFallbackPayload(meta, Number(existing.miktar) || 0, 'KARANTINADA', nowIso)
+            );
+        }
+    }
+}
+
 function formatMagazaDefoluBaslik(magaza, kusurAciklamasi) {
     return `Mağaza Defolu İade (${magaza}) || Kusur: ${kusurAciklamasi}`;
 }
@@ -364,6 +408,7 @@ module.exports = {
     loadKarantinaKayitlari,
     insertOrMergeKarantinaKayitlari,
     decrementKarantinaKaydi,
+    transferKarantinaKayitlariRaf,
     formatMagazaDefoluBaslik,
     parseMagazaDefoluTalep
 };

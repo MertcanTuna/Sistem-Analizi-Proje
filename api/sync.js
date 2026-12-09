@@ -55,6 +55,7 @@ module.exports = async function handler(req, res) {
         const temizTalepler = (onayTalepleri || []).filter(
             t =>
                 t.tip !== 'RAF_TANIMI' &&
+                t.tip !== 'RAF_SILINDI' &&
                 t.tip !== 'KARANTINA_KAYDI' &&
                 t.tip !== 'MAGAZA_DEFOLU_IADE' &&
                 !isLegacyOrOrphanTalep(t, urunler || [])

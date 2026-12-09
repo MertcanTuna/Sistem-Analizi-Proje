@@ -4,6 +4,7 @@ const {
     getAllowedViews,
     canManagePersonel,
     canDeleteUrun,
+    canDeleteRaf,
     canManageRaf,
     canViewKatalog,
     canKontrol,
@@ -315,6 +316,10 @@ const VIEW_KONTROL = `
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
                             <span>+ Raf Ekle (<span class="raf-toplam-badge">200</span>)</span>
                         </button>
+                        <button type="button" onclick="openRafSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>Raf Sil</span>
+                        </button>
                         <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
                     </div>
                 </div>
@@ -493,6 +498,20 @@ const VIEW_KONTROL = `
 
                 <!-- Tab 3: Raf Haritası & Yönetimi -->
                 <div id="kontrol-tab-raf-haritasi" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
+                    <div class="bg-rose-50 border border-rose-200 p-3.5 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
+                                <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                                Sistemden Raf Kaydı Silme (Önce Ürün Transferi &bull; Sonra Raf Silme)
+                            </h4>
+                            <p class="text-[11px] text-rose-700 mt-0.5">Depodan kaldırılan rafları sistemden kalıcı olarak silebilirsiniz. Silinecek rafta ürün varsa önce başka bir rafa transfer edilir, ardından raf silinir.</p>
+                        </div>
+                        <button type="button" onclick="openRafSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition shrink-0">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>Raf Sil</span>
+                        </button>
+                    </div>
+
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
@@ -1116,6 +1135,93 @@ const MODAL_URUN_SIL = `
     </div>
 `;
 
+const MODAL_RAF_SIL = `
+    <div id="modal-raf-sil" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[66] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-3.5 border border-slate-200 max-h-[92vh] flex flex-col">
+            <div class="flex items-start justify-between gap-3 border-b pb-3">
+                <div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 uppercase">Yönetici & Stok Kontrol Yetkisi</span>
+                    <h4 class="font-bold text-sm text-slate-800 mt-1 flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                        Sistemden Raf Sil (Önce Ürün Transferi &bull; Sonra Kalıcı Silme)
+                    </h4>
+                </div>
+                <button type="button" onclick="closeRafSilModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div id="sil-raf-adim-cubugu" class="grid grid-cols-2 gap-2 text-[11px]">
+                <div id="sil-raf-adim-1" class="p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-bold flex items-center gap-1.5">
+                    <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-black shrink-0">1</span>
+                    <span>Doluluk Kontrolü & Ürün Transferi</span>
+                </div>
+                <div id="sil-raf-adim-2" class="p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-bold flex items-center gap-1.5">
+                    <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-black shrink-0">2</span>
+                    <span>Rafın Sistemden Kalıcı Silinmesi</span>
+                </div>
+            </div>
+
+            <form id="form-raf-sil" onsubmit="handleRafSil(event)" class="space-y-3 text-xs flex-1 flex flex-col min-h-0">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="sil-raf-kodu-input" class="block font-bold text-slate-700 mb-1">
+                            Silinecek Raf Kodu <span class="text-rose-600">*</span>
+                        </label>
+                        <input type="text" id="sil-raf-kodu-input" list="sil-raf-kodu-list" oninput="onSilRafKoduInput()" autocomplete="off" required placeholder="Örn: A-01-01, B-02-03 veya K-01-01" class="w-full font-mono font-bold uppercase border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none">
+                        <datalist id="sil-raf-kodu-list"></datalist>
+                    </div>
+                    <div>
+                        <label for="sil-raf-hizli-select" class="block font-bold text-slate-700 mb-1">
+                            veya Kayıtlı Raflardan Seçin
+                        </label>
+                        <select id="sil-raf-hizli-select" onchange="onSilRafHizliSelectChange(this.value)" class="w-full font-mono text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none">
+                            <option value="">-- Listeden Raf Seçiniz --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="sil-raf-onizleme" class="flex-1 min-h-0 overflow-y-auto terminal-scroll rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <p class="text-xs text-slate-400 italic text-center py-4">Silinecek raf kodunu yukarıya yazın veya listeden seçin.</p>
+                </div>
+
+                <div id="sil-raf-transfer-bolumu" class="hidden p-3.5 rounded-2xl border-2 border-amber-300 bg-amber-50/60 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for="sil-transfer-hedef-raf" class="font-bold text-amber-950 flex items-center gap-1.5">
+                            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-amber-700"></i>
+                            <span>1. Adım: Raftaki Ürünlerin Aktarılacağı Hedef Raf <span class="text-rose-600">*</span></span>
+                        </label>
+                        <button type="button" onclick="openSilHedefYeniRafEkle()" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white hover:bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-lg transition">+ Yeni Raf Ekle</button>
+                    </div>
+
+                    <select id="sil-transfer-hedef-raf" onchange="checkSilTransferRafDurumu()" class="w-full font-mono font-bold uppercase border border-amber-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="">-- Ürünlerin Taşınacağı Hedef Rafı Seçiniz --</option>
+                    </select>
+                    <div id="sil-transfer-raf-durum" class="text-[11px] font-semibold"></div>
+
+                    <div>
+                        <span class="block font-semibold text-slate-600 mb-1 text-[11px]">Önerilen Boş Raflar (Tek Tıkla Seçin):</span>
+                        <div id="sil-oneri-bos-raflar" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <button type="button" id="btn-raf-once-transfer" onclick="handleRafBosaltTransfer()" disabled class="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2 px-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+                        <span>1. Adım: Ürünleri Seçili Rafa Transfer Et (Rafı Boşalt)</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
+                    <button type="button" onclick="closeRafSilModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">İptal</button>
+                    <button type="submit" id="btn-raf-sil-onayla" disabled class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold shadow flex items-center gap-1.5 transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span>Rafı Kalıcı Olarak Sil</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+`;
+
 const MODAL_BEDEN_SECIM = `
     <div id="modal-beden-secim" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col border border-slate-200">
@@ -1701,6 +1807,7 @@ function buildAppShellForUser(user) {
 
     // Yalnızca yetkili olunan modalları ekle
     if (canDeleteUrun(user)) parts.push(MODAL_URUN_SIL);
+    if (canDeleteRaf(user)) parts.push(MODAL_RAF_SIL);
     if (canGiris(user) || canKontrol(user) || canCikis(user)) parts.push(MODAL_BEDEN_SECIM);
     if (canGiris(user)) parts.push(MODAL_MAGAZA_DEFOLU);
     if (canCikis(user)) parts.push(MODAL_KARANTINA_CIKIS_SECIM);

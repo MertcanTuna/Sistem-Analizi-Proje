@@ -1,6 +1,6 @@
 'use strict';
 
-const { sbSelectAll, sbInsert, pgEq } = require('./supabase');
+const { sbSelectAll, sbInsert, sbUpsert, sbDelete, pgEq } = require('./supabase');
 
 /**
  * GODEER WMS - Raf Kodlama ve Yönetim Altyapısı
@@ -168,26 +168,35 @@ function isMissingTableError(err) {
     return /42P01|PGRST205|does not exist|Could not find the table|schema cache/i.test(txt);
 }
 
-async function fetchStoredShelfCodesFromDb() {
-    const [raflarRows, fallbackRows] = await Promise.all([
+async function fetchStoredShelfStateFromDb() {
+    const [raflarRows, fallbackRows, deletedRows] = await Promise.all([
         sbSelectAll('raflar', 'select=raf_kodu&order=id.asc').catch(err => {
             if (isMissingTableError(err)) return [];
             throw err;
         }),
-        sbSelectAll('onay_talepleri', `select=urun&tip=${pgEq('RAF_TANIMI')}&order=id.asc`).catch(() => [])
+        sbSelectAll('onay_talepleri', `select=urun&tip=${pgEq('RAF_TANIMI')}&order=id.asc`).catch(() => []),
+        sbSelectAll('onay_talepleri', `select=urun&tip=${pgEq('RAF_SILINDI')}&order=id.asc`).catch(() => [])
     ]);
 
-    const codes = [];
+    const addedCodes = [];
     for (const r of raflarRows || []) {
         const kod = String(r && r.raf_kodu ? r.raf_kodu : '').trim().toUpperCase();
-        if (kod && kod !== 'BOŞTA') codes.push(kod);
+        if (kod && kod !== 'BOŞTA') addedCodes.push(kod);
     }
     for (const f of fallbackRows || []) {
         const raw = String(f && f.urun ? f.urun : '').trim().toUpperCase();
         const kod = raw.startsWith('RAF:') ? raw.slice(4).trim() : raw;
-        if (kod && kod !== 'BOŞTA') codes.push(kod);
+        if (kod && kod !== 'BOŞTA') addedCodes.push(kod);
     }
-    return codes;
+
+    const deletedCodes = new Set();
+    for (const d of deletedRows || []) {
+        const raw = String(d && d.urun ? d.urun : '').trim().toUpperCase();
+        const kod = raw.startsWith('RAF:') ? raw.slice(4).trim() : raw;
+        if (kod && kod !== 'BOŞTA') deletedCodes.add(kod);
+    }
+
+    return { addedCodes, deletedCodes };
 }
 
 /**
@@ -196,10 +205,14 @@ async function fetchStoredShelfCodesFromDb() {
  */
 async function loadAllShelves(urunler = []) {
     const set = new Set(DEFAULT_200_SHELVES);
-    const dbCodes = await fetchStoredShelfCodesFromDb();
+    const { addedCodes, deletedCodes } = await fetchStoredShelfStateFromDb();
 
-    for (const kod of dbCodes) {
+    for (const kod of addedCodes) {
         if (!isKarantinaRaf(kod)) set.add(kod);
+    }
+
+    for (const kod of deletedCodes) {
+        if (!isKarantinaRaf(kod)) set.delete(kod);
     }
 
     for (const u of urunler || []) {
@@ -216,14 +229,19 @@ async function loadAllShelves(urunler = []) {
  */
 async function loadKarantinaShelves(karantinaKayitlari = []) {
     const set = new Set(DEFAULT_KARANTINA_SHELVES);
-    const dbCodes = await fetchStoredShelfCodesFromDb();
+    const { addedCodes, deletedCodes } = await fetchStoredShelfStateFromDb();
 
-    for (const kod of dbCodes) {
+    for (const kod of addedCodes) {
         if (isKarantinaRaf(kod)) set.add(kod);
     }
 
+    for (const kod of deletedCodes) {
+        if (isKarantinaRaf(kod)) set.delete(kod);
+    }
+
     for (const k of karantinaKayitlari || []) {
-        const kod = String(k && k.karantina_rafi ? k.karantina_rafi : '').trim().toUpperCase();
+        if (!k || k.durum !== 'KARANTINADA' || (Number(k.miktar) || 0) <= 0) continue;
+        const kod = String(k.karantina_rafi || '').trim().toUpperCase();
         if (kod && isKarantinaRaf(kod)) set.add(kod);
     }
 
@@ -232,12 +250,20 @@ async function loadKarantinaShelves(karantinaKayitlari = []) {
 
 /**
  * Yeni üretilen raf kodlarını kalıcı olarak veritabanına kaydeder.
+ * Daha önce silinmiş bir varsayılan raf yeniden ekleniyorsa silinme işaretini temizler.
  */
 async function addShelvesToDb(shelfCodes, user) {
     const cleanCodes = [...new Set((shelfCodes || []).map(c => String(c || '').trim().toUpperCase()).filter(Boolean))];
     if (cleanCodes.length === 0) return;
 
     const ekleyen = user ? `${user.ad} (${user.rol})` : 'Sistem';
+
+    await Promise.all(
+        cleanCodes.flatMap(kod => [
+            sbDelete('onay_talepleri', `tip=${pgEq('RAF_SILINDI')}&urun=${pgEq('RAF:' + kod)}`).catch(() => {}),
+            sbDelete('onay_talepleri', `tip=${pgEq('RAF_SILINDI')}&urun=${pgEq(kod)}`).catch(() => {})
+        ])
+    );
 
     try {
         const rows = cleanCodes.map(kod => {
@@ -251,7 +277,7 @@ async function addShelvesToDb(shelfCodes, user) {
                 ekleyen
             };
         });
-        await sbInsert('raflar', rows, { returning: false });
+        await sbUpsert('raflar', rows, 'raf_kodu');
         return;
     } catch (err) {
         if (!isMissingTableError(err)) {
@@ -259,8 +285,12 @@ async function addShelvesToDb(shelfCodes, user) {
         }
     }
 
+    const defaultSet = new Set([...DEFAULT_200_SHELVES, ...DEFAULT_KARANTINA_SHELVES]);
+    const nonDefaultCodes = cleanCodes.filter(kod => !defaultSet.has(kod));
+    if (nonDefaultCodes.length === 0) return;
+
     const nowIso = new Date().toISOString();
-    const fallbackPayload = cleanCodes.map(kod => ({
+    const fallbackPayload = nonDefaultCodes.map(kod => ({
         tip: 'RAF_TANIMI',
         baslik: `Sistem Raf Tanımı | Ekleyen: ${ekleyen}`,
         urun: `RAF:${kod}`,
@@ -269,6 +299,52 @@ async function addShelvesToDb(shelfCodes, user) {
         islem_tarihi: nowIso
     }));
     await sbInsert('onay_talepleri', fallbackPayload, { returning: false });
+}
+
+/**
+ * Boşaltılmış bir rafı veritabanından kalıcı olarak siler.
+ * Varsayılan (A-01-01..D-05-10 / K-01-01..K-05-10) raflar silindiğinde tekrar otomatik
+ * yüklenmemesi için RAF_SILINDI kaydı bırakır.
+ */
+async function deleteShelfFromDb(rafKodu, user) {
+    const kod = String(rafKodu || '').trim().toUpperCase();
+    if (!kod || kod === 'BOŞTA') return;
+
+    const silen = user ? `${user.ad} (${user.rol})` : 'Sistem';
+
+    try {
+        await sbDelete('raflar', `raf_kodu=${pgEq(kod)}`);
+    } catch (err) {
+        if (!isMissingTableError(err)) {
+            throw err;
+        }
+    }
+
+    await Promise.all([
+        sbDelete('onay_talepleri', `tip=${pgEq('RAF_TANIMI')}&urun=${pgEq('RAF:' + kod)}`).catch(() => {}),
+        sbDelete('onay_talepleri', `tip=${pgEq('RAF_TANIMI')}&urun=${pgEq(kod)}`).catch(() => {})
+    ]);
+
+    if (DEFAULT_200_SHELVES.includes(kod) || DEFAULT_KARANTINA_SHELVES.includes(kod)) {
+        await Promise.all([
+            sbDelete('onay_talepleri', `tip=${pgEq('RAF_SILINDI')}&urun=${pgEq('RAF:' + kod)}`).catch(() => {}),
+            sbDelete('onay_talepleri', `tip=${pgEq('RAF_SILINDI')}&urun=${pgEq(kod)}`).catch(() => {})
+        ]);
+        await sbInsert(
+            'onay_talepleri',
+            [
+                {
+                    tip: 'RAF_SILINDI',
+                    baslik: `Sistem Raf Silme | Silen: ${silen}`,
+                    urun: `RAF:${kod}`,
+                    miktar: 0,
+                    durum: 'SILINDI',
+                    islem_tarihi: new Date().toISOString()
+                }
+            ],
+            { returning: false }
+        );
+    }
 }
 
 function mergeShelvesWithUrunler(shelves = [], urunler = []) {
@@ -285,12 +361,13 @@ function mergeShelvesWithUrunler(shelves = [], urunler = []) {
 }
 
 function mergeKarantinaShelves(shelves = [], karantinaKayitlari = []) {
-    const set = new Set([
-        ...DEFAULT_KARANTINA_SHELVES,
-        ...(shelves || []).map(s => String(s || '').trim().toUpperCase()).filter(s => s && isKarantinaRaf(s))
-    ]);
+    const base = Array.isArray(shelves) && shelves.length > 0 ? shelves : DEFAULT_KARANTINA_SHELVES;
+    const set = new Set(
+        base.map(s => String(s || '').trim().toUpperCase()).filter(s => s && isKarantinaRaf(s))
+    );
     for (const k of karantinaKayitlari || []) {
-        const kod = String(k && k.karantina_rafi ? k.karantina_rafi : '').trim().toUpperCase();
+        if (!k || k.durum !== 'KARANTINADA' || (Number(k.miktar) || 0) <= 0) continue;
+        const kod = String(k.karantina_rafi || '').trim().toUpperCase();
         if (kod && isKarantinaRaf(kod)) set.add(kod);
     }
     return [...set].sort(compareRafKodu);
@@ -314,5 +391,6 @@ module.exports = {
     loadKarantinaShelves,
     mergeShelvesWithUrunler,
     mergeKarantinaShelves,
-    addShelvesToDb
+    addShelvesToDb,
+    deleteShelfFromDb
 };

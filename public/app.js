@@ -209,7 +209,6 @@ function normalizeRafListesi(raflar, urunler = []) {
             .map(r => String(r || '').trim().toUpperCase())
             .filter(r => r && r !== 'BOŞTA' && !isKarantinaRafClient(r))
     );
-    for (const r of getDefault200ShelvesClient()) set.add(r);
     for (const u of urunler || []) {
         const rk = String(u?.raf_konumu || '').trim().toUpperCase();
         if (rk && rk !== 'BOŞTA' && !isKarantinaRafClient(rk)) set.add(rk);
@@ -218,13 +217,17 @@ function normalizeRafListesi(raflar, urunler = []) {
 }
 
 function normalizeKarantinaRafListesi(karantinaRaflari, karantinaKayitlari = []) {
-    const set = new Set(getDefaultKarantinaShelvesClient());
-    for (const r of karantinaRaflari || []) {
-        const rk = String(r || '').trim().toUpperCase();
-        if (rk && isKarantinaRafClient(rk)) set.add(rk);
-    }
+    const base = Array.isArray(karantinaRaflari) && karantinaRaflari.length > 0
+        ? karantinaRaflari
+        : getDefaultKarantinaShelvesClient();
+    const set = new Set(
+        base
+            .map(r => String(r || '').trim().toUpperCase())
+            .filter(r => r && isKarantinaRafClient(r))
+    );
     for (const k of karantinaKayitlari || []) {
-        const rk = String(k?.karantina_rafi || '').trim().toUpperCase();
+        if (!k || k.durum !== 'KARANTINADA' || (Number(k.miktar) || 0) <= 0) continue;
+        const rk = String(k.karantina_rafi || '').trim().toUpperCase();
         if (rk && isKarantinaRafClient(rk)) set.add(rk);
     }
     return [...set].sort(compareRafKoduClient);
@@ -560,6 +563,7 @@ async function syncFromServer(forceRender = false) {
             .filter(
                 t =>
                     t.tip !== 'RAF_TANIMI' &&
+                    t.tip !== 'RAF_SILINDI' &&
                     t.tip !== 'KARANTINA_KAYDI' &&
                     t.tip !== 'MAGAZA_DEFOLU_IADE' &&
                     !isLegacyOrOrphanTalepClient(t)
@@ -793,7 +797,7 @@ function resetAllUserSessionUI() {
         'giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select', 'tedarik-ana-urun-select',
         'karantina-giris-urun-select', 'karantina-giris-raf', 'karantina-giris-kusur', 'karantina-giris-bildirim-id',
         'karantina-giris-log-arama', 'karantina-giris-log-tarih', 'karantina-cikis-urun-select', 'karantina-cikis-not',
-        'karantina-cikis-log-arama'
+        'karantina-cikis-log-arama', 'sil-raf-kodu-input', 'sil-raf-hizli-select', 'sil-transfer-hedef-raf'
     ].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -801,7 +805,7 @@ function resetAllUserSessionUI() {
     document.getElementById('karantina-secili-bildirim-bar')?.classList.add('hidden');
     const rafDurumEl = document.getElementById('raf-durum-filtre');
     if (rafDurumEl) rafDurumEl.value = 'tumu';
-    ['transfer-raf-durum', 'yerlestir-raf-durum', 'degistir-raf-durum'].forEach(id => {
+    ['transfer-raf-durum', 'yerlestir-raf-durum', 'degistir-raf-durum', 'sil-transfer-raf-durum'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '';
     });
@@ -820,7 +824,7 @@ function resetAllUserSessionUI() {
         switchKontrolTab('transfer');
     }
 
-    ['modal-beden-secim', 'modal-urun-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir', 'modal-raf-degistir', 'modal-raf-ekle', 'modal-magaza-defolu', 'modal-karantina-cikis-secim'].forEach(id => {
+    ['modal-beden-secim', 'modal-urun-sil', 'modal-raf-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir', 'modal-raf-degistir', 'modal-raf-ekle', 'modal-magaza-defolu', 'modal-karantina-cikis-secim'].forEach(id => {
         document.getElementById(id)?.classList.add('hidden');
     });
     document.getElementById('yu-modal')?.classList.remove('yu-open');
@@ -1165,6 +1169,611 @@ async function handleUrunSil(event) {
     } catch (err) {
         showToast(`Silme İşlem Hatası: ${err.message || err}`, 'error');
         updateUrunSilBtnState();
+    }
+}
+
+// ==========================================
+// 6B. YÖNETİCİ & STOK KONTROL RAF SİLME MODALI (ÖNCE TRANSFER -> SONRA SİLME)
+// ==========================================
+let sonBosaltilanRafBilgisi = null;
+
+function populateSilRafSecimListeleri(preserveInput = true) {
+    const tumRaflar = getTumRaflar();
+    const dolulukMap = getRafDolulukHaritasi();
+    const karantinaRaflari = getKarantinaRaflari();
+    const karDolulukMap = getKarantinaRafDolulukHaritasi();
+
+    const datalist = document.getElementById('sil-raf-kodu-list');
+    if (datalist) {
+        const normalOpts = tumRaflar.map(kod => {
+            const urunler = dolulukMap.get(kod) || [];
+            const toplamAdet = urunler.reduce((a, u) => a + (Number(u.mevcut_stok) || 0), 0);
+            const aciklama = urunler.length > 0
+                ? `DOLU — ${getBaseUrunKodu(urunler[0])} (${urunler.length} Beden, ${toplamAdet} ad.)`
+                : 'BOŞ RAF — Doğrudan Silinebilir';
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(aciklama)}</option>`;
+        });
+        const karOpts = karantinaRaflari.map(kod => {
+            const kayitlar = karDolulukMap.get(kod) || [];
+            const toplamAdet = kayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0);
+            const aciklama = kayitlar.length > 0
+                ? `KARANTİNA DOLU — ${kayitlar.length} Kayıt (${toplamAdet} ad.)`
+                : 'BOŞ K-RAFI — Doğrudan Silinebilir';
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(aciklama)}</option>`;
+        });
+        datalist.innerHTML = [...normalOpts, ...karOpts].join('');
+    }
+
+    const hizliSel = document.getElementById('sil-raf-hizli-select');
+    if (hizliSel) {
+        const prev = preserveInput ? hizliSel.value : '';
+        const doluRaflar = tumRaflar.filter(r => dolulukMap.has(r));
+        const bosRaflar = tumRaflar.filter(r => !dolulukMap.has(r));
+
+        const doluOptHtml = doluRaflar.map(kod => {
+            const urunler = dolulukMap.get(kod) || [];
+            const toplamAdet = urunler.reduce((a, u) => a + (Number(u.mevcut_stok) || 0), 0);
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(kod)} — DOLU (${escapeHtml(getBaseUrunKodu(urunler[0]))} • ${urunler.length} Beden / ${toplamAdet} ad.)</option>`;
+        }).join('');
+        const bosOptHtml = bosRaflar.map(kod =>
+            `<option value="${escapeHtml(kod)}">${escapeHtml(kod)} — BOŞ RAF</option>`
+        ).join('');
+        const karOptHtml = karantinaRaflari.map(kod => {
+            const kayitlar = karDolulukMap.get(kod) || [];
+            const toplamAdet = kayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0);
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(kod)} — ${kayitlar.length > 0 ? `KARANTİNA DOLU (${toplamAdet} ad.)` : 'BOŞ K-RAFI'}</option>`;
+        }).join('');
+
+        hizliSel.innerHTML =
+            `<option value="">-- Listeden Raf Seçiniz (${tumRaflar.length} Sağlam + ${karantinaRaflari.length} K-Rafı) --</option>` +
+            (doluRaflar.length > 0 ? `<optgroup label="Dolu Depo Rafları (Önce Transfer -> Sonra Silme)">${doluOptHtml}</optgroup>` : '') +
+            (bosRaflar.length > 0 ? `<optgroup label="Boş Depo Rafları (Doğrudan Silinebilir)">${bosOptHtml}</optgroup>` : '') +
+            (karantinaRaflari.length > 0 ? `<optgroup label="Karantina Deposu Rafları (K Bloğu)">${karOptHtml}</optgroup>` : '');
+
+        if (prev && [...hizliSel.options].some(o => o.value === prev)) {
+            hizliSel.value = prev;
+        }
+    }
+}
+
+function syncSilTransferHedefSelect(silinecekRaf = '', preserve = true) {
+    const sel = document.getElementById('sil-transfer-hedef-raf');
+    if (!sel || sel.tagName !== 'SELECT') return;
+    const cleanSil = String(silinecekRaf || '').trim().toUpperCase();
+    const isKarantina = isKarantinaRafClient(cleanSil);
+    const prev = preserve ? sel.value : '';
+
+    if (isKarantina) {
+        const karantinaRaflari = getKarantinaRaflari().filter(k => k !== cleanSil);
+        const karDolulukMap = getKarantinaRafDolulukHaritasi();
+        sel.innerHTML = '<option value="">-- Hedef K-* Karantina Rafı Seçiniz --</option>' + karantinaRaflari.map(kod => {
+            const kayitlar = karDolulukMap.get(kod) || [];
+            const toplamAdet = kayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0);
+            const etiket = kayitlar.length === 0
+                ? `${kod} — BOŞ (Karantina Rafı)`
+                : `${kod} — KARANTİNADA (${toplamAdet} ad. • ${kayitlar[0].urun_kodu})`;
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(etiket)}</option>`;
+        }).join('');
+    } else {
+        const tumRaflar = getTumRaflar().filter(r => r !== cleanSil);
+        const dolulukMap = getRafDolulukHaritasi();
+        sel.innerHTML = '<option value="">-- Ürünlerin Taşınacağı Hedef Rafı Seçiniz --</option>' + tumRaflar.map(kod => {
+            const urunler = dolulukMap.get(kod) || [];
+            const etiket = urunler.length === 0
+                ? `${kod} — BOŞ`
+                : `${kod} — DOLU (${getBaseUrunKodu(urunler[0])})`;
+            return `<option value="${escapeHtml(kod)}">${escapeHtml(etiket)}</option>`;
+        }).join('');
+    }
+
+    if (preserve && prev && prev !== cleanSil && [...sel.options].some(o => o.value === prev)) {
+        sel.value = prev;
+    } else {
+        sel.value = '';
+    }
+    window.refreshSearchableRafDropdowns?.(false);
+}
+
+function updateSilRafAdimGosterge(mod) {
+    const adim1 = document.getElementById('sil-raf-adim-1');
+    const adim2 = document.getElementById('sil-raf-adim-2');
+    if (!adim1 || !adim2) return;
+
+    if (mod === 'transfer_gerekli') {
+        adim1.className = 'p-2 rounded-xl border-2 border-amber-400 bg-amber-50 text-amber-900 font-bold flex items-center gap-1.5 shadow-sm';
+        adim1.innerHTML = '<span class="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">1</span><span>Önce Raftaki Ürünleri Transfer Edin</span>';
+        adim2.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 font-bold flex items-center gap-1.5';
+        adim2.innerHTML = '<span class="w-5 h-5 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center text-[10px] font-black shrink-0">2</span><span>Ardından Rafı Kalıcı Olarak Silin</span>';
+    } else if (mod === 'silmeye_hazir') {
+        adim1.className = 'p-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold flex items-center gap-1.5';
+        adim1.innerHTML = '<span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span><span>Raf Boş / Ürün Transferi Tamam</span>';
+        adim2.className = 'p-2 rounded-xl border-2 border-rose-400 bg-rose-50 text-rose-900 font-bold flex items-center gap-1.5 shadow-sm';
+        adim2.innerHTML = '<span class="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">2</span><span>Raf Kalıcı Silmeye Hazır</span>';
+    } else {
+        adim1.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-bold flex items-center gap-1.5';
+        adim1.innerHTML = '<span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-black shrink-0">1</span><span>Doluluk Kontrolü & Ürün Transferi</span>';
+        adim2.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-bold flex items-center gap-1.5';
+        adim2.innerHTML = '<span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-black shrink-0">2</span><span>Rafın Sistemden Kalıcı Silinmesi</span>';
+    }
+}
+
+function openRafSilModal(prefillRafKodu = '') {
+    const modal = document.getElementById('modal-raf-sil');
+    if (!modal) {
+        return showToast('YETKİ HATASI: Raf silme işlemini sadece Yönetici veya Stok Kontrol Personeli yapabilir!', 'error');
+    }
+    window.closeGlobalRafPopover?.();
+    sonBosaltilanRafBilgisi = null;
+
+    populateSilRafSecimListeleri(false);
+
+    const cleanPrefill = String(prefillRafKodu || '').trim().toUpperCase();
+    const input = document.getElementById('sil-raf-kodu-input');
+    const hizliSel = document.getElementById('sil-raf-hizli-select');
+    if (input) input.value = cleanPrefill;
+    if (hizliSel) {
+        hizliSel.value = cleanPrefill && [...hizliSel.options].some(o => o.value === cleanPrefill) ? cleanPrefill : '';
+    }
+
+    onSilRafKoduInput();
+    modal.classList.remove('hidden');
+    window.lucide?.createIcons();
+    setTimeout(() => input?.focus(), 50);
+}
+
+function closeRafSilModal() {
+    window.closeGlobalRafPopover?.();
+    document.getElementById('modal-raf-sil')?.classList.add('hidden');
+    sonBosaltilanRafBilgisi = null;
+}
+
+function onSilRafHizliSelectChange(val) {
+    const input = document.getElementById('sil-raf-kodu-input');
+    if (input) {
+        input.value = String(val || '').trim().toUpperCase();
+    }
+    sonBosaltilanRafBilgisi = null;
+    onSilRafKoduInput();
+}
+
+function openSilHedefYeniRafEkle() {
+    const raw = (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase();
+    const forceBlok = isKarantinaRafClient(raw) ? KARANTINA_BLOK_CLIENT : null;
+    openRafEkleModal('sil-transfer-hedef-raf', forceBlok);
+}
+
+function selectSilOneriBosRaf(hedefKod) {
+    const sel = document.getElementById('sil-transfer-hedef-raf');
+    if (!sel) return;
+    sel.dataset.autoSuggested = '0';
+    sel.value = hedefKod;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    window.refreshSearchableRafDropdowns?.(false);
+    checkSilTransferRafDurumu();
+}
+
+function getOnerilenBosKarantinaRaflari(adet = 8, haricRaf = '') {
+    const karDoluluk = getKarantinaRafDolulukHaritasi();
+    return getKarantinaRaflari()
+        .filter(k => k !== haricRaf && !karDoluluk.has(k))
+        .slice(0, adet);
+}
+
+function onSilRafKoduInput() {
+    const input = document.getElementById('sil-raf-kodu-input');
+    const hizliSel = document.getElementById('sil-raf-hizli-select');
+    const preview = document.getElementById('sil-raf-onizleme');
+    const transferBox = document.getElementById('sil-raf-transfer-bolumu');
+    const btnSil = document.getElementById('btn-raf-sil-onayla');
+    if (!input || !preview || !btnSil || !transferBox) return;
+
+    const raw = input.value.trim().toUpperCase().replace(/\s+/g, '');
+    if (sonBosaltilanRafBilgisi && sonBosaltilanRafBilgisi.rafKodu !== raw) {
+        sonBosaltilanRafBilgisi = null;
+    }
+    if (hizliSel) {
+        hizliSel.value = [...hizliSel.options].some(o => o.value === raw) ? raw : '';
+    }
+
+    if (!raw) {
+        updateSilRafAdimGosterge('bekliyor');
+        transferBox.classList.add('hidden');
+        preview.innerHTML = '<p class="text-xs text-slate-400 italic text-center py-4">Silinecek raf kodunu yukarıya yazın veya listeden seçin.</p>';
+        btnSil.disabled = true;
+        btnSil.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4"></i><span>Rafı Kalıcı Olarak Sil</span>';
+        window.lucide?.createIcons();
+        return;
+    }
+
+    const isKarantina = isKarantinaRafClient(raw);
+    const havuz = isKarantina ? getKarantinaRaflari() : getTumRaflar();
+    if (!havuz.includes(raw)) {
+        updateSilRafAdimGosterge('bekliyor');
+        transferBox.classList.add('hidden');
+        preview.innerHTML = `
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs text-center">
+                <strong>"${escapeHtml(raw)}"</strong> kodlu raf sistemde kayıtlı değil. Lütfen mevcut kayıtlı raflardan birini seçiniz.
+            </div>
+        `;
+        btnSil.disabled = true;
+        btnSil.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4"></i><span>Rafı Kalıcı Olarak Sil</span>';
+        window.lucide?.createIcons();
+        return;
+    }
+
+    if (havuz.length <= 1) {
+        updateSilRafAdimGosterge('bekliyor');
+        transferBox.classList.add('hidden');
+        preview.innerHTML = `
+            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs text-center">
+                Depoda kalan son raf (<strong>${escapeHtml(raw)}</strong>) silinemez. En az 1 aktif raf bulunmalıdır.
+            </div>
+        `;
+        btnSil.disabled = true;
+        return;
+    }
+
+    const parsed = parseRafKoduClient(raw);
+    const konumAciklama = parsed
+        ? `${getBlokEtiketiClient(parsed.blok)} • ${parsed.koridor}. Koridor • ${parsed.goz}. Göz`
+        : (isKarantina ? 'Karantina Deposu Rafı' : 'Depo Rafı');
+
+    const raftakiKayitlar = isKarantina
+        ? (APP_STATE.karantinaKayitlari || []).filter(
+            k => k.durum === 'KARANTINADA' && (Number(k.miktar) || 0) > 0 && String(k.karantina_rafi || '').trim().toUpperCase() === raw
+        )
+        : (APP_STATE.urunler || []).filter(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === raw
+        ).sort(compareBeden);
+
+    // DURUM 1: RAF BOŞ -> DOĞRUDAN SİLİNEBİLİR
+    if (raftakiKayitlar.length === 0) {
+        updateSilRafAdimGosterge('silmeye_hazir');
+        transferBox.classList.add('hidden');
+
+        const yeniBosaltildi = sonBosaltilanRafBilgisi && sonBosaltilanRafBilgisi.rafKodu === raw;
+        const transferBasariKutusu = yeniBosaltildi
+            ? `
+                <div class="p-3 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 text-xs flex items-start gap-2">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"></i>
+                    <div>
+                        <strong class="block">1. Adım Tamamlandı — Ürün Transferi Başarılı!</strong>
+                        <span>Bu raftaki <strong>${Number(sonBosaltilanRafBilgisi.transferredCount)}</strong> kayıt (toplam <strong>${Number(sonBosaltilanRafBilgisi.toplamAdet)} adet</strong>) <strong>${escapeHtml(sonBosaltilanRafBilgisi.hedefRaf)}</strong> rafına taşındı. Şimdi aşağıdaki butonla <strong>${escapeHtml(raw)}</strong> rafını kalıcı olarak silebilirsiniz.</span>
+                    </div>
+                </div>
+            `
+            : '';
+
+        preview.innerHTML = `
+            <div class="space-y-2.5">
+                ${transferBasariKutusu}
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono font-black text-emerald-900 text-sm">${escapeHtml(raw)}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">🟢 BOŞ RAF</span>
+                        </div>
+                        <p class="font-semibold text-slate-700 text-xs mt-1">${escapeHtml(konumAciklama)}</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[11px] text-slate-500 block">Raftaki Ürün</span>
+                        <strong class="text-sm font-black text-emerald-700">0 adet</strong>
+                    </div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-[11px]">
+                    ✓ <strong>${escapeHtml(raw)}</strong> rafında herhangi bir ürün bulunmuyor. Raf doğrudan ve güvenli şekilde sistemden silinebilir.
+                </div>
+            </div>
+        `;
+
+        btnSil.disabled = false;
+        btnSil.innerHTML = `<i data-lucide="trash-2" class="w-4 h-4"></i><span>${yeniBosaltildi ? `2. Adım: Boşalan ${escapeHtml(raw)} Rafını Kalıcı Olarak Sil` : `${escapeHtml(raw)} Rafını Kalıcı Olarak Sil`}</span>`;
+        window.lucide?.createIcons();
+        return;
+    }
+
+    // DURUM 2: RAFTA ÜRÜN VAR -> ÖNCE TRANSFER ZORUNLU
+    updateSilRafAdimGosterge('transfer_gerekli');
+    const toplamStok = isKarantina
+        ? raftakiKayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0)
+        : raftakiKayitlar.reduce((a, u) => a + (Number(u.mevcut_stok) || 0), 0);
+
+    const satirlarHtml = isKarantina
+        ? raftakiKayitlar.map(k => `
+            <tr class="hover:bg-purple-50/40">
+                <td class="p-2 font-mono font-bold text-purple-900">${escapeHtml(k.urun_kodu)}</td>
+                <td class="p-2 text-slate-800 font-semibold">${escapeHtml(k.urun_adi)} <span class="text-[10px] text-slate-500">(${escapeHtml(k.kaynak_magaza)})</span></td>
+                <td class="p-2 font-black text-slate-800">${escapeHtml(k.beden)}</td>
+                <td class="p-2 font-bold text-purple-800">${Number(k.miktar)} ad.</td>
+            </tr>
+        `).join('')
+        : raftakiKayitlar.map(u => `
+            <tr class="hover:bg-amber-50/40">
+                <td class="p-2 font-mono font-bold text-godeer-blue">${escapeHtml(getBaseUrunKodu(u))}</td>
+                <td class="p-2 text-slate-800 font-semibold">${escapeHtml(getBaseUrunAdi(u))}</td>
+                <td class="p-2 font-black text-slate-800">${escapeHtml(u.beden)}</td>
+                <td class="p-2 font-bold text-slate-700">${Number(u.mevcut_stok)} ad.</td>
+            </tr>
+        `).join('');
+
+    preview.innerHTML = `
+        <div class="space-y-2.5">
+            <div class="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono font-black text-amber-950 text-sm">${escapeHtml(raw)}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-600 text-white">${isKarantina ? `KARANTİNA DOLU (${raftakiKayitlar.length} Kayıt)` : `DOLU RAF (${raftakiKayitlar.length} Beden)`}</span>
+                    </div>
+                    <p class="text-[11px] font-semibold text-amber-900 mt-0.5">${escapeHtml(konumAciklama)}</p>
+                </div>
+                <div class="text-right">
+                    <span class="text-[11px] text-amber-800 block">Taşınacak Toplam Ürün</span>
+                    <strong class="text-sm font-black text-amber-950">${toplamStok} adet</strong>
+                </div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[11px] leading-relaxed">
+                <strong>⚠️ Önce Ürün Transferi Zorunlu:</strong> <strong>${escapeHtml(raw)}</strong> rafında mevcut ürünler bulunduğu için raf doğrudan silinemez. Aşağıdan bir hedef raf seçerek önce ürünleri transfer edin, ardından rafı silin.
+            </div>
+
+            <div class="border border-slate-200 rounded-xl overflow-hidden bg-white max-h-40 overflow-y-auto terminal-scroll">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-slate-600 border-b sticky top-0">
+                        <tr>
+                            <th class="p-2">Ürün Kodu</th>
+                            <th class="p-2">Ürün Adı</th>
+                            <th class="p-2">Beden</th>
+                            <th class="p-2">Mevcut Stok</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">${satirlarHtml}</tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    transferBox.classList.remove('hidden');
+    syncSilTransferHedefSelect(raw, true);
+
+    const oneriBox = document.getElementById('sil-oneri-bos-raflar');
+    if (oneriBox) {
+        const boslar = isKarantina
+            ? getOnerilenBosKarantinaRaflari(8, raw)
+            : getOnerilenBosRaflar(9, parsed ? parsed.blok : '').filter(r => r !== raw).slice(0, 8);
+        oneriBox.innerHTML = boslar.length > 0
+            ? boslar.map(r => `
+                <button type="button" onclick="selectSilOneriBosRaf('${escapeJsAttr(r)}')" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-mono font-bold text-[11px] shadow-sm transition">
+                    ${escapeHtml(r)}
+                </button>
+            `).join('')
+            : '<span class="text-[11px] text-amber-800">Boş raf kalmadı. "+ Yeni Raf Ekle" butonuyla yeni hedef raf açabilirsiniz.</span>';
+    }
+
+    checkSilTransferRafDurumu();
+    window.lucide?.createIcons();
+}
+
+function checkSilTransferRafDurumu() {
+    const silRaf = (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase();
+    const hedefRaf = (document.getElementById('sil-transfer-hedef-raf')?.value || '').trim().toUpperCase();
+    const durumEl = document.getElementById('sil-transfer-raf-durum');
+    const btnOnceTransfer = document.getElementById('btn-raf-once-transfer');
+    const btnSil = document.getElementById('btn-raf-sil-onayla');
+    if (!btnSil) return;
+
+    if (!hedefRaf || hedefRaf === silRaf) {
+        if (durumEl) durumEl.innerHTML = '<span class="text-amber-800">Lütfen raftaki ürünlerin taşınacağı hedef rafı seçiniz.</span>';
+        if (btnOnceTransfer) {
+            btnOnceTransfer.disabled = true;
+            btnOnceTransfer.innerHTML = '<i data-lucide="arrow-right-circle" class="w-4 h-4"></i><span>1. Adım: Ürünleri Seçili Rafa Transfer Et (Rafı Boşalt)</span>';
+        }
+        btnSil.disabled = true;
+        btnSil.innerHTML = '<i data-lucide="lock" class="w-4 h-4"></i><span>Önce Hedef Transfer Rafı Seçiniz</span>';
+        window.lucide?.createIcons();
+        return;
+    }
+
+    const isKarantina = isKarantinaRafClient(silRaf);
+    if (isKarantina) {
+        const karDoluluk = getKarantinaRafDolulukHaritasi();
+        const hedeftekiler = karDoluluk.get(hedefRaf) || [];
+        if (durumEl) {
+            durumEl.innerHTML = hedeftekiler.length === 0
+                ? `<span class="text-emerald-700">✅ ${escapeHtml(hedefRaf)} karantina rafı şu an BOŞ, güvenle transfer edebilirsiniz.</span>`
+                : `<span class="text-purple-800">ℹ️ ${escapeHtml(hedefRaf)} karantina rafında ${hedeftekiler.length} kayıt mevcut; ürünler bu rafa birlikte aktarılır.</span>`;
+        }
+    } else {
+        const raftakiUrunler = APP_STATE.urunler.filter(u => String(u.raf_konumu || '').trim().toUpperCase() === silRaf);
+        const tasinanAnaKodlar = new Set(raftakiUrunler.map(u => getBaseUrunKodu(u)));
+        const hedeftekiBaskaUrunler = APP_STATE.urunler.filter(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === hedefRaf && !tasinanAnaKodlar.has(getBaseUrunKodu(u))
+        );
+        if (durumEl) {
+            if (hedeftekiBaskaUrunler.length === 0) {
+                durumEl.innerHTML = `<span class="text-emerald-700">✅ ${escapeHtml(hedefRaf)} rafı BOŞ / uygun. Ürünler güvenle bu rafa transfer edilebilir.</span>`;
+            } else {
+                const ilk = hedeftekiBaskaUrunler[0];
+                durumEl.innerHTML = `<span class="text-amber-700">⚠️ ${escapeHtml(hedefRaf)} rafında şu an başka ürün var (${escapeHtml(getBaseUrunKodu(ilk))} - ${escapeHtml(getBaseUrunAdi(ilk))}). Boş raf seçmeniz önerilir; devam ederseniz hedefteki önceki ürün BOŞTA durumuna alınır.</span>`;
+            }
+        }
+    }
+
+    if (btnOnceTransfer) {
+        btnOnceTransfer.disabled = false;
+        btnOnceTransfer.innerHTML = `<i data-lucide="arrow-right-circle" class="w-4 h-4"></i><span>1. Adım: Ürünleri ${escapeHtml(hedefRaf)} Rafına Transfer Et</span>`;
+    }
+    btnSil.disabled = false;
+    btnSil.innerHTML = `<i data-lucide="trash-2" class="w-4 h-4"></i><span>Önce ${escapeHtml(hedefRaf)} Rafına Transfer Et &amp; Rafı Sil</span>`;
+    window.lucide?.createIcons();
+}
+
+async function handleRafBosaltTransfer() {
+    const silRaf = (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase();
+    const hedefRaf = (document.getElementById('sil-transfer-hedef-raf')?.value || '').trim().toUpperCase();
+    const btnOnceTransfer = document.getElementById('btn-raf-once-transfer');
+
+    if (!silRaf) return showToast('HATA: Boşaltılacak raf kodunu seçiniz!', 'error');
+    if (!hedefRaf || hedefRaf === silRaf) {
+        return showToast('HATA: Ürünlerin aktarılacağı geçerli bir hedef raf seçiniz!', 'error');
+    }
+
+    let confirmDisplace = false;
+    if (!isKarantinaRafClient(silRaf)) {
+        const raftakiUrunler = APP_STATE.urunler.filter(u => String(u.raf_konumu || '').trim().toUpperCase() === silRaf);
+        const tasinanAnaKodlar = new Set(raftakiUrunler.map(u => getBaseUrunKodu(u)));
+        const hedeftekiBaskaUrunler = APP_STATE.urunler.filter(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === hedefRaf && !tasinanAnaKodlar.has(getBaseUrunKodu(u))
+        );
+        if (hedeftekiBaskaUrunler.length > 0) {
+            const ilk = hedeftekiBaskaUrunler[0];
+            const onay = window.confirm(
+                `DİKKAT: ${hedefRaf} hedef rafında şu an ${hedeftekiBaskaUrunler.length} beden başka ürün bulunuyor (${getBaseUrunKodu(ilk)} - ${getBaseUrunAdi(ilk)}).\n\n` +
+                `Devam ederseniz ${hedefRaf} rafındaki önceki ürünler "BOŞTA" durumuna çıkarılacaktır. Onaylıyor musunuz?`
+            );
+            if (!onay) return;
+            confirmDisplace = true;
+        }
+    }
+
+    if (btnOnceTransfer) {
+        btnOnceTransfer.disabled = true;
+        btnOnceTransfer.textContent = 'Ürünler Transfer Ediliyor...';
+    }
+
+    try {
+        const res = await apiFetch('/api/raflar', {
+            method: 'PATCH',
+            body: { rafKodu: silRaf, hedefRaf, confirmDisplace }
+        });
+
+        sonBosaltilanRafBilgisi = {
+            rafKodu: silRaf,
+            hedefRaf,
+            transferredCount: res.transferredCount || 0,
+            toplamAdet: res.toplamAdet || 0
+        };
+
+        await syncFromServer(true);
+        populateSilRafSecimListeleri(true);
+        const input = document.getElementById('sil-raf-kodu-input');
+        if (input) input.value = silRaf;
+        onSilRafKoduInput();
+
+        showToast(
+            `1. ADIM TAMAMLANDI: ${silRaf} rafındaki ${res.transferredCount} kayıt (${res.toplamAdet} ad.) ${hedefRaf} rafına transfer edildi. Şimdi rafı silebilirsiniz.`,
+            'success'
+        );
+    } catch (err) {
+        showToast(`Transfer Hatası: ${err.message || err}`, 'error');
+        checkSilTransferRafDurumu();
+    }
+}
+
+async function handleRafSil(event) {
+    event.preventDefault();
+    const silRaf = (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase();
+    const hedefRaf = (document.getElementById('sil-transfer-hedef-raf')?.value || '').trim().toUpperCase();
+    const btnSil = document.getElementById('btn-raf-sil-onayla');
+
+    if (!silRaf) {
+        return showToast('HATA: Silinecek raf kodunu giriniz!', 'error');
+    }
+
+    const isKarantina = isKarantinaRafClient(silRaf);
+    const havuz = isKarantina ? getKarantinaRaflari() : getTumRaflar();
+    if (!havuz.includes(silRaf)) {
+        return showToast(`HATA: "${silRaf}" rafı sistemde kayıtlı değil!`, 'error');
+    }
+
+    const raftakiKayitlar = isKarantina
+        ? (APP_STATE.karantinaKayitlari || []).filter(
+            k => k.durum === 'KARANTINADA' && (Number(k.miktar) || 0) > 0 && String(k.karantina_rafi || '').trim().toUpperCase() === silRaf
+        )
+        : (APP_STATE.urunler || []).filter(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === silRaf
+        );
+
+    const doluMu = raftakiKayitlar.length > 0;
+    if (doluMu && (!hedefRaf || hedefRaf === silRaf)) {
+        return showToast(`HATA: ${silRaf} rafında ürün bulunuyor! Önce ürünlerin aktarılacağı hedef rafı seçmelisiniz.`, 'error');
+    }
+
+    let confirmDisplace = false;
+    if (doluMu && !isKarantina) {
+        const tasinanAnaKodlar = new Set(raftakiKayitlar.map(u => getBaseUrunKodu(u)));
+        const hedeftekiBaskaUrunler = APP_STATE.urunler.filter(
+            u => String(u.raf_konumu || '').trim().toUpperCase() === hedefRaf && !tasinanAnaKodlar.has(getBaseUrunKodu(u))
+        );
+        if (hedeftekiBaskaUrunler.length > 0) {
+            const ilk = hedeftekiBaskaUrunler[0];
+            const displaceOnay = window.confirm(
+                `DİKKAT: ${hedefRaf} hedef rafında şu an ${hedeftekiBaskaUrunler.length} beden başka ürün bulunuyor (${getBaseUrunKodu(ilk)} - ${getBaseUrunAdi(ilk)}).\n\n` +
+                `Devam ederseniz hedefteki önceki ürünler "BOŞTA" durumuna çıkarılacaktır. Onaylıyor musunuz?`
+            );
+            if (!displaceOnay) return;
+            confirmDisplace = true;
+        }
+    }
+
+    const toplamAdet = doluMu
+        ? (isKarantina
+            ? raftakiKayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0)
+            : raftakiKayitlar.reduce((a, u) => a + (Number(u.mevcut_stok) || 0), 0))
+        : 0;
+
+    const onayMesaji = doluMu
+        ? `ÖNCE TRANSFER & SONRA KALICI RAF SİLME ONAYI:\n\n` +
+          `Silinecek Raf: ${silRaf}\n` +
+          `1. Adım (Ürün Transferi): ${raftakiKayitlar.length} kayıt (${toplamAdet} adet) -> ${hedefRaf} rafına transfer edilecek.\n` +
+          `2. Adım (Raf Silme): Ürünler aktarıldıktan hemen sonra ${silRaf} rafı sistemden kalıcı olarak silinecek.\n\n` +
+          `Devam etmek istiyor musunuz?`
+        : `KALICI RAF SİLME ONAYI:\n\n` +
+          `Silinecek Raf: ${silRaf} (Boş Raf)\n\n` +
+          `Bu raf sistemden kalıcı olarak kaldırılacaktır. Devam etmek istiyor musunuz?`;
+
+    if (!window.confirm(onayMesaji)) return;
+
+    if (btnSil) {
+        btnSil.disabled = true;
+        btnSil.textContent = doluMu ? 'Transfer Ediliyor & Raf Siliniyor...' : 'Raf Siliniyor...';
+    }
+
+    try {
+        const res = await apiFetch('/api/raflar', {
+            method: 'DELETE',
+            body: {
+                rafKodu: silRaf,
+                hedefRaf: doluMu ? hedefRaf : '',
+                confirmDisplace
+            }
+        });
+
+        if (Array.isArray(res.raflar)) {
+            APP_STATE.raflar = normalizeRafListesi(res.raflar, APP_STATE.urunler);
+        }
+        if (Array.isArray(res.karantinaRaflari)) {
+            APP_STATE.karantinaRaflari = normalizeKarantinaRafListesi(res.karantinaRaflari, APP_STATE.karantinaKayitlari);
+        }
+
+        closeRafSilModal();
+        await syncFromServer(true);
+
+        if (res.transferredCount > 0) {
+            showToast(
+                `TRANSFER & RAF SİLME TAMAMLANDI: ${silRaf} rafındaki ${res.transferredCount} kayıt (${res.toplamAdet} ad.) önce ${res.hedefRaf} rafına taşındı, ardından ${silRaf} rafı silindi.`,
+                'success'
+            );
+        } else {
+            showToast(`RAF SİLİNDİ: ${silRaf} rafı sistemden kalıcı olarak kaldırıldı.`, 'success');
+        }
+
+        if (res.displacedCount > 0) {
+            openRafYerlestirModal(res.firstDisplacedKod || null);
+        }
+    } catch (err) {
+        showToast(`Raf Silme Hatası: ${err.message || err}`, 'error');
+        onSilRafKoduInput();
     }
 }
 
@@ -2123,6 +2732,10 @@ async function handleYeniRafEkle(event) {
 
         closeRafEkleModal();
         renderRafSeciciler(true);
+        if (!document.getElementById('modal-raf-sil')?.classList.contains('hidden')) {
+            populateSilRafSecimListeleri(true);
+            syncSilTransferHedefSelect(document.getElementById('sil-raf-kodu-input')?.value || '', true);
+        }
 
         if (hedefSelectId && eklenenler[0]) {
             const sel = document.getElementById(hedefSelectId);
@@ -2135,6 +2748,11 @@ async function handleYeniRafEkle(event) {
         }
 
         await syncFromServer(true);
+
+        if (!document.getElementById('modal-raf-sil')?.classList.contains('hidden')) {
+            populateSilRafSecimListeleri(true);
+            onSilRafKoduInput();
+        }
 
         if (hedefSelectId && eklenenler[0]) {
             const sel = document.getElementById(hedefSelectId);
@@ -2598,6 +3216,7 @@ function renderRafHaritasi(filtre = '') {
                 if (!aramaMetin.includes(q)) return;
             }
 
+            const canDeleteShelfUI = Boolean(document.getElementById('modal-raf-sil'));
             if (doluMu) {
                 const anaKodlar = [...new Set(urunler.map(u => getBaseUrunKodu(u)))];
                 const ilkUrun = urunler[0];
@@ -2614,9 +3233,12 @@ function renderRafHaritasi(filtre = '') {
                             <h5 class="font-bold text-xs text-slate-800 line-clamp-1" title="${escapeHtml(getBaseUrunAdi(ilkUrun))}">${escapeHtml(getBaseUrunAdi(ilkUrun))}${anaKodlar.length > 1 ? ` (+${anaKodlar.length - 1} renk)` : ''}</h5>
                             <p class="text-[10px] text-slate-500 font-mono truncate mt-0.5" title="${escapeHtml(bedenOzet)}">${escapeHtml(bedenOzet)}</p>
                         </div>
-                        <div class="mt-2 flex justify-between items-center text-xs pt-1.5 border-t border-blue-200/70">
+                        <div class="mt-2 flex flex-wrap justify-between items-center gap-1 text-xs pt-1.5 border-t border-blue-200/70">
                             <span>Toplam: <strong class="text-slate-800">${toplamStok} ad.</strong></span>
-                            <button type="button" onclick="openRafDegistirModal('${escapeJsAttr(anaKodlar[0])}')" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Değiştir</button>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="openRafDegistirModal('${escapeJsAttr(anaKodlar[0])}')" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Değiştir</button>
+                                ${canDeleteShelfUI ? `<button type="button" onclick="openRafSilModal('${escapeJsAttr(rafKodu)}')" title="Önce ürünleri transfer et, sonra rafı sil" class="bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Sil</button>` : ''}
+                            </div>
                         </div>
                     </div>
                 `);
@@ -2633,8 +3255,9 @@ function renderRafHaritasi(filtre = '') {
                             </div>
                             <p class="text-[11px] font-semibold text-slate-600 mt-1">${escapeHtml(konumAciklama)}</p>
                         </div>
-                        <div class="mt-2 pt-1.5 border-t border-emerald-200/60 text-[10px] text-emerald-700 font-semibold">
-                            ✓ Ürün atamasına müsait
+                        <div class="mt-2 pt-1.5 border-t border-emerald-200/60 flex items-center justify-between gap-1">
+                            <span class="text-[10px] text-emerald-700 font-semibold">✓ Ürün atamasına müsait</span>
+                            ${canDeleteShelfUI ? `<button type="button" onclick="openRafSilModal('${escapeJsAttr(rafKodu)}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Sil</button>` : ''}
                         </div>
                     </div>
                 `);
@@ -2643,6 +3266,7 @@ function renderRafHaritasi(filtre = '') {
 
         // 3. Karantina Deposu K-* rafları (K bloğu seçildiğinde veya K-* arandığında izole gösterim)
         if (blokFiltre === KARANTINA_BLOK_CLIENT || (q && q.startsWith('k-'))) {
+            const canDeleteShelfUI = Boolean(document.getElementById('modal-raf-sil'));
             const karantinaRaflari = getKarantinaRaflari();
             const karDolulukMap = getKarantinaRafDolulukHaritasi();
             karantinaRaflari.forEach(rafKodu => {
@@ -2672,9 +3296,12 @@ function renderRafHaritasi(filtre = '') {
                                 <h5 class="font-bold text-xs text-slate-800 line-clamp-1">${escapeHtml(kayitlar[0].urun_adi)}</h5>
                                 <p class="text-[10px] text-amber-900 truncate mt-0.5" title="${escapeHtml(kayitlar[0].kusur_aciklamasi)}">Kusur: ${escapeHtml(kayitlar[0].kusur_aciklamasi)}</p>
                             </div>
-                            <div class="mt-2 flex justify-between items-center text-xs pt-1.5 border-t border-purple-200">
+                            <div class="mt-2 flex flex-wrap justify-between items-center gap-1 text-xs pt-1.5 border-t border-purple-200">
                                 <span>Defolu: <strong class="text-purple-900">${toplamAdet} ad.</strong></span>
-                                <span class="text-[10px] font-semibold text-purple-700">Stoğa Dahil Değil</span>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] font-semibold text-purple-700">Stoğa Dahil Değil</span>
+                                    ${canDeleteShelfUI ? `<button type="button" onclick="openRafSilModal('${escapeJsAttr(rafKodu)}')" class="bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Sil</button>` : ''}
+                                </div>
                             </div>
                         </div>
                     `);
@@ -2691,8 +3318,9 @@ function renderRafHaritasi(filtre = '') {
                                 </div>
                                 <p class="text-[11px] font-semibold text-slate-600 mt-1">${escapeHtml(konumAciklama)}</p>
                             </div>
-                            <div class="mt-2 pt-1.5 border-t border-purple-100 text-[10px] text-purple-700 font-semibold">
-                                ✓ Defolu ürün kabulüne müsait
+                            <div class="mt-2 pt-1.5 border-t border-purple-100 flex items-center justify-between gap-1">
+                                <span class="text-[10px] text-purple-700 font-semibold">✓ Defolu ürün kabulüne müsait</span>
+                                ${canDeleteShelfUI ? `<button type="button" onclick="openRafSilModal('${escapeJsAttr(rafKodu)}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded transition">Raf Sil</button>` : ''}
                             </div>
                         </div>
                     `);
@@ -4194,11 +4822,16 @@ function renderRafSeciciler(preserve = true) {
         }
     }
 
+    if (document.getElementById('sil-transfer-hedef-raf')) {
+        const silRafAktif = (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase();
+        syncSilTransferHedefSelect(silRafAktif, preserve);
+    }
+
     window.refreshSearchableRafDropdowns?.(false);
 }
 
 (function installSearchableRafDropdowns() {
-    const TARGET_IDS = ['transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'yu-raf', 'karantina-giris-raf'];
+    const TARGET_IDS = ['transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'sil-transfer-hedef-raf', 'yu-raf', 'karantina-giris-raf'];
     const instances = new Map();
     let popover = null;
     let activeInst = null;
@@ -4250,7 +4883,12 @@ function renderRafSeciciler(preserve = true) {
         });
         addBtn.addEventListener('click', () => {
             const targetId = activeInst ? activeInst.sel.id : null;
-            const forceBlok = targetId === 'karantina-giris-raf' ? KARANTINA_BLOK_CLIENT : null;
+            const silinenRaf = targetId === 'sil-transfer-hedef-raf'
+                ? (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase()
+                : '';
+            const forceBlok = (targetId === 'karantina-giris-raf' || (silinenRaf && isKarantinaRafClient(silinenRaf)))
+                ? KARANTINA_BLOK_CLIENT
+                : null;
             closePopover();
             openRafEkleModal(targetId, forceBlok);
         });
@@ -4293,10 +4931,14 @@ function renderRafSeciciler(preserve = true) {
     function renderPopoverList() {
         if (!popover || !activeInst) return;
         const isYeniUrun = activeInst.sel.id === 'yu-raf';
-        const isKarantinaSel = activeInst.sel.id === 'karantina-giris-raf';
+        const silinenRaf = activeInst.sel.id === 'sil-transfer-hedef-raf'
+            ? (document.getElementById('sil-raf-kodu-input')?.value || '').trim().toUpperCase()
+            : '';
+        const isKarantinaSel = activeInst.sel.id === 'karantina-giris-raf' || (Boolean(silinenRaf) && isKarantinaRafClient(silinenRaf));
         const yeniUrunAnaKod = isYeniUrun ? getYeniUrunCurrentKod() : '';
 
-        const tumRaflar = isKarantinaSel ? getKarantinaRaflari() : getTumRaflar();
+        const rawRaflar = isKarantinaSel ? getKarantinaRaflari() : getTumRaflar();
+        const tumRaflar = silinenRaf ? rawRaflar.filter(r => r !== silinenRaf) : rawRaflar;
         const dolulukMap = isKarantinaSel ? getKarantinaRafDolulukHaritasi() : getRafDolulukHaritasi();
         const mevcutBloklar = [...new Set(tumRaflar.map(r => parseRafKoduClient(r)?.blok).filter(Boolean))];
         popover.addBtn.textContent = isKarantinaSel ? '+ Yeni K-Rafı Ekle' : '+ Yeni Raf Ekle';

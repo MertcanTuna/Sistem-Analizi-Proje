@@ -205,6 +205,7 @@ module.exports = async function handler(req, res) {
                 .filter(
                     t =>
                         t.tip !== 'RAF_TANIMI' &&
+                        t.tip !== 'RAF_SILINDI' &&
                         t.tip !== 'KARANTINA_KAYDI' &&
                         findUrunFromTalep(t, silinenUrunler) &&
                         !findUrunFromTalep(t, kalanUrunler)

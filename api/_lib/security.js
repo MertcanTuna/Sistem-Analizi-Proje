@@ -287,6 +287,10 @@ function canDeleteUrun(user) {
     return !!user && (user.rolTipi === 'yonetici' || canKontrol(user) || hasAlan(user, ['Tüm Sistem']));
 }
 
+function canDeleteRaf(user) {
+    return !!user && (user.rolTipi === 'yonetici' || canKontrol(user) || hasAlan(user, ['Tüm Sistem']));
+}
+
 function canEditMinStok(user) {
     return canManageOnay(user) || canKontrol(user);
 }
@@ -425,6 +429,7 @@ module.exports = {
     canManageOnay,
     canManagePersonel,
     canDeleteUrun,
+    canDeleteRaf,
     canEditMinStok,
     canManageRaf,
     canViewKatalog,
