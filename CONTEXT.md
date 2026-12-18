@@ -39,6 +39,7 @@
    - Bekleyen İşlemler Akışı: Yöneticinin onayladığı mağaza siparişleri aktif bildirim rozetiyle "Bekleyen Çıkış/Sevkiyat İşlemleri" listesinde görünür.
    - Çıkış tamamlandığında ürün doğrudan depodan düşer ve bekleyenlerden kaldırılır.
    - Tamamlanan Sevkiyatlar geçmişinde okunaklı `GG.AA.YYYY SS:DD` zaman damgası.
+   - **Yetersiz Stokta Kısmi Sevkiyat (Eldekini Gönder & Kalanı Bildir):** Yöneticinin onayladığı sevkiyat emrindeki miktar depodaki mevcut stoktan fazlaysa ve depoda `> 0` stok varsa, bekleyen emir kartında **"📦 Eldekini Gönder (X Ad.) & Kalanı (Y) Bildir"** butonu çıkar (veya sol taraftaki Sevkiyat Çıkış Emri formu üzerinden eldeki stok kadar çıkış yapılabilir). İşlem yapıldığında eldeki mevcut stok sevk edilip `stok_hareketleri` tablosuna `CIKIS` olarak işlenir (`mevcut_stok = 0` olur), yöneticinin iş emrindeki `miktar` kalan gönderilmesi gereken adet (`emir - gönderilen`) olarak güncellenir (`ONAYLANDI` durumunda açık kalır, geçmiş kısmi sevk bilgisi başlığa işlenir) ve kalan eksik adet için yöneticiye otomatik olarak `TEDARIK_TALEBI` (`Kısmi Sevkiyat & Eksik Stok`) bildirimi gönderilir/güncellenir. Eksik stok tedarik edilip depoya girdiğinde kalan miktar sevk edilerek emir `TAMAMLANDI` durumuna geçirilir.
 
 ---
 

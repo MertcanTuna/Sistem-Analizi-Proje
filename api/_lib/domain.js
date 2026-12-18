@@ -138,14 +138,39 @@ function ortakKelimeSayisi(a, b) {
 function emirinMagazasi(talep) {
     let en = null;
     let enSkor = 0;
+    const anaBaslik = String((talep && talep.baslik) || '').split(' | ')[0];
     MAGAZA_LISTESI.forEach(m => {
-        const skor = ortakKelimeSayisi(talep.baslik, m);
+        const skor = ortakKelimeSayisi(anaBaslik, m);
         if (skor > enSkor) {
             en = m;
             enSkor = skor;
         }
     });
     return en;
+}
+
+function parseKismiSevkBilgisi(baslik) {
+    const m = String(baslik || '').match(/Kısmi Sevk \((\d+) ad\. gönderildi(?:,\s*(\d+) ad\. kaldı)?\)(?::\s*([^|]+))?/i);
+    if (!m) return null;
+    return {
+        gonderilen: Number(m[1]) || 0,
+        kalan: m[2] != null ? Number(m[2]) : null,
+        personel: (m[3] || '').trim()
+    };
+}
+
+function buildKismiSevkBaslik(mevcutBaslik, buSevkAdet, yeniKalanAdet, personelAd) {
+    const onceki = parseKismiSevkBilgisi(mevcutBaslik);
+    const toplamGonderilen = (onceki ? onceki.gonderilen : 0) + (Number(buSevkAdet) || 0);
+    const temizParcalar = String(mevcutBaslik || '')
+        .split(' | ')
+        .map(p => p.trim())
+        .filter(p => p && !/^Kısmi Sevk \(/i.test(p));
+    temizParcalar.push(`Kısmi Sevk (${toplamGonderilen} ad. gönderildi, ${Number(yeniKalanAdet)} ad. kaldı): ${personelAd}`);
+    return {
+        baslik: sanitizeText(temizParcalar.join(' | '), 500),
+        toplamGonderilen
+    };
 }
 
 function eslesenCikisEmirleriniBul(items, magaza, urunler, onayTalepleri) {
@@ -157,33 +182,53 @@ function eslesenCikisEmirleriniBul(items, magaza, urunler, onayTalepleri) {
     const kullanilan = new Set();
     const perUrun = new Map();
     const hepsi = [];
+    const kismi = [];
 
     items.forEach(it => {
         const u = urunler.find(x => Number(x.id) === Number(it.urunId));
         if (!u) return;
-        const baseKod = getBaseUrunKodu(u);
         const urunAdaylari = adaylar
-            .filter(
-                x =>
-                    !kullanilan.has(x.t.id) &&
-                    (String(x.t.urun).includes(baseKod) || String(x.t.urun).includes(getBaseUrunAdi(u)))
-            )
-            .sort((a, b) => (b.m === magaza ? 1 : 0) - (a.m === magaza ? 1 : 0));
+            .filter(x => {
+                if (kullanilan.has(x.t.id)) return false;
+                const eslesenUrun = findUrunFromTalep(x.t, urunler);
+                return eslesenUrun && Number(eslesenUrun.id) === Number(u.id);
+            })
+            .sort((a, b) => ((b.m === magaza ? 1 : 0) - (a.m === magaza ? 1 : 0)) || (Number(a.t.id) - Number(b.t.id)));
 
         let kalan = Number(it.adet) || 0;
         const eslesen = [];
         urunAdaylari.forEach(x => {
-            if (kalan >= Number(x.t.miktar)) {
-                kalan -= Number(x.t.miktar);
+            const emirMiktar = Number(x.t.miktar) || 0;
+            if (emirMiktar > 0 && kalan >= emirMiktar) {
+                kalan -= emirMiktar;
                 kullanilan.add(x.t.id);
                 eslesen.push(x.t);
                 hepsi.push(x.t);
             }
         });
+
+        // Tam eşleşmeden sonra kalan çıkış adedi varsa ve açık emirden azsa kısmi sevkiyat olarak emirden düş
+        if (kalan > 0) {
+            const kismiAday = urunAdaylari.find(x => !kullanilan.has(x.t.id) && (Number(x.t.miktar) || 0) > kalan);
+            if (kismiAday) {
+                const gonderilen = kalan;
+                const kalanEmir = (Number(kismiAday.t.miktar) || 0) - gonderilen;
+                kalan = 0;
+                kullanilan.add(kismiAday.t.id);
+                eslesen.push(kismiAday.t);
+                kismi.push({
+                    talep: kismiAday.t,
+                    urun: u,
+                    gonderilen,
+                    kalanEmir
+                });
+            }
+        }
+
         if (eslesen.length) perUrun.set(Number(it.urunId), eslesen);
     });
 
-    return { perUrun, hepsi };
+    return { perUrun, hepsi, kismi };
 }
 
 function sanitizeText(val, maxLen = 200) {
@@ -204,6 +249,9 @@ module.exports = {
     isLegacyOrOrphanTalep,
     eslesenGirisEmirleriniBul,
     eslesenCikisEmirleriniBul,
+    emirinMagazasi,
+    parseKismiSevkBilgisi,
+    buildKismiSevkBaslik,
     sanitizeText,
     parsePositiveInt
 };

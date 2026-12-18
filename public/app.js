@@ -3626,7 +3626,11 @@ async function handleStokCikis(e) {
 
         showToast(
             `SEVKİYAT: ${res.itemCount} beden, toplam ${res.toplamAdet} adet ${magaza} için çıkış yapıldı.` +
-            (res.matchedOrders ? ` ${res.matchedOrders} yönetici emri "Çıkışı Yapıldı" oldu.` : ''),
+            (res.matchedOrders ? ` ${res.matchedOrders} yönetici emri "Çıkışı Yapıldı" oldu.` : '') +
+            (res.partialOrders
+                ? ` ${res.partialOrders} yönetici emrinde kısmi sevkiyat düşüldü, kalan miktar iş emrinde güncellendi` +
+                  (res.notifiedPartialCount ? ' ve yöneticiye bildirildi.' : '.')
+                : ''),
             'success'
         );
     } catch (err) {
@@ -3657,6 +3661,16 @@ function renderCikisHareketleri() {
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 }
 
+function parseKismiSevkBilgisi(baslik) {
+    const m = String(baslik || '').match(/Kısmi Sevk \((\d+) ad\. gönderildi(?:,\s*(\d+) ad\. kaldı)?\)(?::\s*([^|]+))?/i);
+    if (!m) return null;
+    return {
+        gonderilen: Number(m[1]) || 0,
+        kalan: m[2] != null ? Number(m[2]) : null,
+        personel: (m[3] || '').trim()
+    };
+}
+
 function renderBekleyenCikislar() {
     const listEl = document.getElementById('cikis-bekleyen-listesi');
     const rozetEl = document.getElementById('cikis-bekleyen-rozet');
@@ -3683,32 +3697,66 @@ function renderBekleyenCikislar() {
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
         const mevcutStok = u ? (Number(u.mevcut_stok) || 0) : null;
-        const stokYetersiz = !bitti && u !== null && Number(t.miktar) > mevcutStok;
+        const emirMiktar = Number(t.miktar) || 0;
+        const stokYetersiz = !bitti && u !== null && emirMiktar > mevcutStok;
+        const eldekiGonderilebilir = stokYetersiz && mevcutStok > 0;
+        const eksikAdet = stokYetersiz ? (emirMiktar - mevcutStok) : 0;
+        const kismi = parseKismiSevkBilgisi(t.baslik);
+        const talepRe = new RegExp(`Talep #${Number(t.id)}\\b`);
         const zatenBildirildi = stokYetersiz && APP_STATE.onayTalepleri.some(
-            b => b.tip === 'TEDARIK_TALEBI' && (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && String(b.baslik || '').includes(`Talep #${t.id}`)
+            b => b.tip === 'TEDARIK_TALEBI' && (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && talepRe.test(String(b.baslik || ''))
         );
 
-        const uyariAlani = stokYetersiz
-            ? `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-rose-700">⚠️ Yetersiz Stok (Mevcut: ${mevcutStok} ad.)</span>
+        let uyariAlani = '';
+        if (stokYetersiz) {
+            if (eldekiGonderilebilir) {
+                uyariAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex flex-col gap-1.5">
+                    <span class="text-[11px] font-bold text-rose-700">⚠️ Yetersiz Stok (Eldeki: ${mevcutStok} ad. • Eksik: ${eksikAdet} ad.)</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="kismiStokCikisiYap(${Number(t.id)})" class="flex-1 min-w-0 text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition text-center">
+                            📦 Eldekini Gönder (${mevcutStok} Ad.) &amp; Kalanı (${eksikAdet}) Bildir
+                        </button>
+                        ${zatenBildirildi
+                            ? '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">✔ Bildirildi</span>'
+                            : `<button type="button" onclick="bildirYetersizStok(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 border border-rose-300 transition">⚠️ Sadece Bildir</button>`
+                        }
+                    </div>
+                </div>`;
+            } else {
+                uyariAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-rose-700">⚠️ ${kismi ? `Kalan ${emirMiktar} ad. için stok bekleniyor` : 'Yetersiz Stok'} (Mevcut: 0 ad.)</span>
                     ${zatenBildirildi
                         ? '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">✔ Yöneticiye Bildirildi</span>'
-                        : `<button type="button" onclick="bildirYetersizStok(${t.id})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Yetersiz Stok Bildir</button>`
+                        : `<button type="button" onclick="bildirYetersizStok(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Yetersiz Stok Bildir</button>`
                     }
-               </div>`
+                </div>`;
+            }
+        }
+
+        const kismiBilgiSatiri = kismi && kismi.gonderilen > 0
+            ? (!bitti
+                ? `<div class="text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-100/80 text-amber-900 border border-amber-300 flex items-center justify-between gap-1">
+                        <span>📦 Kısmi Sevk: <strong>${kismi.gonderilen} ad.</strong> gönderildi</span>
+                        <span class="text-amber-700">İlk Emir: ${kismi.gonderilen + emirMiktar} ad.</span>
+                   </div>`
+                : `<div class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        📦 Önceki kısmi sevk (${kismi.gonderilen} ad.) ile toplam ${kismi.gonderilen + emirMiktar} ad. tamamlandı
+                   </div>`)
             : '';
 
+        const anaBaslik = String(t.baslik || '').split(' | ')[0];
         return `
         <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (stokYetersiz ? 'border-rose-400 bg-rose-50/30' : 'border-amber-300')} shadow-sm flex flex-col gap-1 text-xs">
-            <div class="flex items-center justify-between text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-amber-800'}">
-                <span>${escapeHtml(t.baslik)}</span>
-                <span class="${bitti ? 'bg-emerald-100' : 'bg-amber-100'} px-1.5 py-0.5 rounded">${escapeHtml(t.islemTarihi || t.tarih)}</span>
+            <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-amber-800'}">
+                <span class="truncate" title="${escapeHtml(t.baslik)}">${escapeHtml(anaBaslik)}</span>
+                <span class="${bitti ? 'bg-emerald-100' : 'bg-amber-100'} px-1.5 py-0.5 rounded shrink-0">${escapeHtml(t.islemTarihi || t.tarih)}</span>
             </div>
             <h5 class="font-bold text-slate-800">${escapeHtml(t.urun)}</h5>
-            <div class="flex items-center justify-between">
-                <p class="text-slate-600">Sevk Adedi: <strong class="text-rose-600 font-black">${Number(t.miktar)} Adet</strong>${mevcutStok !== null && !bitti ? ` <span class="text-slate-400">(Stok: ${mevcutStok})</span>` : ''}</p>
-                <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                    ${bitti ? '✔ Çıkışı Yapıldı' : '⏳ Çıkış Bekliyor'}
+            ${kismiBilgiSatiri}
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-slate-600">${!bitti && kismi ? 'Kalan Sevk:' : 'Sevk Adedi:'} <strong class="text-rose-600 font-black">${emirMiktar} Adet</strong>${mevcutStok !== null && !bitti ? ` <span class="text-slate-400">(Stok: ${mevcutStok})</span>` : ''}</p>
+                <span class="font-bold text-[10px] px-2 py-0.5 rounded shrink-0 ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    ${bitti ? '✔ Çıkışı Yapıldı' : (kismi ? '⏳ Kalan Bekliyor' : '⏳ Çıkış Bekliyor')}
                 </span>
             </div>
             ${uyariAlani}
@@ -3716,6 +3764,47 @@ function renderBekleyenCikislar() {
     };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+}
+
+async function kismiStokCikisiYap(talepId) {
+    const talep = APP_STATE.onayTalepleri.find(t => t.id === Number(talepId));
+    if (!talep) return showToast('Sevkiyat emri bulunamadı.', 'error');
+    const u = findUrunFromTalep(talep);
+    if (!u) return showToast('Emirdeki ürün depoda bulunamadı.', 'error');
+
+    const mevcutStok = Number(u.mevcut_stok) || 0;
+    const emirMiktar = Number(talep.miktar) || 0;
+    if (mevcutStok <= 0) {
+        return showToast('Depoda mevcut stok (0 ad.) bulunmuyor.', 'warning');
+    }
+    if (mevcutStok >= emirMiktar) {
+        return showToast('Mevcut stok emir için yeterlidir, normal sevkiyat çıkışı yapabilirsiniz.', 'info');
+    }
+
+    const kalanEmir = emirMiktar - mevcutStok;
+    const onay = confirm(
+        `Kısmi Sevkiyat & Yönetici Bildirimi Onayı\n\n` +
+        `Ürün: ${talep.urun}\n` +
+        `Emirdeki Miktar: ${emirMiktar} Adet\n` +
+        `Şimdi Gönderilecek (Eldeki Stok): ${mevcutStok} Adet\n` +
+        `İş Emrinde Güncellenecek Kalan: ${kalanEmir} Adet\n\n` +
+        `Eldeki ${mevcutStok} adet stoktan düşülerek sevk edilecek, iş emri kalan ${kalanEmir} adet olarak güncellenecek ve eksik miktar yöneticiye bildirilecektir. Onaylıyor musunuz?`
+    );
+    if (!onay) return;
+
+    try {
+        const res = await apiFetch('/api/stok', {
+            method: 'POST',
+            body: { operation: 'kismi_cikis', talepId: Number(talepId) }
+        });
+        await syncFromServer(true);
+        showToast(
+            `KISMİ SEVKİYAT: Eldeki ${res.gonderilenAdet} adet sevk edildi. İş emri kalan ${res.kalanEmir} adet olarak güncellendi ve yöneticiye bildirildi.`,
+            'warning'
+        );
+    } catch (err) {
+        showToast(`Kısmi Sevkiyat Hatası: ${err.message}`, 'error');
+    }
 }
 
 async function bildirYetersizStok(talepId) {
@@ -3811,17 +3900,18 @@ function renderOnayTalepleri() {
                     const u = findUrunFromTalep(t);
                     const baseKod = u ? getBaseUrunKodu(u) : '';
                     const uId = u ? u.id : 'null';
+                    const kismiMi = /^Kısmi Sevkiyat/i.test(String(t.baslik || ''));
                     return `
-                    <div class="p-3 rounded-xl border border-rose-300 bg-rose-50/70 flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
+                    <div class="p-3 rounded-xl border ${kismiMi ? 'border-amber-400 bg-amber-50/70' : 'border-rose-300 bg-rose-50/70'} flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
                         <div>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">
-                                ⚠️ Yetersiz Stok Bildirimi
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded ${kismiMi ? 'bg-amber-600' : 'bg-rose-600'} text-white">
+                                ${kismiMi ? '📦 Kısmi Sevkiyat &amp; Kalan Eksik Stok Bildirimi' : '⚠️ Yetersiz Stok Bildirimi'}
                             </span>
                             <h5 class="font-bold text-xs text-slate-800 mt-1">${escapeHtml(t.baslik)}</h5>
-                            <p class="text-[11px] text-slate-600">${escapeHtml(t.urun)} &bull; <strong class="text-rose-700">Eksik: ${Number(t.miktar)} Adet</strong> &bull; <span class="text-slate-400 font-mono">${escapeHtml(t.tarih)}</span></p>
+                            <p class="text-[11px] text-slate-600">${escapeHtml(t.urun)} &bull; <strong class="text-rose-700">Kalan Eksik: ${Number(t.miktar)} Adet</strong> &bull; <span class="text-slate-400 font-mono">${escapeHtml(t.tarih)}</span></p>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            ${baseKod ? `<button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${uId})" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">Tedarik İste</button>` : ''}
+                            ${baseKod ? `<button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${uId}, ${Number(t.miktar)})" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1">Tedarik İste</button>` : ''}
                             <button onclick="reddetTalep(${t.id})" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold">Kapat</button>
                         </div>
                     </div>`;
@@ -3871,15 +3961,27 @@ function renderOnayTalepleri() {
                     badgeClass = 'bg-indigo-100 text-indigo-800';
                     durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';
                 }
+            } else if (t.tip === 'TEDARIK_TALEBI') {
+                badgeClass = 'bg-amber-100 text-amber-800';
+                durumText = '📋 EKSİK STOK BİLDİRİMİ • İNCELENDİ';
             } else if (t.durum === 'ONAYLANDI') {
-                badgeClass = 'bg-blue-100 text-blue-700';
-                durumText = 'ONAYLANDI • SEVK BEKLİYOR';
+                const kismi = parseKismiSevkBilgisi(t.baslik);
+                if (kismi && kismi.gonderilen > 0) {
+                    badgeClass = 'bg-amber-100 text-amber-900 border border-amber-300';
+                    durumText = `📦 KISMİ SEVK (${kismi.gonderilen} AD.) • KALAN ${Number(t.miktar)} AD. BEKLİYOR`;
+                } else {
+                    badgeClass = 'bg-blue-100 text-blue-700';
+                    durumText = 'ONAYLANDI • SEVK BEKLİYOR';
+                }
             } else if (t.durum === 'REDDEDILDI') {
                 badgeClass = 'bg-rose-100 text-rose-700';
                 durumText = 'REDDEDİLDİ';
             } else if (t.durum === 'TAMAMLANDI') {
+                const kismi = parseKismiSevkBilgisi(t.baslik);
                 badgeClass = 'bg-teal-100 text-teal-800';
-                durumText = '✔ SEVK EDİLDİ';
+                durumText = kismi && kismi.gonderilen > 0
+                    ? `✔ SEVK EDİLDİ (TOPLAM ${kismi.gonderilen + Number(t.miktar)} AD.)`
+                    : '✔ SEVK EDİLDİ';
             }
 
             const b = parseTalepBaslik(t.baslik);
@@ -4055,14 +4157,14 @@ async function reddetTalep(id) {
     }
 }
 
-function tetikleSiparis(kod, odakUrunId = null) {
+function tetikleSiparis(kod, odakUrunId = null, onerilenAdet = null) {
     const cleanKod = getBaseUrunKodu(kod);
     const sel = document.getElementById('tedarik-ana-urun-select');
     if (sel) {
         renderDropdowns(true);
         sel.value = cleanKod;
     }
-    renderTedarikBedenTablosu(cleanKod, odakUrunId);
+    renderTedarikBedenTablosu(cleanKod, odakUrunId, onerilenAdet);
     const inputNot = document.getElementById('tedarik-not');
     if (inputNot) inputNot.value = 'Fabrika Tedarik Talebi';
     document.getElementById('modal-tedarik')?.classList.remove('hidden');
@@ -4073,7 +4175,7 @@ function onTedarikUrunDegisti() {
     renderTedarikBedenTablosu(anaKod, null);
 }
 
-function renderTedarikBedenTablosu(anaKod, odakUrunId = null) {
+function renderTedarikBedenTablosu(anaKod, odakUrunId = null, onerilenAdet = null) {
     const tbody = document.getElementById('tedarik-beden-tablo-body');
     if (!tbody) return;
     const varyantlar = getVaryantlarByAnaKod(anaKod);
@@ -4084,7 +4186,9 @@ function renderTedarikBedenTablosu(anaKod, odakUrunId = null) {
 
     tbody.innerHTML = varyantlar.map(u => {
         const kritikMi = u.mevcut_stok <= (u.kritik_stok ?? 0);
-        const secili = (odakUrunId && u.id === odakUrunId) || kritikMi;
+        const odakMi = !!(odakUrunId && u.id === odakUrunId);
+        const secili = odakMi || kritikMi;
+        const varsayilanAdet = odakMi && Number(onerilenAdet) > 0 ? Math.max(50, Number(onerilenAdet)) : 50;
         return `
             <tr class="hover:bg-rose-50/40 ${kritikMi ? 'bg-rose-50/20' : ''}">
                 <td class="p-2 text-center">
@@ -4098,7 +4202,7 @@ function renderTedarikBedenTablosu(anaKod, odakUrunId = null) {
                 </td>
                 <td class="p-2">
                     <input type="number" class="tedarik-beden-qty w-20 text-xs font-bold border border-slate-300 rounded-lg px-2 py-1 bg-white outline-none focus:ring-2 focus:ring-rose-500"
-                        data-urun-id="${u.id}" min="1" value="${secili ? 50 : ''}" placeholder="Adet" oninput="onTedarikBedenInput(${u.id})">
+                        data-urun-id="${u.id}" min="1" value="${secili ? varsayilanAdet : ''}" placeholder="Adet" oninput="onTedarikBedenInput(${u.id})">
                 </td>
             </tr>
         `;

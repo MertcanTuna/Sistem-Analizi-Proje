@@ -161,8 +161,9 @@ module.exports = async function handler(req, res) {
                     'onay_talepleri',
                     `select=id,baslik,durum&tip=${pgEq('TEDARIK_TALEBI')}&order=created_at.desc&limit=50`
                 );
+                const talepRe = new RegExp(`Talep #${talepId}\\b`);
                 const zatenBildirildi = (mevcutBildirimler || []).some(
-                    b => (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && String(b.baslik || '').includes(`Talep #${talepId}`)
+                    b => (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && talepRe.test(String(b.baslik || ''))
                 );
                 if (zatenBildirildi) {
                     return sendJson(res, 409, { error: 'Bu emir için yöneticiye zaten yetersiz stok bildirimi gönderilmiş.' });
