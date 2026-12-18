@@ -31,9 +31,9 @@ const SHELL_HEADER = `
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="font-bold text-sm md:text-base leading-tight">Mobil Depo Yönetim Sistemi</h1>
-                            <span class="text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-2 py-0.5 rounded-full border border-emerald-400/30 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                                Güvenli Canlı Senkron
+                            <span id="connection-status-badge" class="text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-2 py-0.5 rounded-full border border-emerald-400/30 flex items-center gap-1 transition">
+                                <span id="connection-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span id="connection-status-text">Güvenli Canlı Senkron</span>
                             </span>
                         </div>
                         <p class="text-[11px] text-blue-200">Giyim Mağazaları Merkezi Dağıtım Deposu</p>
@@ -43,6 +43,11 @@ const SHELL_HEADER = `
                 <nav id="nav-role-switcher" class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-700 overflow-x-auto text-xs"></nav>
 
                 <div class="flex items-center gap-2">
+                    <button type="button" id="offline-queue-header-btn" onclick="openOfflineQueueModal()" title="Kuyrukta Bekleyen İşlemler" class="hidden px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-xl transition border border-amber-400/40 text-xs flex items-center gap-1.5 font-bold">
+                        <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-300"></i>
+                        <span class="hidden sm:inline">Kuyrukta:</span>
+                        <span id="offline-queue-header-count" class="bg-amber-500 text-slate-950 font-black text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                    </button>
                     <div class="bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700 flex items-center gap-2 text-xs">
                         <div class="w-5 h-5 rounded-full bg-orange-500 text-white font-bold flex items-center justify-center text-[10px]" id="header-user-avatar">-</div>
                         <div class="text-left leading-tight">
@@ -60,6 +65,31 @@ const SHELL_HEADER = `
 
         <!-- Main Body -->
         <main class="flex-1 max-w-7xl w-full mx-auto p-3 md:p-6 space-y-5">
+            <!-- Çevrimdışı / Kuyrukta Bekleyen İşlemler Bildirim Çubuğu -->
+            <div id="offline-queue-banner" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-3.5 shadow-sm space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <div id="offline-banner-icon-wrap" class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-800 flex items-center justify-center shrink-0">
+                            <i data-lucide="wifi-off" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 id="offline-banner-title" class="text-xs font-extrabold text-amber-950">Kuyrukta Bekleyen İşlemler</h3>
+                            <p id="offline-banner-subtitle" class="text-[11px] text-amber-800">İnternet bağlantısı geri geldiğinde bekleyen işlemler sırayla veritabanına aktarılacaktır.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" id="btn-offline-banner-sync" onclick="flushOfflineQueue(true)" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <span>Şimdi Gönder</span>
+                        </button>
+                        <button type="button" onclick="openOfflineQueueModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition flex items-center gap-1.5">
+                            <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                            <span>Kuyruğu Yönet</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="offline-banner-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+            </div>
 `;
 
 const VIEW_GIRIS = `
@@ -1856,6 +1886,38 @@ const MODAL_KARANTINA_CIKIS_SECIM = `
     </div>
 `;
 
+const MODAL_OFFLINE_QUEUE = `
+    <div id="modal-offline-queue" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-5 md:p-6 shadow-2xl space-y-4 max-h-[88vh] flex flex-col border-2 border-amber-300">
+            <div class="flex items-start justify-between gap-3 border-b pb-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 uppercase">Çevrimdışı İşlem Kuyruğu</span>
+                        <h4 class="font-bold text-sm text-slate-800">Kuyrukta Bekleyen İşlemler</h4>
+                    </div>
+                    <p id="offline-modal-subtitle" class="text-xs text-slate-500 mt-1">İnternet kesintisinde yapılan işlemler burada bekletilir ve bağlantı sağlandığında sırayla veritabanına işlenir.</p>
+                </div>
+                <button type="button" onclick="closeOfflineQueueModal()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div id="offline-modal-list" class="overflow-y-auto terminal-scroll flex-1 space-y-2 pr-1"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t">
+                <button type="button" id="btn-offline-modal-clear" onclick="clearOfflineQueue()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition">
+                    Kuyruğu Temizle
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeOfflineQueueModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Kapat</button>
+                    <button type="button" id="btn-offline-modal-sync" onclick="flushOfflineQueue(true)" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow flex items-center gap-1.5 transition">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span>Bekleyenleri Şimdi Gönder</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+`;
+
 function buildAppShellForUser(user) {
     const allowedViews = getAllowedViews(user);
     const parts = [SHELL_HEADER];
@@ -1869,6 +1931,7 @@ function buildAppShellForUser(user) {
         parts.push(buildNormalKatalog(user));
     }
     parts.push(SHELL_FOOTER_ONLY);
+    parts.push(MODAL_OFFLINE_QUEUE);
 
     // Yalnızca yetkili olunan modalları ekle
     if (canDeleteUrun(user)) parts.push(MODAL_URUN_SIL);
