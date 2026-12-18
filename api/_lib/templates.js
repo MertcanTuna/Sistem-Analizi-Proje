@@ -837,7 +837,7 @@ function buildYoneticiView(user) {
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                            <span>Excel Raporla (.xlsx)</span>
+                            <span>Raporla</span>
                         </button>
                         <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
                     </div>
@@ -927,7 +927,7 @@ function buildYoneticiView(user) {
                                 </h4>
                                 <button type="button" id="btn-onay-gecmis-raporla" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold shadow-sm transition flex items-center gap-1">
                                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                                    <span>Raporla (Excel)</span>
+                                    <span>Raporla</span>
                                 </button>
                             </div>
                             <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll text-[11px]"></div>
