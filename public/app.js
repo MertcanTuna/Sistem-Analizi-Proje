@@ -3773,6 +3773,22 @@ async function bildirYetersizStok(talepId) {
 // ==========================================
 // 9. YÖNETİCİ KPI, ONAY MASASI & ÇOKLU BEDEN TEDARİK
 // ==========================================
+function canCurrentUserTedarik() {
+    return currentAllowedViews.includes('kontrol') || currentAllowedViews.includes('yonetici');
+}
+
+function getAktifTedarikIstekleriMap() {
+    const map = new Map();
+    (APP_STATE.onayTalepleri || []).forEach(t => {
+        if (t.tip !== 'FABRIKA_TALEBI') return;
+        if (t.durum !== 'ONAYLANDI' && t.durum !== 'ILETILDI') return;
+        const u = findUrunFromTalep(t);
+        if (!u) return;
+        map.set(u.id, (map.get(u.id) || 0) + (Number(t.miktar) || 0));
+    });
+    return map;
+}
+
 function updateYoneticiKPI() {
     const kritik = APP_STATE.urunler.filter(u => u.mevcut_stok <= u.kritik_stok);
     const gruplar = getAnaUrunGruplari();
@@ -3789,16 +3805,24 @@ function updateYoneticiKPI() {
     if (kKritik) kKritik.textContent = kritik.length;
     if (kOnay) kOnay.textContent = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE' && t.tip !== 'FABRIKA_TALEBI').length;
     if (kTablo) {
-        kTablo.innerHTML = kritik.slice(0, 15).map(u => {
+        const aktifTedarikMap = getAktifTedarikIstekleriMap();
+        kTablo.innerHTML = kritik.map(u => {
             const baseKod = getBaseUrunKodu(u);
-            return `<tr class="hover:bg-rose-50/50">
+            const istenenToplam = aktifTedarikMap.get(u.id) || 0;
+            return `<tr class="hover:bg-rose-50/50 ${istenenToplam > 0 ? 'bg-indigo-50/40' : ''}">
                 <td class="p-2 font-mono font-bold text-slate-700">${escapeHtml(baseKod)}</td>
                 <td class="p-2 font-semibold text-slate-800">${escapeHtml(getBaseUrunAdi(u))}</td>
                 <td class="p-2 font-black text-slate-700">${escapeHtml(u.beden)}</td>
                 <td class="p-2 font-black text-rose-600">${u.mevcut_stok} ad.</td>
                 <td class="p-2 font-mono text-blue-700">${escapeHtml(u.raf_konumu)}</td>
                 <td class="p-2">
-                    <button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold">Tedarik İste</button>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2 py-1 rounded text-[10px] font-semibold whitespace-nowrap">Tedarik İste</button>
+                        ${istenenToplam > 0
+                            ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 whitespace-nowrap" title="Bekleyen tedarik talebi: +${istenenToplam} adet">✔ Tedarik İstendi</span>`
+                            : ''
+                        }
+                    </div>
                 </td>
             </tr>`;
         }).join('');
@@ -3909,7 +3933,7 @@ function renderOnayTalepleri() {
                     durumText = '✖ GİRİŞ EMRİ İPTAL EDİLDİ';
                 } else {
                     badgeClass = 'bg-indigo-100 text-indigo-800';
-                    durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';
+                    durumText = 'TEDARİK İSTENDİ';
                 }
             } else if (t.tip === 'TEDARIK_TALEBI') {
                 if (t.durum === 'TAMAMLANDI') {
@@ -4113,6 +4137,9 @@ async function reddetTalep(id) {
 }
 
 function tetikleSiparis(kod, odakUrunId = null, onerilenAdet = null) {
+    if (!canCurrentUserTedarik()) {
+        return showToast('YETKİ HATASI: Tedarik talebi yalnızca Yönetici ve Stok Kontrol Personeli tarafından oluşturulabilir!', 'error');
+    }
     const cleanKod = getBaseUrunKodu(kod);
     const sel = document.getElementById('tedarik-ana-urun-select');
     if (sel) {
@@ -4139,17 +4166,22 @@ function renderTedarikBedenTablosu(anaKod, odakUrunId = null, onerilenAdet = nul
         return;
     }
 
+    const aktifTedarikMap = getAktifTedarikIstekleriMap();
     tbody.innerHTML = varyantlar.map(u => {
         const kritikMi = u.mevcut_stok <= (u.kritik_stok ?? 0);
         const odakMi = !!(odakUrunId && u.id === odakUrunId);
         const secili = odakMi || kritikMi;
         const varsayilanAdet = odakMi && Number(onerilenAdet) > 0 ? Math.max(50, Number(onerilenAdet)) : 50;
+        const istenenToplam = aktifTedarikMap.get(u.id) || 0;
         return `
             <tr class="hover:bg-rose-50/40 ${kritikMi ? 'bg-rose-50/20' : ''}">
                 <td class="p-2 text-center">
                     <input type="checkbox" class="tedarik-beden-chk rounded text-rose-600 w-4 h-4" data-urun-id="${u.id}" ${secili ? 'checked' : ''} onchange="onTedarikBedenChk(${u.id})">
                 </td>
-                <td class="p-2 font-black text-slate-800">${escapeHtml(u.beden)}</td>
+                <td class="p-2 font-black text-slate-800">
+                    ${escapeHtml(u.beden)}
+                    ${istenenToplam > 0 ? `<span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">✔ Tedarik İstendi (+${istenenToplam})</span>` : ''}
+                </td>
                 <td class="p-2 font-mono text-godeer-blue font-bold">${escapeHtml(u.raf_konumu)}</td>
                 <td class="p-2">
                     <span class="font-bold ${kritikMi ? 'text-rose-600' : 'text-slate-700'}">${u.mevcut_stok}</span>
@@ -4220,7 +4252,7 @@ async function handleTedarikGonder(event) {
         closeTedarikModal();
         await syncFromServer(true);
         showToast(
-            `Fabrika tedarik talebi ANINDA ONAYLANDI ve Stok Giriş ekranına görev emri olarak iletildi: ${res.count} beden, toplam ${res.toplamAdet} adet.`,
+            `TEDARİK İSTENDİ: ${res.count} beden, toplam ${res.toplamAdet} adet için tedarik talebi oluşturuldu ve Stok Giriş ekranına görev olarak iletildi.`,
             'success'
         );
     } catch (err) {
@@ -4639,10 +4671,12 @@ function renderKatalog(list = APP_STATE.urunler) {
         filtered = filtered.filter(u => u.mevcut_stok <= (u.kritik_stok ?? 0));
     }
 
+    const allowTedarik = canCurrentUserTedarik();
+
     if (filtered.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="9" class="p-8 text-center">
+                <td colspan="${allowTedarik ? 9 : 8}" class="p-8 text-center">
                     <div class="inline-flex flex-col items-center gap-1.5 text-rose-600 bg-rose-50 border border-rose-200 px-5 py-3 rounded-2xl">
                         <span class="font-bold text-sm">⚠️ Ürün bulunamadı</span>
                         <span class="text-xs text-slate-500">Aradığınız ürün adı, kodu veya beden ile eşleşen bir kayıt depo kataloğunda yer almıyor.</span>
@@ -4655,11 +4689,13 @@ function renderKatalog(list = APP_STATE.urunler) {
 
     const isYonetici = currentUser?.rolTipi === 'yonetici';
     const canPlaceShelf = currentAllowedViews.includes('kontrol');
+    const aktifTedarikMap = allowTedarik ? getAktifTedarikIstekleriMap() : null;
 
     tbody.innerHTML = filtered.map(u => {
         const minStok = u.kritik_stok ?? 0;
         const baseKod = getBaseUrunKodu(u);
         const isBosta = u.raf_konumu === 'BOŞTA';
+        const istenenToplam = aktifTedarikMap ? (aktifTedarikMap.get(u.id) || 0) : 0;
         let durumBadge = '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">Yeterli</span>';
         if (u.mevcut_stok === 0) {
             durumBadge = '<span class="bg-rose-600 text-white px-2 py-0.5 rounded font-bold">Tükendi</span>';
@@ -4686,6 +4722,20 @@ function renderKatalog(list = APP_STATE.urunler) {
                </div>`
             : `<span class="font-bold text-slate-600">${minStok}</span>`;
 
+        const islemCell = allowTedarik
+            ? `<td class="p-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm transition whitespace-nowrap">
+                            Tedarik İste
+                        </button>
+                        ${istenenToplam > 0
+                            ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-200 whitespace-nowrap" title="Bekleyen tedarik talebi: +${istenenToplam} adet">✔ Tedarik İstendi</span>`
+                            : ''
+                        }
+                    </div>
+               </td>`
+            : '';
+
         return `
             <tr class="hover:bg-slate-50 border-b border-slate-100 ${isBosta ? 'bg-orange-50/40' : (u.mevcut_stok <= minStok ? 'bg-rose-50/30' : '')}">
                 <td class="p-3 font-mono font-bold text-godeer-blue">${escapeHtml(baseKod)}</td>
@@ -4696,11 +4746,7 @@ function renderKatalog(list = APP_STATE.urunler) {
                 <td class="p-3 font-black text-sm text-slate-900">${u.mevcut_stok}</td>
                 <td class="p-3">${minStokCell}</td>
                 <td class="p-3">${durumBadge}</td>
-                <td class="p-3">
-                    <button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm transition whitespace-nowrap">
-                        Tedarik İste
-                    </button>
-                </td>
+                ${islemCell}
             </tr>
         `;
     }).join('');

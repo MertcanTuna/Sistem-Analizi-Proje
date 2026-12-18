@@ -295,6 +295,10 @@ function canEditMinStok(user) {
     return canManageOnay(user) || canKontrol(user);
 }
 
+function canRequestTedarik(user) {
+    return canManageOnay(user) || canKontrol(user);
+}
+
 function canManageRaf(user) {
     return canGiris(user) || canKontrol(user) || canManageOnay(user);
 }
@@ -431,6 +435,7 @@ module.exports = {
     canDeleteUrun,
     canDeleteRaf,
     canEditMinStok,
+    canRequestTedarik,
     canManageRaf,
     canViewKatalog,
     getAllowedViews,

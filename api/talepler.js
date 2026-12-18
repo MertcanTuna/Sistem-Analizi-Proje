@@ -9,6 +9,7 @@ const {
     canCikis,
     canGiris,
     canManageOnay,
+    canRequestTedarik,
     handleApiError
 } = require('./_lib/security');
 
@@ -43,6 +44,11 @@ module.exports = async function handler(req, res) {
             const action = String(body.action || '').trim().toLowerCase();
 
             if (action === 'tedarik') {
+                if (!canRequestTedarik(user)) {
+                    return sendJson(res, 403, {
+                        error: 'Yetki hatası: Tedarik talebi oluşturma yetkisi yalnızca Yönetici ve Stok Kontrol Personeline aittir.'
+                    });
+                }
                 const not = sanitizeText(body.not, 200) || 'Fabrika Tedarik Talebi';
                 const rawItems = Array.isArray(body.items) ? body.items : [];
                 if (rawItems.length === 0) {

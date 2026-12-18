@@ -56,7 +56,7 @@
   - Ürün kataloğuna erişimi olan tüm kullanıcılar defolu ürünleri normal katalogdan tamamen ayrı olan **Karantina Deposu Kataloğu** üzerinden görebilir ve ürün kodu, ad, beden, `K-*` rafı, mağaza veya kusur açıklamasına göre arayabilir.
 - Ürün adlarında model bilgisi korunurken her model için birden fazla renk ve sıralı tüm bedenler (XS, S, M, L, XL vb.) tanımlanmıştır.
 - Her ürün rafında o ürünün varyantları sıralı olarak yerleştirilmiştir.
-- Stok miktarı ne olursa olsun katalogdaki tüm ürünlerde **"Tedarik İste"** butonu aktiftir.
+- Yalnızca **Yönetici** ve **Stok Kontrol Personeli** katalogdan ve ilgili yönetim ekranlarından **"Tedarik İste"** işlemi yapabilir; Stok Giriş, Stok Çıkış ve diğer personellerin katalog görünümünde tedarik isteme sütunu ve penceresi yer almaz. Tedarik istendiğinde işlem geçmişinde durum **`TEDARİK İSTENDİ`** olarak görünür ve Yönetici Panelindeki **Kritik Stok Seviyesi Alarmları** tablosunda (ve katalogda) ilgili ürünün yanında **`✔ Tedarik İstendi`** ibaresi gösterilir.
 
 ---
 

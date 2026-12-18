@@ -6,6 +6,7 @@ const {
     canDeleteUrun,
     canDeleteRaf,
     canManageRaf,
+    canRequestTedarik,
     canViewKatalog,
     canKontrol,
     canGiris,
@@ -950,7 +951,9 @@ function buildYoneticiView(user) {
 `;
 }
 
-const SHELL_NORMAL_KATALOG = `
+function buildNormalKatalog(user) {
+    const allowTedarik = canRequestTedarik(user);
+    return `
             <!-- ORTAK EKRAN 1: GENEL ÜRÜN KATALOĞU (YALNIZCA SAĞLAM STOK - KARANTİNA ÜRÜNLERİ BURADA GÖRÜNMEZ) -->
             <div id="normal-katalog-card" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
@@ -1001,7 +1004,7 @@ const SHELL_NORMAL_KATALOG = `
                                 <th class="p-3">Mevcut Stok</th>
                                 <th class="p-3">Min. Stok</th>
                                 <th class="p-3">Stok Durumu</th>
-                                <th class="p-3">İşlem</th>
+                                ${allowTedarik ? '<th class="p-3">İşlem</th>' : ''}
                             </tr>
                         </thead>
                         <tbody id="katalog-tablo-body" class="divide-y divide-slate-100"></tbody>
@@ -1083,6 +1086,7 @@ const SHELL_NORMAL_KATALOG = `
                 </div>
             </div>
 `;
+}
 
 const SHELL_FOOTER_ONLY = `
         </main>
@@ -1852,7 +1856,7 @@ function buildAppShellForUser(user) {
     if (allowedViews.includes('yonetici')) parts.push(buildYoneticiView(user));
 
     if (canViewKatalog(user)) {
-        parts.push(SHELL_NORMAL_KATALOG);
+        parts.push(buildNormalKatalog(user));
     }
     parts.push(SHELL_FOOTER_ONLY);
 
@@ -1870,7 +1874,7 @@ function buildAppShellForUser(user) {
         parts.push(MODAL_EDIT_USER);
         parts.push(MODAL_RESET_PASSWORD);
     }
-    if (canViewKatalog(user) || canKontrol(user) || allowedViews.includes('yonetici')) {
+    if (canRequestTedarik(user)) {
         parts.push(MODAL_TEDARIK);
     }
     if (canKontrol(user)) {
