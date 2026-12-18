@@ -66,10 +66,18 @@ function getCurrentUserOfflineQueue() {
 function isNetworkFailureError(err) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
     if (!err) return false;
-    if (typeof err.status === 'number' && err.status > 0) return false;
+    if (err.isNetworkError === true || err.code === 'NETWORK_OFFLINE' || err.data?.code === 'NETWORK_OFFLINE') return true;
+    if (typeof err.status === 'number' && err.status > 0) {
+        if (err.status === 502 || err.status === 503 || err.status === 504) return true;
+        const msgWithStatus = String(err.message || '').toLowerCase();
+        if (err.status >= 500 && /fetch failed|enotfound|econnrefused|etimedout|eai_again|ağ hatası|internet bağlantısı|network/i.test(msgWithStatus)) {
+            return true;
+        }
+        return false;
+    }
     if (err instanceof TypeError || err.name === 'TypeError' || err.name === 'AbortError') return true;
     const msg = String(err.message || err || '').toLowerCase();
-    return /failed to fetch|networkerror|load failed|network request failed|err_internet|offline|dns|network/i.test(msg);
+    return /failed to fetch|fetch failed|networkerror|load failed|network request failed|err_internet|offline|dns|network|ağ|bağlantı|çevrimdışı|zaman aşımı|timeout|enotfound|econnrefused|etimedout/i.test(msg);
 }
 
 function summarizeUrunIdsForQueue(idsOrItems) {
@@ -583,21 +591,26 @@ async function apiFetch(path, { method = 'GET', body = undefined, suppressAuthRe
         options.body = JSON.stringify(body);
     }
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller && isWriteRequest
+        ? setTimeout(() => { try { controller.abort(); } catch {} }, 12000)
+        : null;
+    if (controller) options.signal = controller.signal;
+
     let res;
     try {
         res = await fetch(path, options);
     } catch (netErr) {
-        if (isNetworkFailureError(netErr)) {
-            setConnectionStatus(false);
-            if (isQueueable) {
-                return enqueueOfflineOperation(path, upperMethod, body);
-            }
+        if (timeoutId) clearTimeout(timeoutId);
+        // Tarayıcıda fetch() yalnızca ağ/bağlantı/zaman aşımı hatasında reject olur
+        setConnectionStatus(false);
+        if (isQueueable) {
+            return enqueueOfflineOperation(path, upperMethod, body);
         }
+        netErr.isNetworkError = true;
         throw netErr;
-    }
-
-    if (!isNetworkOnline) {
-        setConnectionStatus(true);
+    } finally {
+        if (timeoutId) clearTimeout(timeoutId);
     }
 
     let data = {};
@@ -605,6 +618,32 @@ async function apiFetch(path, { method = 'GET', body = undefined, suppressAuthRe
         data = await res.json();
     } catch {
         data = {};
+    }
+
+    // Yerel sunucu (localhost) veya üst katman veritabanına internet yokluğundan ulaşamazsa (502/503/504 veya NETWORK_OFFLINE)
+    const serverOfflineErr = !res.ok && (
+        res.status === 0 ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504 ||
+        data?.code === 'NETWORK_OFFLINE' ||
+        (res.status >= 500 && /fetch failed|enotfound|econnrefused|etimedout|eai_again|ağ hatası|internet bağlantısı yok|network/i.test(String(data?.error || '')))
+    );
+    if (serverOfflineErr) {
+        setConnectionStatus(false);
+        if (isQueueable) {
+            return enqueueOfflineOperation(path, upperMethod, body);
+        }
+        const err = new Error(data.error || 'Sunucuya erişilemiyor (internet bağlantısı yok).');
+        err.status = res.status;
+        err.code = 'NETWORK_OFFLINE';
+        err.isNetworkError = true;
+        err.data = data;
+        throw err;
+    }
+
+    if (!isNetworkOnline) {
+        setConnectionStatus(true);
     }
 
     if (res.status === 401 && !suppressAuthRedirect) {

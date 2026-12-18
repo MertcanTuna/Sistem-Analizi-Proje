@@ -37,11 +37,20 @@ async function sbRequest(table, { method = 'GET', query = '', body = undefined, 
         headers.Prefer = prefer;
     }
 
-    const response = await fetch(endpoint, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined
-    });
+    let response;
+    try {
+        response = await fetch(endpoint, {
+            method,
+            headers,
+            body: body !== undefined ? JSON.stringify(body) : undefined
+        });
+    } catch (netErr) {
+        const err = new Error('Veritabanı sunucusuna erişilemiyor (internet bağlantısı yok).');
+        err.status = 503;
+        err.code = 'NETWORK_OFFLINE';
+        err.cause = netErr;
+        throw err;
+    }
 
     const text = await response.text();
     let data = null;

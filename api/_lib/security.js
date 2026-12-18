@@ -404,14 +404,17 @@ function isDemoLoginEnabled() {
 
 function handleApiError(res, err) {
     const status = err && err.status && Number.isInteger(err.status) ? err.status : 500;
+    const isExposedCode = err && (err.code === 'CONFIG_MISSING' || err.code === 'NETWORK_OFFLINE');
     const message =
-        status >= 500 && err && err.code !== 'CONFIG_MISSING'
+        status >= 500 && !isExposedCode
             ? 'Sunucu işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.'
             : (err && err.message) || 'Beklenmeyen hata.';
     if (status >= 500) {
         console.error('[GODEER API ERROR]', err && err.message ? err.message : err);
     }
-    sendJson(res, status, { error: message });
+    const payload = { error: message };
+    if (isExposedCode) payload.code = err.code;
+    sendJson(res, status, payload);
 }
 
 module.exports = {
