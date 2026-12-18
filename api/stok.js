@@ -14,23 +14,24 @@ const {
 const {
     getBaseUrunKodu,
     getBaseUrunAdi,
-    findUrunFromTalep,
     eslesenGirisEmirleriniBul,
     eslesenCikisEmirleriniBul,
-    emirinMagazasi,
     buildKismiSevkBaslik,
     sanitizeText,
     parsePositiveInt
 } = require('./_lib/domain');
 const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
-function upsertKismiSevkBildirimi({ talep, toplamGonderilen, kalanEmir, eksikAdet, userAd, onayTalepleri, nowIso }) {
+function upsertKismiSevkBildirimi({ talep, toplamGonderilen, kalanEmir, kalanStok, eksikAdet, userAd, onayTalepleri, nowIso }) {
     const talepRe = new RegExp(`Talep #${Number(talep.id)}\\b`);
     const mevcutAcik = (onayTalepleri || []).find(
         b => b.tip === 'TEDARIK_TALEBI' && b.durum === 'BEKLEMEDE' && talepRe.test(String(b.baslik || ''))
     );
+    const stokNotu = kalanStok > 0
+        ? `Depoda kalan: ${kalanStok} ad., Eksik: ${eksikAdet} ad.`
+        : `${eksikAdet} ad. eksik`;
     const baslik = sanitizeText(
-        `Kısmi Sevkiyat & Eksik Stok (${userAd}): Talep #${talep.id} için eldeki ${toplamGonderilen} ad. gönderildi, iş emrinde kalan ${kalanEmir} ad. (${eksikAdet} ad. eksik)`,
+        `Kısmi Sevkiyat & Eksik Stok (${userAd}): Talep #${talep.id} için ${toplamGonderilen} ad. gönderildi, iş emrinde kalan ${kalanEmir} ad. (${stokNotu})`,
         260
     );
     if (mevcutAcik) {
@@ -44,6 +45,20 @@ function upsertKismiSevkBildirimi({ talep, toplamGonderilen, kalanEmir, eksikAde
         'onay_talepleri',
         [{ tip: 'TEDARIK_TALEBI', baslik, urun: talep.urun, miktar: eksikAdet, durum: 'BEKLEMEDE' }],
         { returning: false }
+    );
+}
+
+function kapatAcikTedarikBildirimi({ talepId, userAd, onayTalepleri, nowIso }) {
+    const talepRe = new RegExp(`Talep #${Number(talepId)}\\b`);
+    const mevcutAcik = (onayTalepleri || []).find(
+        b => b.tip === 'TEDARIK_TALEBI' && b.durum === 'BEKLEMEDE' && talepRe.test(String(b.baslik || ''))
+    );
+    if (!mevcutAcik) return null;
+    const yeniBaslik = sanitizeText(`${String(mevcutAcik.baslik || '')} | Sevkiyat Tamamlandı: ${userAd}`, 320);
+    return sbUpdate(
+        'onay_talepleri',
+        `id=${pgEq(mevcutAcik.id)}&durum=${pgEq('BEKLEMEDE')}`,
+        { durum: 'TAMAMLANDI', baslik: yeniBaslik, islem_tarihi: nowIso }
     );
 }
 
@@ -100,7 +115,7 @@ module.exports = async function handler(req, res) {
 
             const [urunler, onayTalepleri] = await Promise.all([
                 sbSelectAll('urunler', 'select=*&order=id.asc'),
-                sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=200')
+                sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=250')
             ]);
             const urunMap = new Map(urunler.map(u => [Number(u.id), u]));
 
@@ -437,7 +452,7 @@ module.exports = async function handler(req, res) {
 
             const [urunler, onayTalepleri] = await Promise.all([
                 sbSelectAll('urunler', 'select=*&order=id.asc'),
-                sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=200')
+                sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=250')
             ]);
             const urunMap = new Map(urunler.map(u => [Number(u.id), u]));
 
@@ -493,6 +508,8 @@ module.exports = async function handler(req, res) {
                         islem_tarihi: nowIso
                     })
                 );
+                const kapatOp = kapatAcikTedarikBildirimi({ talepId: t.id, userAd: user.ad, onayTalepleri, nowIso });
+                if (kapatOp) ops.push(kapatOp);
             });
 
             let notifiedPartialCount = 0;
@@ -516,6 +533,7 @@ module.exports = async function handler(req, res) {
                             talep: k.talep,
                             toplamGonderilen: kismiBilgi.toplamGonderilen,
                             kalanEmir: k.kalanEmir,
+                            kalanStok: Math.max(0, kalanStok),
                             eksikAdet,
                             userAd: user.ad,
                             onayTalepleri,
@@ -534,109 +552,6 @@ module.exports = async function handler(req, res) {
                 matchedOrders: eslesme.hepsi.length,
                 partialOrders: (eslesme.kismi || []).length,
                 notifiedPartialCount
-            });
-        }
-
-        // ==========================================
-        // 6. KISMİ STOK ÇIKIŞI (ELDEKİ MEVCUT STOĞU GÖNDER & KALANI YÖNETİCİYE BİLDİR)
-        // ==========================================
-        if (operation === 'kismi_cikis') {
-            if (!canCikis(user)) {
-                return sendJson(res, 403, { error: 'Yetki hatası: Kısmi sevkiyat çıkış işlemi yapma yetkiniz yok.' });
-            }
-
-            const talepId = parsePositiveInt(body.talepId, { min: 1 });
-            if (talepId === null) {
-                return sendJson(res, 400, { error: 'Geçersiz sevkiyat emri ID.' });
-            }
-
-            const [urunler, onayTalepleri] = await Promise.all([
-                sbSelectAll('urunler', 'select=*&order=id.asc'),
-                sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=250')
-            ]);
-
-            const talep = (onayTalepleri || []).find(t => Number(t.id) === talepId);
-            if (!talep || talep.durum !== 'ONAYLANDI' || (talep.tip !== 'MAGAZA_TALEBI' && talep.tip !== 'FABRIKA_IADE')) {
-                return sendJson(res, 404, { error: 'Aktif sevkiyat/çıkış emri bulunamadı.' });
-            }
-
-            const u = findUrunFromTalep(talep, urunler);
-            if (!u) {
-                return sendJson(res, 404, { error: 'Emirdeki ürün depoda bulunamadı.' });
-            }
-
-            const mevcutStok = Number(u.mevcut_stok) || 0;
-            const istenenMiktar = Number(talep.miktar) || 0;
-
-            if (mevcutStok <= 0) {
-                return sendJson(res, 400, {
-                    error: 'Depoda bu üründen hiç mevcut stok (0 ad.) bulunmuyor. Elde ürün olmadığı için sadece "Yetersiz Stok Bildir" butonunu kullanabilirsiniz.'
-                });
-            }
-            if (mevcutStok >= istenenMiktar) {
-                return sendJson(res, 400, {
-                    error: `Mevcut stok (${mevcutStok} ad.) emir miktarını (${istenenMiktar} ad.) karşılamaya yeterlidir. Normal sevkiyat çıkışı yapabilirsiniz.`
-                });
-            }
-
-            const gonderilenAdet = mevcutStok;
-            const kalanEmir = istenenMiktar - gonderilenAdet;
-            const hedefMagaza =
-                emirinMagazasi(talep) ||
-                (talep.tip === 'FABRIKA_IADE'
-                    ? 'Fabrika İadesi (Kusurlu/Sezonluk)'
-                    : sanitizeText(String(talep.baslik || '').split(' | ')[0], 120) || 'Mağaza Sevkiyatı');
-            const magazaYazi = sanitizeText(`${hedefMagaza} (Kısmi Sevkiyat • Emir #${talep.id})`, 160);
-            const nowIso = new Date().toISOString();
-            const kismiBilgi = buildKismiSevkBaslik(talep.baslik, gonderilenAdet, kalanEmir, user.ad);
-
-            // Eşzamanlı çift tıklamaya karşı emrin miktar ve durumunu koşullu güncelle
-            const emirGuncellendi = await sbUpdate(
-                'onay_talepleri',
-                `id=${pgEq(talep.id)}&durum=${pgEq('ONAYLANDI')}&miktar=${pgEq(istenenMiktar)}`,
-                {
-                    miktar: kalanEmir,
-                    baslik: kismiBilgi.baslik,
-                    islem_tarihi: nowIso
-                },
-                { returning: true }
-            );
-            if (!Array.isArray(emirGuncellendi) || emirGuncellendi.length === 0) {
-                return sendJson(res, 409, { error: 'Bu iş emri az önce güncellenmiş. Lütfen ekranı kontrol ediniz.' });
-            }
-
-            await Promise.all([
-                sbUpdate('urunler', `id=${pgEq(u.id)}`, { mevcut_stok: 0 }),
-                insertStokHareketleri([
-                    {
-                        urun_id: u.id,
-                        islem_turu: 'CIKIS',
-                        miktar: gonderilenAdet,
-                        onceki_stok: mevcutStok,
-                        sonraki_stok: 0,
-                        hedef_magaza: magazaYazi,
-                        hedef_raf: u.raf_konumu,
-                        personel: personelAd
-                    }
-                ]),
-                upsertKismiSevkBildirimi({
-                    talep,
-                    toplamGonderilen: kismiBilgi.toplamGonderilen,
-                    kalanEmir,
-                    eksikAdet: kalanEmir,
-                    userAd: user.ad,
-                    onayTalepleri,
-                    nowIso
-                })
-            ]);
-
-            return sendJson(res, 200, {
-                ok: true,
-                talepId: talep.id,
-                gonderilenAdet,
-                kalanEmir,
-                toplamGonderilen: kismiBilgi.toplamGonderilen,
-                hedefMagaza
             });
         }
 

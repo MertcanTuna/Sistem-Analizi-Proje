@@ -3709,28 +3709,19 @@ function renderBekleyenCikislar() {
 
         let uyariAlani = '';
         if (stokYetersiz) {
-            if (eldekiGonderilebilir) {
-                uyariAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex flex-col gap-1.5">
-                    <span class="text-[11px] font-bold text-rose-700">⚠️ Yetersiz Stok (Eldeki: ${mevcutStok} ad. • Eksik: ${eksikAdet} ad.)</span>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onclick="kismiStokCikisiYap(${Number(t.id)})" class="flex-1 min-w-0 text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition text-center">
-                            📦 Eldekini Gönder (${mevcutStok} Ad.) &amp; Kalanı (${eksikAdet}) Bildir
-                        </button>
-                        ${zatenBildirildi
-                            ? '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">✔ Bildirildi</span>'
-                            : `<button type="button" onclick="bildirYetersizStok(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 border border-rose-300 transition">⚠️ Sadece Bildir</button>`
-                        }
-                    </div>
-                </div>`;
-            } else {
-                uyariAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-rose-700">⚠️ ${kismi ? `Kalan ${emirMiktar} ad. için stok bekleniyor` : 'Yetersiz Stok'} (Mevcut: 0 ad.)</span>
+            uyariAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-rose-700">⚠️ ${kismi && mevcutStok === 0 ? `Kalan ${emirMiktar} ad. için stok bekleniyor` : `Yetersiz Stok (Mevcut: ${mevcutStok} ad. • Eksik: ${eksikAdet} ad.)`}</span>
                     ${zatenBildirildi
                         ? '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">✔ Yöneticiye Bildirildi</span>'
                         : `<button type="button" onclick="bildirYetersizStok(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Yetersiz Stok Bildir</button>`
                     }
-                </div>`;
-            }
+                </div>
+                ${eldekiGonderilebilir
+                    ? `<p class="text-[10px] text-slate-600 leading-snug">ℹ️ Eldeki <strong>${mevcutStok} adedi</strong> aşağıdaki <strong>Sevkiyat Çıkış Emri</strong> formundan elle girerek düşebilirsiniz; kalan miktar iş emrinde ve yönetici bildiriminde otomatik güncellenir.</p>`
+                    : ''
+                }
+            </div>`;
         }
 
         const kismiBilgiSatiri = kismi && kismi.gonderilen > 0
@@ -3764,47 +3755,6 @@ function renderBekleyenCikislar() {
     };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
-}
-
-async function kismiStokCikisiYap(talepId) {
-    const talep = APP_STATE.onayTalepleri.find(t => t.id === Number(talepId));
-    if (!talep) return showToast('Sevkiyat emri bulunamadı.', 'error');
-    const u = findUrunFromTalep(talep);
-    if (!u) return showToast('Emirdeki ürün depoda bulunamadı.', 'error');
-
-    const mevcutStok = Number(u.mevcut_stok) || 0;
-    const emirMiktar = Number(talep.miktar) || 0;
-    if (mevcutStok <= 0) {
-        return showToast('Depoda mevcut stok (0 ad.) bulunmuyor.', 'warning');
-    }
-    if (mevcutStok >= emirMiktar) {
-        return showToast('Mevcut stok emir için yeterlidir, normal sevkiyat çıkışı yapabilirsiniz.', 'info');
-    }
-
-    const kalanEmir = emirMiktar - mevcutStok;
-    const onay = confirm(
-        `Kısmi Sevkiyat & Yönetici Bildirimi Onayı\n\n` +
-        `Ürün: ${talep.urun}\n` +
-        `Emirdeki Miktar: ${emirMiktar} Adet\n` +
-        `Şimdi Gönderilecek (Eldeki Stok): ${mevcutStok} Adet\n` +
-        `İş Emrinde Güncellenecek Kalan: ${kalanEmir} Adet\n\n` +
-        `Eldeki ${mevcutStok} adet stoktan düşülerek sevk edilecek, iş emri kalan ${kalanEmir} adet olarak güncellenecek ve eksik miktar yöneticiye bildirilecektir. Onaylıyor musunuz?`
-    );
-    if (!onay) return;
-
-    try {
-        const res = await apiFetch('/api/stok', {
-            method: 'POST',
-            body: { operation: 'kismi_cikis', talepId: Number(talepId) }
-        });
-        await syncFromServer(true);
-        showToast(
-            `KISMİ SEVKİYAT: Eldeki ${res.gonderilenAdet} adet sevk edildi. İş emri kalan ${res.kalanEmir} adet olarak güncellendi ve yöneticiye bildirildi.`,
-            'warning'
-        );
-    } catch (err) {
-        showToast(`Kısmi Sevkiyat Hatası: ${err.message}`, 'error');
-    }
 }
 
 async function bildirYetersizStok(talepId) {
@@ -3962,8 +3912,13 @@ function renderOnayTalepleri() {
                     durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';
                 }
             } else if (t.tip === 'TEDARIK_TALEBI') {
-                badgeClass = 'bg-amber-100 text-amber-800';
-                durumText = '📋 EKSİK STOK BİLDİRİMİ • İNCELENDİ';
+                if (t.durum === 'TAMAMLANDI') {
+                    badgeClass = 'bg-emerald-100 text-emerald-800';
+                    durumText = '✔ EKSİK STOK BİLDİRİMİ • SEVKİYAT TAMAMLANDI';
+                } else {
+                    badgeClass = 'bg-amber-100 text-amber-800';
+                    durumText = '📋 EKSİK STOK BİLDİRİMİ • İNCELENDİ';
+                }
             } else if (t.durum === 'ONAYLANDI') {
                 const kismi = parseKismiSevkBilgisi(t.baslik);
                 if (kismi && kismi.gonderilen > 0) {

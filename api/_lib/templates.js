@@ -624,7 +624,7 @@ const VIEW_CIKIS = `
                                 Bekleyen Çıkış / Sevkiyat İşlemleri (Yönetici Onaylı)
                                 <span id="cikis-bekleyen-rozet" class="ml-2 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
-                            <span class="text-[11px] text-amber-700">Yönetici onaylı siparişler buraya düşer; mevcut stok emirden azsa <strong>"📦 Eldekini Gönder & Kalanı Bildir"</strong> ile kısmi sevk yapabilirsiniz</span>
+                            <span class="text-[11px] text-amber-700">Yönetici onaylı siparişler buraya düşer; mevcut stok azsa eldeki miktarı aşağıdaki formdan elle çıkış yaptığınızda kalan adet iş emrinde ve yönetici bildiriminde otomatik güncellenir</span>
                         </div>
                         <div id="cikis-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
                     </div>
