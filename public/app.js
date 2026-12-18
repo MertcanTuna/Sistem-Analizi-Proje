@@ -4034,6 +4034,52 @@ function renderOnayTalepleri() {
     window.lucide?.createIcons();
 }
 
+async function indirOnayGecmisExcel() {
+    if (!currentAllowedViews.includes('yonetici')) {
+        return showToast('YETKİ HATASI: Onay ve işlem geçmişi Excel raporu yalnızca Yönetici tarafından indirilebilir!', 'error');
+    }
+
+    const butonlar = Array.from(document.querySelectorAll('.onay-rapor-btn'));
+    if (butonlar.some(b => b.disabled)) return;
+    butonlar.forEach(b => { b.disabled = true; });
+
+    try {
+        const res = await fetch('/api/rapor', {
+            method: 'GET',
+            credentials: 'same-origin'
+        });
+
+        if (!res.ok) {
+            let errMsg = `Rapor oluşturulamadı (HTTP ${res.status})`;
+            try {
+                const errJson = await res.json();
+                if (errJson && errJson.error) errMsg = errJson.error;
+            } catch {}
+            throw new Error(errMsg);
+        }
+
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const fnMatch = cd.match(/filename="([^"]+)"/i);
+        const filename = fnMatch ? fnMatch[1] : `GODEER_Onay_Islem_Gecmisi_Raporu_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        showToast('EXCEL RAPORU İNDİRİLDİ: Onay ve işlem geçmişi raporu (.xlsx) bilgisayarınıza kaydedildi.', 'success');
+    } catch (err) {
+        showToast(`Rapor Hatası: ${err.message}`, 'error');
+    } finally {
+        butonlar.forEach(b => { b.disabled = false; });
+    }
+}
+
 // ==========================================
 // YAPAY SEVKİYAT TALEBİ SİMÜLASYONU (BELLEK İÇİ, LocalStorage YOK)
 // ==========================================

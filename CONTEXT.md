@@ -25,6 +25,7 @@
    - KPI kartları (Toplam Çeşit, Toplam Stok, Kritik Stok, Bekleyen Onaylar).
    - Mağaza ve Fabrika İade onay/red masası.
    - Tedarik & Onay İşlem Geçmişi takibi (Fabrikaya iletilen talepler dahil).
+   - **Onay & İşlem Geçmişi Excel Raporlama (`.xlsx`):** Yönetici panelinin üst başlığındaki **"Excel Raporla (.xlsx)"** ve *Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi* bölümündeki **"Raporla (Excel)"** butonlarıyla tüm işlem geçmişi tek tıkla 3 sayfalı, renk kodlu, filtreli ve sabit başlıklı gerçek Excel (`.xlsx`) çalışma kitabı olarak indirilir (*1. Onay İşlem Geçmişi*, *2. Özet ve Bekleyenler*, *3. Tüm Depo Hareketleri*).
    - Personel Yetki Yönetimi (Yeni personel ekleme, silme, şifre/rol/iş tanımı düzenleme).
    - Minimum stok seviyesini belirleme ve anlık kaydetme yetkisi.
 2. **Stok Giriş Personeli (`giris` / `1234`):**

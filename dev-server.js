@@ -47,7 +47,7 @@ const MIME = {
     '.ico': 'image/x-icon'
 };
 
-const ALLOWED_API = new Set(['auth', 'shell', 'sync', 'urunler', 'stok', 'talepler', 'personeller', 'raflar', 'karantina']);
+const ALLOWED_API = new Set(['auth', 'shell', 'sync', 'urunler', 'stok', 'talepler', 'personeller', 'raflar', 'karantina', 'rapor']);
 
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);

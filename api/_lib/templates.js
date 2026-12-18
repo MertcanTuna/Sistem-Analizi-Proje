@@ -834,7 +834,11 @@ function buildYoneticiView(user) {
                         </h2>
                         <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                            <span>Excel Raporla (.xlsx)</span>
+                        </button>
                         <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
                     </div>
                 </div>
@@ -916,10 +920,16 @@ function buildYoneticiView(user) {
                         </div>
                         <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-60 overflow-y-auto terminal-scroll"></div>
                         <div class="pt-3 border-t border-slate-100">
-                            <h4 class="font-bold text-[11px] text-slate-500 uppercase mb-2 flex items-center gap-1">
-                                <i data-lucide="history" class="w-3.5 h-3.5 text-slate-400"></i>
-                                Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi
-                            </h4>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                <h4 class="font-bold text-[11px] text-slate-500 uppercase flex items-center gap-1">
+                                    <i data-lucide="history" class="w-3.5 h-3.5 text-slate-400"></i>
+                                    Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi
+                                </h4>
+                                <button type="button" id="btn-onay-gecmis-raporla" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold shadow-sm transition flex items-center gap-1">
+                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                    <span>Raporla (Excel)</span>
+                                </button>
+                            </div>
                             <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll text-[11px]"></div>
                         </div>
                     </div>
