@@ -824,7 +824,7 @@ function resetAllUserSessionUI() {
         switchKontrolTab('transfer');
     }
 
-    ['modal-beden-secim', 'modal-urun-sil', 'modal-raf-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir', 'modal-raf-degistir', 'modal-raf-ekle', 'modal-magaza-defolu', 'modal-karantina-cikis-secim'].forEach(id => {
+    ['modal-beden-secim', 'modal-urun-sil', 'modal-raf-sil', 'modal-personel', 'modal-edit-user', 'modal-reset-password', 'modal-tedarik', 'modal-raf-yerlestir', 'modal-raf-degistir', 'modal-raf-ekle', 'modal-magaza-defolu', 'modal-karantina-cikis-secim', 'modal-giris-uyusmazlik'].forEach(id => {
         document.getElementById(id)?.classList.add('hidden');
     });
     document.getElementById('yu-modal')?.classList.remove('yu-open');
@@ -2174,8 +2174,27 @@ function renderBekleyenGirisler() {
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
         const hedefRaf = u ? u.raf_konumu : 'Belirlenecek';
+        const tutanaklar = bitti ? [] : getEmirUyusmazlikTutanaklari(t.id);
+        const acikTutanak = tutanaklar.find(x => x.durum === 'BEKLEMEDE');
+        const sonKarar = !acikTutanak ? tutanaklar.find(x => x.durum === 'TAMAMLANDI') : null;
+        let uyusmazlikAlani = '';
+        if (!bitti) {
+            if (acikTutanak) {
+                const p = parseUyusmazlikTutanak(acikTutanak);
+                uyusmazlikAlani = `<div class="mt-1.5 pt-1.5 border-t border-rose-200 flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-rose-700">📝 ${escapeHtml(p.tur || 'Uyuşmazlık')} • Gelen: ${Number(acikTutanak.miktar)} ad.${p.gelenBeden ? ` (${escapeHtml(p.gelenBeden)})` : ''}</span>
+                    <span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-200">⏳ Tutanak Yöneticide</span>
+                </div>`;
+            } else if (currentAllowedViews.includes('giris')) {
+                const kararTxt = sonKarar ? parseTalepBaslik(sonKarar.baslik) : null;
+                uyusmazlikAlani = `<div class="mt-1.5 pt-1.5 border-t border-slate-200 flex items-center justify-between gap-2">
+                    <span class="text-[10px] ${sonKarar ? 'font-bold text-emerald-700' : 'text-slate-400'} truncate">${sonKarar && kararTxt ? `✔ Yönetici kararı: ${escapeHtml(kararTxt.yapanEtiket)} (${escapeHtml(kararTxt.yapan)})` : 'Gelen mal emirle uyuşmuyor mu?'}</span>
+                    <button type="button" onclick="openGirisUyusmazlikModal(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Uyuşmazlık Bildir</button>
+                </div>`;
+            }
+        }
         return `
-        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : 'border-indigo-300'} shadow-sm flex flex-col gap-1 text-xs">
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (acikTutanak ? 'border-rose-400 bg-rose-50/30' : 'border-indigo-300')} shadow-sm flex flex-col gap-1 text-xs">
             <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-indigo-800'}">
                 <span class="truncate" title="${escapeHtml(t.baslik)}">${escapeHtml(t.baslik)}</span>
                 <span class="${bitti ? 'bg-emerald-100' : 'bg-indigo-100'} px-1.5 py-0.5 rounded shrink-0">${escapeHtml(t.islemTarihi || t.tarih)}</span>
@@ -2190,10 +2209,151 @@ function renderBekleyenGirisler() {
                     </span>
                 </div>
             </div>
+            ${uyusmazlikAlani}
         </div>`;
     };
 
     listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+}
+
+// ==========================================
+// SEVKİYAT UYUŞMAZLIK TUTANAĞI (STOK GİRİŞ -> YÖNETİCİ)
+// ==========================================
+function parseUyusmazlikTutanak(t) {
+    const raw = String(t?.baslik || '').split(' | ')[0];
+    const m = raw.match(/Emir #(\d+) • (.+?) • Beklenen: (\d+) ad\.(?: \(([^)]*)\))? • Gelen: (\d+) ad\.(?: \(([^)]*)\))? • Not: (.*)$/);
+    const acanM = raw.match(/\(([^)]+)\):/);
+    if (!m) return { emirId: null, tur: '', beklenen: null, beklenenBeden: '', gelen: Number(t?.miktar) || 0, gelenBeden: '', not: raw, acan: acanM ? acanM[1] : '' };
+    return {
+        emirId: Number(m[1]),
+        tur: m[2],
+        beklenen: Number(m[3]),
+        beklenenBeden: m[4] || '',
+        gelen: Number(m[5]),
+        gelenBeden: m[6] || '',
+        not: m[7] || '',
+        acan: acanM ? acanM[1] : ''
+    };
+}
+
+function getEmirUyusmazlikTutanaklari(emirId) {
+    return APP_STATE.onayTalepleri
+        .filter(x => x.tip === 'GIRIS_UYUSMAZLIK' && parseUyusmazlikTutanak(x).emirId === Number(emirId))
+        .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+}
+
+function openGirisUyusmazlikModal(emirId) {
+    const emir = APP_STATE.onayTalepleri.find(t => t.id === Number(emirId) && t.tip === 'FABRIKA_TALEBI');
+    if (!emir) return showToast('Giriş emri bulunamadı.', 'error');
+    if (getEmirUyusmazlikTutanaklari(emir.id).some(x => x.durum === 'BEKLEMEDE')) {
+        return showToast('Bu emir için yöneticide bekleyen bir tutanak zaten var.', 'warning');
+    }
+    const u = findUrunFromTalep(emir);
+    document.getElementById('uyusmazlik-emir-id').value = String(emir.id);
+    document.getElementById('uyusmazlik-tur').value = 'EKSIK';
+    document.getElementById('uyusmazlik-gelen-adet').value = '';
+    document.getElementById('uyusmazlik-aciklama').value = '';
+
+    const ozet = document.getElementById('uyusmazlik-emir-ozet');
+    if (ozet) {
+        ozet.innerHTML = `<div class="font-bold text-[10px] uppercase text-indigo-700">Giriş Emri #${Number(emir.id)} • ${escapeHtml(emir.tarih)}</div>
+            <div class="font-bold text-slate-800 mt-0.5">${escapeHtml(emir.urun)}</div>
+            <div class="mt-0.5">Emirdeki Adet: <strong class="text-indigo-900">${Number(emir.miktar)} ad.</strong>${u ? ` • Beden: <strong>${escapeHtml(u.beden)}</strong> • Raf: <span class="font-mono">${escapeHtml(u.raf_konumu)}</span>` : ''}</div>`;
+    }
+
+    const bedenSel = document.getElementById('uyusmazlik-gelen-beden');
+    if (bedenSel) {
+        const varyantlar = u ? APP_STATE.urunler.filter(x => getBaseUrunKodu(x) === getBaseUrunKodu(u) && x.id !== u.id) : [];
+        bedenSel.innerHTML = '<option value="">-- Gelen Bedeni Seçiniz --</option>' +
+            varyantlar.map(x => `<option value="${escapeHtml(x.beden)}">${escapeHtml(x.beden)}</option>`).join('') +
+            '<option value="DIGER">Listede Yok / Diğer</option>';
+    }
+
+    onUyusmazlikTurDegisti();
+    document.getElementById('modal-giris-uyusmazlik')?.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function closeGirisUyusmazlikModal() {
+    document.getElementById('modal-giris-uyusmazlik')?.classList.add('hidden');
+}
+
+function onUyusmazlikTurDegisti() {
+    const tur = document.getElementById('uyusmazlik-tur')?.value;
+    document.getElementById('uyusmazlik-gelen-beden-box')?.classList.toggle('hidden', tur !== 'YANLIS_BEDEN');
+    guncelleUyusmazlikFarkBilgi();
+}
+
+function guncelleUyusmazlikFarkBilgi() {
+    const el = document.getElementById('uyusmazlik-fark-bilgi');
+    if (!el) return;
+    const emir = APP_STATE.onayTalepleri.find(t => t.id === Number(document.getElementById('uyusmazlik-emir-id')?.value));
+    const raw = document.getElementById('uyusmazlik-gelen-adet')?.value;
+    if (!emir || raw === '' || raw == null) { el.innerHTML = ''; return; }
+    const fark = Number(raw) - Number(emir.miktar);
+    el.innerHTML = fark === 0
+        ? '<span class="text-slate-500">Adet emirle aynı.</span>'
+        : fark < 0
+            ? `<span class="text-rose-700">▼ ${Math.abs(fark)} adet EKSİK (Emir: ${Number(emir.miktar)} • Gelen: ${Number(raw)})</span>`
+            : `<span class="text-amber-700">▲ ${fark} adet FAZLA (Emir: ${Number(emir.miktar)} • Gelen: ${Number(raw)})</span>`;
+}
+
+document.addEventListener('input', e => {
+    if (e.target && e.target.id === 'uyusmazlik-gelen-adet') guncelleUyusmazlikFarkBilgi();
+});
+
+async function handleGirisUyusmazlikGonder(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btn-uyusmazlik-gonder');
+    if (btn && btn.disabled) return;
+
+    const emirId = Number(document.getElementById('uyusmazlik-emir-id')?.value);
+    const emir = APP_STATE.onayTalepleri.find(t => t.id === emirId);
+    const tur = document.getElementById('uyusmazlik-tur')?.value || '';
+    const gelenRaw = (document.getElementById('uyusmazlik-gelen-adet')?.value || '').trim();
+    const gelenBeden = (document.getElementById('uyusmazlik-gelen-beden')?.value || '').trim();
+    const aciklama = (document.getElementById('uyusmazlik-aciklama')?.value || '').trim();
+    const gelenAdet = Number(gelenRaw);
+
+    if (!emir) return showToast('Giriş emri bulunamadı.', 'error');
+    if (gelenRaw === '' || !Number.isInteger(gelenAdet) || gelenAdet < 0) return showToast('HATA: Fiilen gelen adedi (0 veya daha büyük tam sayı) giriniz.', 'error');
+    if (tur === 'EKSIK' && gelenAdet >= emir.miktar) return showToast(`HATA: Eksik adet için gelen adet ${emir.miktar} adetten az olmalı.`, 'error');
+    if (tur === 'FAZLA' && gelenAdet <= emir.miktar) return showToast(`HATA: Fazla adet için gelen adet ${emir.miktar} adetten fazla olmalı.`, 'error');
+    if (tur === 'YANLIS_BEDEN' && !gelenBeden) return showToast('HATA: Gelen bedeni seçiniz.', 'error');
+    if (aciklama.length < 3) return showToast('HATA: Tutanak açıklaması zorunludur.', 'error');
+
+    if (btn) btn.disabled = true;
+    try {
+        await apiFetch('/api/talepler', {
+            method: 'POST',
+            body: { action: 'giris_uyusmazlik_bildir', emirId, tur, gelenAdet, gelenBeden: tur === 'YANLIS_BEDEN' ? gelenBeden : '', aciklama }
+        });
+        closeGirisUyusmazlikModal();
+        await syncFromServer(true);
+        showToast('Sevkiyat uyuşmazlık tutanağı yöneticiye iletildi.', 'warning');
+    } catch (err) {
+        showToast(`Tutanak Hatası: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function cozUyusmazlikTutanagi(id, cozum) {
+    const t = APP_STATE.onayTalepleri.find(x => x.id === Number(id));
+    const p = t ? parseUyusmazlikTutanak(t) : null;
+    const mesajlar = {
+        emri_guncelle: `Giriş emri gelen adede göre güncellensin mi?\n\nEmir #${p?.emirId}: ${p?.beklenen} ad. → ${t?.miktar} ad.\nStok giriş personeli gelen adedi girdiğinde emir otomatik tamamlanır.`,
+        emri_iptal: `Bağlı giriş emri (#${p?.emirId}) İPTAL edilsin mi?\n\nÜrün iade/ret edilecekse bu seçeneği kullanın.`,
+        kapat: 'Tutanak "Bilgi Alındı" olarak kapatılsın mı? (Emirde değişiklik yapılmaz)'
+    };
+    if (!confirm(mesajlar[cozum] || 'Emin misiniz?')) return;
+    try {
+        await apiFetch('/api/talepler', { method: 'PATCH', body: { id: Number(id), action: 'uyusmazlik_coz', cozum } });
+        await syncFromServer(true);
+        showToast('Uyuşmazlık tutanağı karara bağlandı.', 'success');
+    } catch (err) {
+        showToast(`Tutanak Hatası: ${err.message}`, 'error');
+    }
 }
 
 async function iptalGirisEmri(id) {
@@ -3615,6 +3775,38 @@ function renderOnayTalepleri() {
             container.innerHTML = '<p class="text-xs text-slate-400 italic py-3 text-center">Bekleyen mağaza sevkiyat veya fabrika iade onayı bulunmuyor.</p>';
         } else {
             container.innerHTML = bekleyenler.map(t => {
+                if (t.tip === 'GIRIS_UYUSMAZLIK') {
+                    const p = parseUyusmazlikTutanak(t);
+                    const u = findUrunFromTalep(t);
+                    const baseKod = u ? getBaseUrunKodu(u) : '';
+                    const emir = p.emirId ? APP_STATE.onayTalepleri.find(x => x.id === p.emirId) : null;
+                    const emirAktif = !!emir && (emir.durum === 'ONAYLANDI' || emir.durum === 'ILETILDI');
+                    const fark = p.beklenen !== null ? Number(t.miktar) - p.beklenen : 0;
+                    const farkTxt = fark < 0 ? `▼ ${Math.abs(fark)} ad. eksik` : (fark > 0 ? `▲ ${fark} ad. fazla` : 'adet aynı');
+                    const guncellenebilir = emirAktif && Number(t.miktar) > 0 && fark !== 0;
+                    return `
+                    <div class="p-3 rounded-xl border-2 border-rose-300 bg-rose-50/70 flex flex-col gap-2 transition">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-700 text-white">📝 Sevkiyat Uyuşmazlık Tutanağı</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white text-rose-800 border border-rose-200">${escapeHtml(p.tur || 'Uyuşmazlık')}</span>
+                            <span class="text-[10px] text-slate-500 font-mono">Emir #${Number(p.emirId) || '-'} • ${escapeHtml(t.tarih)}</span>
+                            ${!emirAktif ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-600">Emir artık aktif değil</span>' : ''}
+                        </div>
+                        <h5 class="font-bold text-xs text-slate-800">${escapeHtml(t.urun)}</h5>
+                        <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+                            <div class="p-1.5 rounded-lg bg-white border border-slate-200">Emirdeki: <strong>${p.beklenen ?? '-'} ad.</strong>${p.beklenenBeden ? ` (${escapeHtml(p.beklenenBeden)})` : ''}</div>
+                            <div class="p-1.5 rounded-lg bg-white border border-rose-200">Gelen: <strong class="text-rose-700">${Number(t.miktar)} ad.</strong>${p.gelenBeden ? ` (${escapeHtml(p.gelenBeden)})` : ''}</div>
+                            <div class="p-1.5 rounded-lg bg-white border border-slate-200 font-bold ${fark < 0 ? 'text-rose-700' : (fark > 0 ? 'text-amber-700' : 'text-slate-500')}">${farkTxt}</div>
+                        </div>
+                        <p class="text-[11px] text-slate-700 break-words">📝 ${escapeHtml(p.not)} <span class="text-slate-400">— 👤 ${escapeHtml(p.acan || '-')}</span></p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${guncellenebilir ? `<button onclick="cozUyusmazlikTutanagi(${t.id}, 'emri_guncelle')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">✔ Emri ${Number(t.miktar)} Adede Güncelle</button>` : ''}
+                            ${fark < 0 && baseKod ? `<button onclick="tetikleSiparis('${escapeJsAttr(baseKod)}', ${u.id})" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Eksik İçin Tedarik İste</button>` : ''}
+                            ${emirAktif ? `<button onclick="cozUyusmazlikTutanagi(${t.id}, 'emri_iptal')" class="bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold">✖ Emri İptal Et</button>` : ''}
+                            <button onclick="cozUyusmazlikTutanagi(${t.id}, 'kapat')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg font-semibold">Bilgi Alındı / Kapat</button>
+                        </div>
+                    </div>`;
+                }
                 if (t.tip === 'TEDARIK_TALEBI') {
                     const u = findUrunFromTalep(t);
                     const baseKod = u ? getBaseUrunKodu(u) : '';
@@ -3665,10 +3857,16 @@ function renderOnayTalepleri() {
         const kartlar = gecmis.map(t => {
             let badgeClass = 'bg-slate-100 text-slate-700';
             let durumText = t.durum;
-            if (t.tip === 'FABRIKA_TALEBI') {
+            if (t.tip === 'GIRIS_UYUSMAZLIK') {
+                badgeClass = 'bg-rose-700 text-white shadow-sm';
+                durumText = '📝 UYUŞMAZLIK TUTANAĞI • KARARA BAĞLANDI';
+            } else if (t.tip === 'FABRIKA_TALEBI') {
                 if (t.durum === 'TAMAMLANDI') {
                     badgeClass = 'bg-emerald-600 text-white shadow-sm';
                     durumText = '✔ GİRİŞ TAMAMLANDI';
+                } else if (t.durum === 'REDDEDILDI') {
+                    badgeClass = 'bg-rose-100 text-rose-700';
+                    durumText = '✖ GİRİŞ EMRİ İPTAL EDİLDİ';
                 } else {
                     badgeClass = 'bg-indigo-100 text-indigo-800';
                     durumText = 'ONAYLANDI • GİRİŞ BEKLİYOR';

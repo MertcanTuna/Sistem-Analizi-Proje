@@ -7,9 +7,19 @@ const {
     readJsonBody,
     requireAuth,
     canCikis,
+    canGiris,
     canManageOnay,
     handleApiError
 } = require('./_lib/security');
+
+const UYUSMAZLIK_TURLERI = {
+    EKSIK: 'Eksik Adet',
+    FAZLA: 'Fazla Adet',
+    YANLIS_BEDEN: 'Yanlış Beden',
+    YANLIS_URUN: 'Yanlış Ürün / Renk',
+    HASARLI: 'Hasarlı / Defolu Ürün',
+    DIGER: 'Diğer Uyuşmazlık'
+};
 const {
     getBaseUrunKodu,
     formatUrunAdiWithBeden,
@@ -182,6 +192,85 @@ module.exports = async function handler(req, res) {
                 });
             }
 
+            // STOK GİRİŞ: SEVKİYAT UYUŞMAZLIK TUTANAĞI (Gelen mal, yöneticinin giriş emriyle uyuşmuyor)
+            if (action === 'giris_uyusmazlik_bildir') {
+                if (!canGiris(user)) {
+                    return sendJson(res, 403, { error: 'Yetki hatası: Sevkiyat uyuşmazlık tutanağı gönderme yetkiniz yok.' });
+                }
+
+                const emirId = parsePositiveInt(body.emirId, { min: 1 });
+                if (emirId === null) return sendJson(res, 400, { error: 'Geçersiz giriş emri ID.' });
+
+                const tur = String(body.tur || '').trim().toUpperCase();
+                const turEtiket = UYUSMAZLIK_TURLERI[tur];
+                if (!turEtiket) return sendJson(res, 400, { error: 'Geçersiz uyuşmazlık türü.' });
+
+                const gelenAdet = parsePositiveInt(body.gelenAdet, { min: 0, max: 100000 });
+                if (gelenAdet === null) {
+                    return sendJson(res, 400, { error: 'Gelen adet 0 veya daha büyük bir tam sayı olmalıdır.' });
+                }
+
+                const aciklama = sanitizeText(body.aciklama, 300).replace(/\|/g, '/').replace(/\s+/g, ' ');
+                if (aciklama.length < 3) {
+                    return sendJson(res, 400, { error: 'Tutanak açıklaması zorunludur (en az 3 karakter).' });
+                }
+
+                const [emirler, urunler] = await Promise.all([
+                    sbSelect('onay_talepleri', `select=*&id=${pgEq(emirId)}&tip=${pgEq('FABRIKA_TALEBI')}`),
+                    sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden')
+                ]);
+                const emir = Array.isArray(emirler) && emirler[0] ? emirler[0] : null;
+                if (!emir || (emir.durum !== 'ONAYLANDI' && emir.durum !== 'ILETILDI')) {
+                    return sendJson(res, 404, { error: 'Bekleyen (aktif) giriş emri bulunamadı.' });
+                }
+
+                const beklenenAdet = Number(emir.miktar) || 0;
+                const emirUrunu = findUrunFromTalep(emir, urunler);
+                const beklenenBeden = emirUrunu ? String(emirUrunu.beden || '').trim() : '';
+
+                if (tur === 'EKSIK' && gelenAdet >= beklenenAdet) {
+                    return sendJson(res, 400, { error: `Eksik adet bildirimi için gelen adet, emirdeki ${beklenenAdet} adetten az olmalıdır.` });
+                }
+                if (tur === 'FAZLA' && gelenAdet <= beklenenAdet) {
+                    return sendJson(res, 400, { error: `Fazla adet bildirimi için gelen adet, emirdeki ${beklenenAdet} adetten fazla olmalıdır.` });
+                }
+
+                let gelenBeden = sanitizeText(body.gelenBeden, 20).replace(/[|()]/g, '').toUpperCase();
+                if (tur === 'YANLIS_BEDEN') {
+                    if (!gelenBeden) return sendJson(res, 400, { error: 'Yanlış beden bildirimi için gelen bedeni seçiniz.' });
+                    if (beklenenBeden && gelenBeden === beklenenBeden.toUpperCase()) {
+                        return sendJson(res, 400, { error: 'Gelen beden, emirdeki bedenle aynı olamaz.' });
+                    }
+                } else if (gelenBeden && beklenenBeden && gelenBeden === beklenenBeden.toUpperCase()) {
+                    gelenBeden = '';
+                }
+
+                const acikTutanaklar = await sbSelect(
+                    'onay_talepleri',
+                    `select=id,baslik&tip=${pgEq('GIRIS_UYUSMAZLIK')}&durum=${pgEq('BEKLEMEDE')}&order=created_at.desc&limit=100`
+                );
+                if ((acikTutanaklar || []).some(t => String(t.baslik || '').includes(`Emir #${emirId} •`))) {
+                    return sendJson(res, 409, { error: 'Bu giriş emri için yöneticide bekleyen bir uyuşmazlık tutanağı zaten var.' });
+                }
+
+                const baslik = sanitizeText(
+                    `Sevkiyat Uyuşmazlık Tutanağı (${user.ad}): Emir #${emirId} • ${turEtiket} • ` +
+                    `Beklenen: ${beklenenAdet} ad.${beklenenBeden ? ` (${beklenenBeden})` : ''} • ` +
+                    `Gelen: ${gelenAdet} ad.${gelenBeden ? ` (${gelenBeden})` : ''} • Not: ${aciklama}`,
+                    600
+                );
+
+                const rows = await sbInsert(
+                    'onay_talepleri',
+                    [{ tip: 'GIRIS_UYUSMAZLIK', baslik, urun: emir.urun, miktar: gelenAdet, durum: 'BEKLEMEDE' }],
+                    { returning: true }
+                );
+                return sendJson(res, 201, {
+                    ok: true,
+                    tutanak: Array.isArray(rows) && rows[0] ? rows[0] : { tip: 'GIRIS_UYUSMAZLIK', baslik, urun: emir.urun, miktar: gelenAdet }
+                });
+            }
+
             return sendJson(res, 400, { error: 'Geçersiz talep işlemi.' });
         }
 
@@ -215,6 +304,75 @@ module.exports = async function handler(req, res) {
                     return sendJson(res, 404, { error: 'Giriş emri zaten işleme alınmış.' });
                 }
                 return sendJson(res, 200, { ok: true, talep: iptal[0] });
+            }
+            if (action === 'uyusmazlik_coz') {
+                // Yönetici, stok giriş personelinin gönderdiği sevkiyat uyuşmazlık tutanağını karara bağlar
+                const cozum = String(body.cozum || '').trim().toLowerCase();
+                if (!['emri_guncelle', 'emri_iptal', 'kapat'].includes(cozum)) {
+                    return sendJson(res, 400, { error: 'Geçersiz tutanak çözüm türü.' });
+                }
+
+                const tutanaklar = await sbSelect(
+                    'onay_talepleri',
+                    `select=*&id=${pgEq(id)}&tip=${pgEq('GIRIS_UYUSMAZLIK')}&durum=${pgEq('BEKLEMEDE')}`
+                );
+                const tutanak = Array.isArray(tutanaklar) ? tutanaklar[0] : null;
+                if (!tutanak) return sendJson(res, 404, { error: 'Bekleyen uyuşmazlık tutanağı bulunamadı veya zaten karara bağlanmış.' });
+
+                const m = String(tutanak.baslik || '').match(/Emir #(\d+) •/);
+                const emirId = m ? Number(m[1]) : null;
+                const nowIso = new Date().toISOString();
+                let kararEki = '';
+
+                if (cozum === 'emri_guncelle' || cozum === 'emri_iptal') {
+                    const emirler = emirId
+                        ? await sbSelect('onay_talepleri', `select=*&id=${pgEq(emirId)}&tip=${pgEq('FABRIKA_TALEBI')}`)
+                        : [];
+                    const emir = Array.isArray(emirler) ? emirler[0] : null;
+                    if (!emir || (emir.durum !== 'ONAYLANDI' && emir.durum !== 'ILETILDI')) {
+                        return sendJson(res, 409, { error: 'Tutanağın bağlı olduğu giriş emri artık aktif değil. Tutanağı "Bilgi Alındı" ile kapatabilirsiniz.' });
+                    }
+
+                    if (cozum === 'emri_guncelle') {
+                        const yeniMiktar = Number(tutanak.miktar) || 0;
+                        if (yeniMiktar < 1) {
+                            return sendJson(res, 400, { error: 'Gelen adet 0 olduğu için emir güncellenemez; emri iptal edebilirsiniz.' });
+                        }
+                        const eskiMiktar = Number(emir.miktar) || 0;
+                        const upd = await sbUpdate(
+                            'onay_talepleri',
+                            `id=${pgEq(emir.id)}&durum=in.(ONAYLANDI,ILETILDI)`,
+                            { miktar: yeniMiktar },
+                            { returning: true }
+                        );
+                        if (!Array.isArray(upd) || upd.length === 0) {
+                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.' });
+                        }
+                        kararEki = `Emir ${eskiMiktar}→${yeniMiktar} Ad. Güncelledi: ${user.ad}`;
+                    } else {
+                        const iptalBaslik = sanitizeText(`${String(emir.baslik || '')} | İptal Eden (Tutanak #${id}): ${user.ad}`, 400);
+                        const upd = await sbUpdate(
+                            'onay_talepleri',
+                            `id=${pgEq(emir.id)}&durum=in.(ONAYLANDI,ILETILDI)`,
+                            { durum: 'REDDEDILDI', baslik: iptalBaslik, islem_tarihi: nowIso },
+                            { returning: true }
+                        );
+                        if (!Array.isArray(upd) || upd.length === 0) {
+                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.' });
+                        }
+                        kararEki = `Emri İptal Etti: ${user.ad}`;
+                    }
+                } else {
+                    kararEki = `Bilgi Alındı / Kapatan: ${user.ad}`;
+                }
+
+                const kapandi = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(id)}&durum=${pgEq('BEKLEMEDE')}`,
+                    { durum: 'TAMAMLANDI', baslik: sanitizeText(`${String(tutanak.baslik || '')} | ${kararEki}`, 700), islem_tarihi: nowIso },
+                    { returning: true }
+                );
+                return sendJson(res, 200, { ok: true, cozum, tutanak: Array.isArray(kapandi) ? kapandi[0] : null });
             }
             if (action !== 'onayla' && action !== 'reddet') {
                 return sendJson(res, 400, { error: 'Geçersiz onay işlemi.' });

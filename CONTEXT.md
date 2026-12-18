@@ -30,6 +30,7 @@
 2. **Stok Giriş Personeli (`giris` / `1234`):**
    - Mal Kabul (Peron-A): Zorunlu tedarikçi/kaynak girişi, sabit raf ataması, mükerrer kaydı önleyen buton kilidi.
    - Mal Kabul Geçmişi: Anlık arama (ürün, kod, tedarikçi), tarih ve depo/blok filtreleri, `GG.AA.YYYY SS:DD` zaman damgası.
+   - **Sevkiyat Uyuşmazlık Tutanağı (Kötü Durum Senaryosu):** Bekleyen her fabrika tedarik / giriş emri kartında **"⚠️ Uyuşmazlık Bildir"** butonu bulunur. Gelen sevkiyat emirle uyuşmuyorsa (Eksik Adet, Fazla Adet, Yanlış Beden, Yanlış Ürün/Renk, Hasarlı/Defolu, Diğer) personel fiilen gelen adet, (gerekirse) gelen beden ve açıklama ile tutanak gönderir. Kayıt `onay_talepleri` tablosuna `tip='GIRIS_UYUSMAZLIK'`, `durum='BEKLEMEDE'`, `miktar=gelen adet` olarak yazılır; aynı emir için ikinci açık tutanak engellenir. Yönetici Onay Masasında tutanağı **Emri Gelen Adede Güncelle**, **Eksik İçin Tedarik İste**, **Emri İptal Et** veya **Bilgi Alındı / Kapat** ile karara bağlar (tutanak `TAMAMLANDI` olur, karar ve kararı veren başlığa işlenir; emir güncellendiğinde personel gelen adedi girince emir otomatik tamamlanır).
 3. **Stok Kontrol Personeli (`kontrol` / `1234`):**
    - Raflar Arası Transfer: Çakışma kontrolü (hedef rafta başka ürün varsa kullanıcıya onay sorar), geçmiş transfer logları.
    - Fiziki Sayım & Fark Düzeltme: Sistem stoğu ile sayım farkı tespiti, gerekçe ve personel bilgisiyle zaman damgalı log.

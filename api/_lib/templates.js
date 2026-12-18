@@ -97,7 +97,7 @@ const VIEW_GIRIS = `
                                 Bekleyen Fabrika Tedarik / Mal Kabul Görevleri
                                 <span id="giris-bekleyen-rozet" class="ml-1 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
-                            <span class="text-[11px] text-indigo-700">Fabrikadan istenen tedarikler anında onaylanır; ilgili ürün ve adedin Mal Kabul girişi yapıldığında görev otomatik "Giriş Tamamlandı" olur</span>
+                            <span class="text-[11px] text-indigo-700">Fabrikadan istenen tedarikler anında onaylanır; ilgili ürün ve adedin Mal Kabul girişi yapıldığında görev otomatik "Giriş Tamamlandı" olur. Gelen sevkiyat emirle uyuşmuyorsa (adet, beden, ürün, hasar) kart üzerindeki <strong>"⚠️ Uyuşmazlık Bildir"</strong> ile yöneticiye tutanak gönderin.</span>
                         </div>
                         <div id="giris-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
                     </div>
@@ -1515,6 +1515,57 @@ const MODAL_TEDARIK = `
     </div>
 `;
 
+const MODAL_GIRIS_UYUSMAZLIK = `
+    <div id="modal-giris-uyusmazlik" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 md:p-6 shadow-2xl space-y-3 border-2 border-rose-300 max-h-[90vh] overflow-y-auto terminal-scroll">
+            <div class="flex items-center justify-between border-b pb-2.5">
+                <h4 class="font-bold text-sm text-rose-800 flex items-center gap-2">
+                    <i data-lucide="file-warning" class="w-4 h-4 text-rose-600"></i>
+                    Sevkiyat Uyuşmazlık Tutanağı (Yöneticiye Bildir)
+                </h4>
+                <button type="button" onclick="closeGirisUyusmazlikModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div id="uyusmazlik-emir-ozet" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900"></div>
+            <form id="form-giris-uyusmazlik" onsubmit="handleGirisUyusmazlikGonder(event)" novalidate class="space-y-3 text-xs">
+                <input type="hidden" id="uyusmazlik-emir-id" value="">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Uyuşmazlık Türü <span class="text-rose-500">*</span></label>
+                    <select id="uyusmazlik-tur" onchange="onUyusmazlikTurDegisti()" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500">
+                        <option value="EKSIK">Eksik Adet (Emirden az ürün geldi)</option>
+                        <option value="FAZLA">Fazla Adet (Emirden çok ürün geldi)</option>
+                        <option value="YANLIS_BEDEN">Yanlış Beden Geldi</option>
+                        <option value="YANLIS_URUN">Yanlış Ürün / Renk Geldi</option>
+                        <option value="HASARLI">Hasarlı / Defolu Ürün Geldi</option>
+                        <option value="DIGER">Diğer</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Fiilen Gelen Adet <span class="text-rose-500">*</span></label>
+                        <input type="number" id="uyusmazlik-gelen-adet" min="0" step="1" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500 font-bold">
+                    </div>
+                    <div id="uyusmazlik-gelen-beden-box" class="hidden">
+                        <label class="block font-semibold text-slate-700 mb-1">Gelen Beden <span class="text-rose-500">*</span></label>
+                        <select id="uyusmazlik-gelen-beden" class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500 font-bold"></select>
+                    </div>
+                </div>
+                <div id="uyusmazlik-fark-bilgi" class="text-[11px] font-bold"></div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Tutanak Açıklaması <span class="text-rose-500">*</span></label>
+                    <textarea id="uyusmazlik-aciklama" rows="3" maxlength="300" placeholder="Örn: İrsaliyede 20 adet yazıyor, kolide 14 adet çıktı. Koli bandı açılmış." class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-rose-500 resize-y"></textarea>
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                    Tutanak yöneticinin <strong>Onay Masasına</strong> düşer. Yönetici emri gelen adede göre güncelleyebilir, iptal edebilir veya eksik için yeniden tedarik isteyebilir. Uyuşmayan ürünü karar gelene kadar stoğa almayınız.
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeGirisUyusmazlikModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl transition">İptal</button>
+                    <button type="submit" id="btn-uyusmazlik-gonder" class="w-2/3 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition shadow">Tutanağı Yöneticiye Gönder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+`;
+
 const MODAL_RAF_YERLESTIR = `
     <div id="modal-raf-yerlestir" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[62] flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl max-w-lg w-full p-5 md:p-6 shadow-2xl space-y-3 border-2 border-orange-300 max-h-[90vh] overflow-y-auto terminal-scroll">
@@ -1809,7 +1860,10 @@ function buildAppShellForUser(user) {
     if (canDeleteUrun(user)) parts.push(MODAL_URUN_SIL);
     if (canDeleteRaf(user)) parts.push(MODAL_RAF_SIL);
     if (canGiris(user) || canKontrol(user) || canCikis(user)) parts.push(MODAL_BEDEN_SECIM);
-    if (canGiris(user)) parts.push(MODAL_MAGAZA_DEFOLU);
+    if (canGiris(user)) {
+        parts.push(MODAL_MAGAZA_DEFOLU);
+        parts.push(MODAL_GIRIS_UYUSMAZLIK);
+    }
     if (canCikis(user)) parts.push(MODAL_KARANTINA_CIKIS_SECIM);
     if (canManagePersonel(user)) {
         parts.push(MODAL_PERSONEL);
