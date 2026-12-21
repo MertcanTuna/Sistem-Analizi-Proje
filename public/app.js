@@ -888,6 +888,48 @@ let aktifGirisTab = 'normal';
 let aktifCikisTab = 'normal';
 let isSyncing = false;
 let syncTimerHandle = null;
+let ilkVeriDurumu = 'yukleniyor'; // 'yukleniyor' | 'hazir' | 'hata'
+
+function getTableLoadingRowHtml(colspan) {
+    return `<tr><td colspan="${colspan}" class="p-6 text-center text-xs text-slate-400 italic">Yükleniyor…</td></tr>`;
+}
+
+function getTableErrorRowHtml(colspan) {
+    return `<tr><td colspan="${colspan}" class="p-6 text-center">
+        <div class="inline-flex flex-col sm:flex-row items-center gap-2.5 text-rose-700 bg-rose-50 border border-rose-200 px-4 py-3 rounded-xl text-xs">
+            <span class="font-semibold">Veriler alınamadı. İnternet bağlantınızı kontrol edin.</span>
+            <button type="button" onclick="retryInitialSync()" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">Tekrar Dene</button>
+        </div>
+    </td></tr>`;
+}
+
+function getBlockLoadingHtml(extraClass = '') {
+    return `<div class="${extraClass ? `${extraClass} ` : ''}p-4 text-center text-xs text-slate-400 italic bg-slate-50/80 rounded-xl border border-slate-200/70">Yükleniyor…</div>`;
+}
+
+function getBlockErrorHtml(extraClass = '') {
+    return `<div class="${extraClass ? `${extraClass} ` : ''}p-4 text-center bg-rose-50 border border-rose-200 rounded-xl">
+        <div class="inline-flex flex-col sm:flex-row items-center gap-2.5 text-rose-700 text-xs">
+            <span class="font-semibold">Veriler alınamadı. İnternet bağlantınızı kontrol edin.</span>
+            <button type="button" onclick="retryInitialSync()" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">Tekrar Dene</button>
+        </div>
+    </div>`;
+}
+
+function updateInitialSyncBanner() {
+    const banner = document.getElementById('initial-sync-error-banner');
+    if (!banner) return;
+    banner.classList.toggle('hidden', ilkVeriDurumu !== 'hata');
+}
+
+function retryInitialSync() {
+    if (!currentUser || isSyncing) return;
+    if (ilkVeriDurumu !== 'hazir') {
+        ilkVeriDurumu = 'yukleniyor';
+        refreshAllUI(true);
+    }
+    syncFromServer(true);
+}
 
 let girisSepeti = [];
 let cikisSepeti = [];
@@ -1173,6 +1215,7 @@ async function syncFromServer(forceRender = false) {
             }));
 
         if (currentUser) {
+            ilkVeriDurumu = 'hazir';
             refreshAllUI(!forceRender ? true : true);
             renderOfflineQueueUI();
         }
@@ -1181,6 +1224,10 @@ async function syncFromServer(forceRender = false) {
             setConnectionStatus(false);
         } else if (e.status !== 401) {
             console.warn('Canlı senkronizasyon hatası:', e.message || e);
+        }
+        if (currentUser && e.status !== 401 && ilkVeriDurumu !== 'hazir') {
+            ilkVeriDurumu = 'hata';
+            refreshAllUI(true);
         }
     } finally {
         isSyncing = false;
@@ -1276,6 +1323,7 @@ function clearProtectedSessionUI() {
     currentUser = null;
     currentAllowedViews = [];
     currentActiveView = null;
+    ilkVeriDurumu = 'yukleniyor';
     APP_STATE = createEmptyState();
     girisSepeti = [];
     cikisSepeti = [];
@@ -1359,6 +1407,7 @@ async function loadProtectedShellAndStart(user) {
     }
     currentUser = shell.user || user;
     currentAllowedViews = Array.isArray(shell.allowedViews) ? shell.allowedViews : ['giris'];
+    ilkVeriDurumu = 'yukleniyor';
     startAppWithUser(currentUser);
     await syncFromServer(true);
     startAuthenticatedPolling();
@@ -1521,6 +1570,24 @@ function buildNavigation(user) {
 }
 
 function updateNavBadges() {
+    const badgeIds = [
+        'nav-badge-giris',
+        'nav-badge-cikis',
+        'nav-badge-kontrol',
+        'nav-badge-yonetici',
+        'giris-karantina-tab-rozet',
+        'cikis-karantina-tab-rozet'
+    ];
+    const jumpBadge = document.getElementById('normal-kat-karantina-jump-badge');
+
+    if (ilkVeriDurumu !== 'hazir') {
+        badgeIds.forEach(id => {
+            document.getElementById(id)?.classList.add('hidden');
+        });
+        if (jumpBadge) jumpBadge.classList.add('hidden');
+        return;
+    }
+
     const fabrikaGirisBekleyen = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI')).length;
     const magazaDefoluBekleyen = (APP_STATE.karantinaBildirimleri || []).filter(b => b.durum === 'BEKLEMEDE').length;
     const girisBekleyen = fabrikaGirisBekleyen + magazaDefoluBekleyen;
@@ -1549,8 +1616,10 @@ function updateNavBadges() {
             el.classList.add('hidden');
         }
     });
-    const jumpBadge = document.getElementById('normal-kat-karantina-jump-badge');
-    if (jumpBadge) jumpBadge.textContent = aktifKarantinaAdet;
+    if (jumpBadge) {
+        jumpBadge.textContent = aktifKarantinaAdet;
+        jumpBadge.classList.remove('hidden');
+    }
 }
 
 function setActiveView(viewId) {
@@ -1575,6 +1644,7 @@ function setActiveView(viewId) {
 }
 
 function refreshAllUI(preserveSelections = false) {
+    updateInitialSyncBanner();
     renderDropdowns(preserveSelections);
     renderKarantinaCikisDropdown(preserveSelections);
     renderRafSeciciler(preserveSelections);
@@ -2787,6 +2857,14 @@ function renderBekleyenGirisler() {
     const rozetEl = document.getElementById('giris-bekleyen-rozet');
     if (!listEl) return;
 
+    if (ilkVeriDurumu !== 'hazir') {
+        if (rozetEl) rozetEl.classList.add('hidden');
+        listEl.innerHTML = ilkVeriDurumu === 'hata'
+            ? getBlockErrorHtml('col-span-full')
+            : getBlockLoadingHtml('col-span-full');
+        return;
+    }
+
     const tumEmirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI' && !isLegacyOrOrphanTalepClient(t));
     const bekleyen = tumEmirler.filter(t => t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI');
     const biten = tumEmirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
@@ -3088,6 +3166,15 @@ function renderGirisHareketleri() {
     const el = document.getElementById('giris-hareket-tablo');
     if (!el) return;
 
+    const topEl = document.getElementById('bugun-giris-toplam');
+    if (ilkVeriDurumu !== 'hazir') {
+        if (topEl) topEl.textContent = ilkVeriDurumu === 'hata' ? '—' : '…';
+        el.innerHTML = ilkVeriDurumu === 'hata'
+            ? getBlockErrorHtml()
+            : getBlockLoadingHtml();
+        return;
+    }
+
     const arama = (document.getElementById('giris-log-arama')?.value || '').trim().toLowerCase();
     const tarihF = (document.getElementById('giris-log-tarih')?.value || '').trim().toLowerCase();
     const depoF = (document.getElementById('giris-log-depo')?.value || '').trim().toUpperCase();
@@ -3105,7 +3192,6 @@ function renderGirisHareketleri() {
         return matchArama && matchTarih && matchDepo;
     });
 
-    const topEl = document.getElementById('bugun-giris-toplam');
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
@@ -3293,6 +3379,13 @@ function renderBostaUrunler() {
     const listEl = document.getElementById('bosta-urunler-listesi');
     const rozetEl = document.getElementById('bosta-urun-rozet');
     const tabRozet = document.getElementById('kontrol-bosta-tab-rozet');
+
+    if (ilkVeriDurumu !== 'hazir') {
+        if (tabRozet) tabRozet.classList.add('hidden');
+        if (panel) panel.classList.add('hidden');
+        if (listEl) listEl.innerHTML = '';
+        return;
+    }
 
     const bosta = APP_STATE.urunler.filter(u => u.raf_konumu === 'BOŞTA');
     const gruplar = getBostaUrunGruplari();
@@ -3903,6 +3996,10 @@ async function handleSayimDuzeltme(e) {
 function renderTransferHareketleri() {
     const el = document.getElementById('transfer-log-tablo');
     if (!el) return;
+    if (ilkVeriDurumu !== 'hazir') {
+        el.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(5) : getTableLoadingRowHtml(5);
+        return;
+    }
     const list = APP_STATE.transferHareketleri || [];
     if (list.length === 0) {
         el.innerHTML = '<tr><td colspan="5" class="p-3 text-center text-slate-400">Henüz transfer hareketi yok</td></tr>';
@@ -3922,6 +4019,10 @@ function renderTransferHareketleri() {
 function renderSayimHareketleri() {
     const el = document.getElementById('sayim-log-tablo');
     if (!el) return;
+    if (ilkVeriDurumu !== 'hazir') {
+        el.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(6) : getTableLoadingRowHtml(6);
+        return;
+    }
     el.innerHTML = APP_STATE.sayimHareketleri.map(s =>
         `<tr class="hover:bg-slate-50">` +
         `<td class="p-2 font-mono text-[11px] text-slate-500">${escapeHtml(s.tarih)}</td>` +
@@ -3945,6 +4046,23 @@ function onRafSadeceBostaChk() {
 
 function renderRafHaritasi(filtre = '') {
     const el = document.getElementById('raf-kartlari-grid');
+    const topEl = document.getElementById('raf-ozet-toplam');
+    const bosEl = document.getElementById('raf-ozet-bos');
+    const doluEl = document.getElementById('raf-ozet-dolu');
+
+    if (ilkVeriDurumu !== 'hazir') {
+        const placeholder = ilkVeriDurumu === 'hata' ? '—' : '…';
+        if (topEl) topEl.textContent = placeholder;
+        if (bosEl) bosEl.textContent = placeholder;
+        if (doluEl) doluEl.textContent = placeholder;
+        if (el) {
+            el.innerHTML = ilkVeriDurumu === 'hata'
+                ? getBlockErrorHtml('col-span-full')
+                : getBlockLoadingHtml('col-span-full');
+        }
+        return;
+    }
+
     const tumRaflar = getTumRaflar();
     const dolulukMap = getRafDolulukHaritasi();
     const bostaUrunler = APP_STATE.urunler.filter(u => u.raf_konumu === 'BOŞTA');
@@ -3952,9 +4070,6 @@ function renderRafHaritasi(filtre = '') {
     const doluRafSayisi = tumRaflar.filter(r => dolulukMap.has(r)).length;
     const bosRafSayisi = Math.max(0, tumRaflar.length - doluRafSayisi);
 
-    const topEl = document.getElementById('raf-ozet-toplam');
-    const bosEl = document.getElementById('raf-ozet-bos');
-    const doluEl = document.getElementById('raf-ozet-dolu');
     if (topEl) topEl.textContent = tumRaflar.length;
     if (bosEl) bosEl.textContent = bosRafSayisi;
     if (doluEl) doluEl.textContent = doluRafSayisi;
@@ -4156,6 +4271,10 @@ const filterRafListesi = () => renderRafHaritasi(document.getElementById('raf-fi
 function renderMinStokYonetimi() {
     const tbody = document.getElementById('min-stok-tablo-body');
     if (!tbody) return;
+    if (ilkVeriDurumu !== 'hazir') {
+        tbody.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(8) : getTableLoadingRowHtml(8);
+        return;
+    }
     if (document.activeElement && document.activeElement.id?.startsWith('kontrol-min-input-')) return;
     const q = (document.getElementById('min-stok-arama-input')?.value || '').trim().toLowerCase();
     const sadeceKritik = document.getElementById('min-stok-kritik-filtre')?.checked;
@@ -4302,6 +4421,12 @@ function renderCikisHareketleri() {
     let bugunToplam = 0;
     const el = document.getElementById('cikis-hareket-tablo');
     if (!el) return;
+    const topEl = document.getElementById('bugun-cikis-toplam');
+    if (ilkVeriDurumu !== 'hazir') {
+        if (topEl) topEl.textContent = ilkVeriDurumu === 'hata' ? '—' : '…';
+        el.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(6) : getTableLoadingRowHtml(6);
+        return;
+    }
     el.innerHTML = APP_STATE.cikisHareketleri.map(c => {
         if (isBugunTs(c.ts)) {
             bugunToplam += Number(c.miktar) || 0;
@@ -4315,7 +4440,6 @@ function renderCikisHareketleri() {
             `<td class="p-2.5 text-slate-500">${escapeHtml(c.personel)}</td>` +
             `</tr>`;
     }).join('');
-    const topEl = document.getElementById('bugun-cikis-toplam');
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 }
 
@@ -4333,6 +4457,14 @@ function renderBekleyenCikislar() {
     const listEl = document.getElementById('cikis-bekleyen-listesi');
     const rozetEl = document.getElementById('cikis-bekleyen-rozet');
     if (!listEl) return;
+
+    if (ilkVeriDurumu !== 'hazir') {
+        if (rozetEl) rozetEl.classList.add('hidden');
+        listEl.innerHTML = ilkVeriDurumu === 'hata'
+            ? getBlockErrorHtml('col-span-full')
+            : getBlockLoadingHtml('col-span-full');
+        return;
+    }
 
     const emirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE');
     const bekleyen = emirler.filter(t => t.durum === 'ONAYLANDI');
@@ -4449,14 +4581,28 @@ function getAktifTedarikIstekleriMap() {
 }
 
 function updateYoneticiKPI() {
-    const kritik = APP_STATE.urunler.filter(u => u.mevcut_stok <= u.kritik_stok);
-    const gruplar = getAnaUrunGruplari();
     const kCesit = document.getElementById('kpi-toplam-cesit');
     const kVaryantAlt = document.getElementById('kpi-toplam-varyant-alt');
     const kStok = document.getElementById('kpi-toplam-stok');
     const kKritik = document.getElementById('kpi-kritik-stok');
     const kOnay = document.getElementById('kpi-bekleyen-onay');
     const kTablo = document.getElementById('kritik-stok-tablo');
+
+    if (ilkVeriDurumu !== 'hazir') {
+        const placeholder = ilkVeriDurumu === 'hata' ? '—' : '…';
+        if (kCesit) kCesit.textContent = placeholder;
+        if (kVaryantAlt) kVaryantAlt.textContent = ilkVeriDurumu === 'hata' ? 'Veri alınamadı' : 'Yükleniyor…';
+        if (kStok) kStok.textContent = placeholder;
+        if (kKritik) kKritik.textContent = placeholder;
+        if (kOnay) kOnay.textContent = placeholder;
+        if (kTablo) {
+            kTablo.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(6) : getTableLoadingRowHtml(6);
+        }
+        return;
+    }
+
+    const kritik = APP_STATE.urunler.filter(u => u.mevcut_stok <= u.kritik_stok);
+    const gruplar = getAnaUrunGruplari();
 
     if (kCesit) kCesit.textContent = gruplar.length;
     if (kVaryantAlt) kVaryantAlt.textContent = `${gruplar.length} Ana Model / ${APP_STATE.urunler.length} Beden`;
@@ -4490,6 +4636,13 @@ function updateYoneticiKPI() {
 
 function renderOnayTalepleri() {
     const container = document.getElementById('onay-talepleri-listesi');
+    const gecmisEl = document.getElementById('onay-gecmis-listesi');
+    if (ilkVeriDurumu !== 'hazir') {
+        const html = ilkVeriDurumu === 'hata' ? getBlockErrorHtml() : getBlockLoadingHtml();
+        if (container) container.innerHTML = html;
+        if (gecmisEl) gecmisEl.innerHTML = html;
+        return;
+    }
     if (container) {
         const bekleyenler = APP_STATE.onayTalepleri.filter(t => t.durum === 'BEKLEMEDE' && t.tip !== 'FABRIKA_TALEBI');
 
@@ -4572,7 +4725,6 @@ function renderOnayTalepleri() {
         }
     }
 
-    const gecmisEl = document.getElementById('onay-gecmis-listesi');
     if (gecmisEl) {
         const gecmis = APP_STATE.onayTalepleri.filter(t => t.durum !== 'BEKLEMEDE' || t.tip === 'FABRIKA_TALEBI')
             .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
@@ -4976,6 +5128,10 @@ async function handleTedarikGonder(event) {
 function renderPersoneller() {
     const tbody = document.getElementById('personel-tablo');
     if (!tbody) return;
+    if (ilkVeriDurumu !== 'hazir') {
+        tbody.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(6) : getTableLoadingRowHtml(6);
+        return;
+    }
     tbody.innerHTML = APP_STATE.personeller.map(p => {
         const alanListesi = Array.isArray(p.alanlar) ? p.alanlar.join(', ') : (p.alanlar || '');
         const initial = (p.ad || '-').charAt(0).toUpperCase();
@@ -5373,6 +5529,12 @@ function renderDropdowns(preserve = false) {
 function renderKatalog(list = APP_STATE.urunler) {
     const tbody = document.getElementById('katalog-tablo-body');
     if (!tbody) return;
+    const allowTedarik = canCurrentUserTedarik();
+    if (ilkVeriDurumu !== 'hazir') {
+        const cols = allowTedarik ? 9 : 8;
+        tbody.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(cols) : getTableLoadingRowHtml(cols);
+        return;
+    }
     if (document.activeElement && document.activeElement.id?.startsWith('min-stok-input-')) return;
 
     let filtered = [...list].sort((a, b) => a.id - b.id);
@@ -5384,8 +5546,6 @@ function renderKatalog(list = APP_STATE.urunler) {
     if (sadeceKritik) {
         filtered = filtered.filter(u => u.mevcut_stok <= (u.kritik_stok ?? 0));
     }
-
-    const allowTedarik = canCurrentUserTedarik();
 
     if (filtered.length === 0) {
         tbody.innerHTML = `
@@ -5772,11 +5932,12 @@ function renderRafSeciciler(preserve = true) {
     const karantinaDolulukMap = getKarantinaRafDolulukHaritasi();
 
     // Toplam raf rozetlerini güncelle
+    const rafPlaceholder = ilkVeriDurumu === 'hata' ? '—' : '…';
     document.querySelectorAll('.raf-toplam-badge').forEach(el => {
-        el.textContent = tumRaflar.length;
+        el.textContent = ilkVeriDurumu === 'hazir' ? tumRaflar.length : rafPlaceholder;
     });
     document.querySelectorAll('.karantina-raf-toplam-badge').forEach(el => {
-        el.textContent = karantinaRaflari.length;
+        el.textContent = ilkVeriDurumu === 'hazir' ? karantinaRaflari.length : rafPlaceholder;
     });
 
     // Stok Giriş log depo filtresine yeni bloklar eklendiyse yansıt
@@ -6607,6 +6768,14 @@ function renderBekleyenKarantinaBildirimleri() {
     const rozetEl = document.getElementById('karantina-bekleyen-rozet');
     if (!listEl) return;
 
+    if (ilkVeriDurumu !== 'hazir') {
+        if (rozetEl) rozetEl.classList.add('hidden');
+        listEl.innerHTML = ilkVeriDurumu === 'hata'
+            ? getBlockErrorHtml('col-span-full')
+            : getBlockLoadingHtml('col-span-full');
+        return;
+    }
+
     const tumu = APP_STATE.karantinaBildirimleri || [];
     const bekleyen = tumu.filter(b => b.durum === 'BEKLEMEDE');
     const biten = tumu.filter(b => b.durum === 'TAMAMLANDI').slice(0, 3);
@@ -6904,6 +7073,15 @@ function renderKarantinaGirisHareketleri() {
     const el = document.getElementById('karantina-giris-hareket-tablo');
     if (!el) return;
 
+    const topEl = document.getElementById('bugun-karantina-giris-toplam');
+    if (ilkVeriDurumu !== 'hazir') {
+        if (topEl) topEl.textContent = ilkVeriDurumu === 'hata' ? '—' : '…';
+        el.innerHTML = ilkVeriDurumu === 'hata'
+            ? getBlockErrorHtml()
+            : getBlockLoadingHtml();
+        return;
+    }
+
     const arama = (document.getElementById('karantina-giris-log-arama')?.value || '').trim().toLocaleLowerCase('tr');
     const tarihF = (document.getElementById('karantina-giris-log-tarih')?.value || '').trim().toLocaleLowerCase('tr');
 
@@ -6921,7 +7099,6 @@ function renderKarantinaGirisHareketleri() {
         return matchArama && matchTarih;
     });
 
-    const topEl = document.getElementById('bugun-karantina-giris-toplam');
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
@@ -7234,6 +7411,13 @@ function renderKarantinaCikisHareketleri() {
     const el = document.getElementById('karantina-cikis-hareket-tablo');
     if (!el) return;
 
+    const topEl = document.getElementById('bugun-karantina-cikis-toplam');
+    if (ilkVeriDurumu !== 'hazir') {
+        if (topEl) topEl.textContent = ilkVeriDurumu === 'hata' ? '—' : '…';
+        el.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(6) : getTableLoadingRowHtml(6);
+        return;
+    }
+
     const q = (document.getElementById('karantina-cikis-log-arama')?.value || '').trim().toLocaleLowerCase('tr');
     const filtered = (APP_STATE.karantinaCikisHareketleri || []).filter(c => {
         if (isBugunTs(c.ts)) {
@@ -7243,7 +7427,6 @@ function renderKarantinaCikisHareketleri() {
         return `${c.urunKodu} ${c.urunAdi} ${c.raf} ${c.hedef} ${c.magaza} ${c.aciklama}`.toLocaleLowerCase('tr').includes(q);
     });
 
-    const topEl = document.getElementById('bugun-karantina-cikis-toplam');
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
@@ -7287,14 +7470,24 @@ function renderKarantinaKatalog() {
     const tbody = document.getElementById('karantina-katalog-tablo-body');
     if (!tbody) return;
 
+    const adetEl = document.getElementById('karantina-kat-toplam-adet');
+    const kayitEl = document.getElementById('karantina-kat-kayit-sayisi');
+    const doluRafEl = document.getElementById('karantina-kat-dolu-raf');
+
+    if (ilkVeriDurumu !== 'hazir') {
+        const placeholder = ilkVeriDurumu === 'hata' ? '—' : '…';
+        if (adetEl) adetEl.textContent = placeholder;
+        if (kayitEl) kayitEl.textContent = placeholder;
+        if (doluRafEl) doluRafEl.textContent = placeholder;
+        tbody.innerHTML = ilkVeriDurumu === 'hata' ? getTableErrorRowHtml(9) : getTableLoadingRowHtml(9);
+        return;
+    }
+
     const tumKayitlar = APP_STATE.karantinaKayitlari || [];
     const aktifKayitlar = tumKayitlar.filter(k => k.durum === 'KARANTINADA' && (Number(k.miktar) || 0) > 0);
     const toplamAktifAdet = aktifKayitlar.reduce((a, k) => a + (Number(k.miktar) || 0), 0);
     const doluKRafSayisi = new Set(aktifKayitlar.map(k => String(k.karantina_rafi || '').toUpperCase())).size;
 
-    const adetEl = document.getElementById('karantina-kat-toplam-adet');
-    const kayitEl = document.getElementById('karantina-kat-kayit-sayisi');
-    const doluRafEl = document.getElementById('karantina-kat-dolu-raf');
     if (adetEl) adetEl.textContent = toplamAktifAdet.toLocaleString('tr-TR');
     if (kayitEl) kayitEl.textContent = aktifKayitlar.length;
     if (doluRafEl) doluRafEl.textContent = doluKRafSayisi;

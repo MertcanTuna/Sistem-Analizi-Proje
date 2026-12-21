@@ -90,6 +90,25 @@ const SHELL_HEADER = `
                 </div>
                 <div id="offline-banner-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
             </div>
+
+            <!-- İlk Veri Yükleme Hatası Bildirim Çubuğu -->
+            <div id="initial-sync-error-banner" class="hidden rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-xs font-extrabold text-rose-900">Veriler Alınamadı</h3>
+                            <p class="text-[11px] text-rose-700">Veriler alınamadı. İnternet bağlantınızı kontrol edin.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="retryInitialSync()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Tekrar Dene</span>
+                    </button>
+                </div>
+            </div>
 `;
 
 const VIEW_GIRIS = `
@@ -141,7 +160,7 @@ const VIEW_GIRIS = `
                             </h3>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <button type="button" onclick="openRafEkleModal()" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
-                                    + Raf Ekle (<span class="raf-toplam-badge">200</span>)
+                                    + Raf Ekle (<span class="raf-toplam-badge">…</span>)
                                 </button>
                                 <button type="button" id="btn-toggle-yeni-urun" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition">
                                     + Yeni Ürün Tanımla
@@ -190,7 +209,7 @@ const VIEW_GIRIS = `
                                 <i data-lucide="history" class="w-4 h-4 text-emerald-600"></i>
                                 Son Mal Kabul Hareketleri
                             </h3>
-                            <span class="text-xs text-slate-500">Bugünkü Giriş: <strong id="bugun-giris-toplam" class="text-emerald-700">0 adet</strong></span>
+                            <span class="text-xs text-slate-500">Bugünkü Giriş: <strong id="bugun-giris-toplam" class="text-emerald-700">…</strong></span>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
@@ -242,7 +261,7 @@ const VIEW_GIRIS = `
                                 Karantina Rafına Defolu Giriş
                             </h3>
                             <button type="button" onclick="openRafEkleModal('karantina-giris-raf', 'K')" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition">
-                                + K-Raf Ekle (<span class="karantina-raf-toplam-badge">50</span>)
+                                + K-Raf Ekle (<span class="karantina-raf-toplam-badge">…</span>)
                             </button>
                         </div>
 
@@ -317,7 +336,7 @@ const VIEW_GIRIS = `
                                 <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
                                 Son Karantina Giriş Hareketleri (K Bloğu)
                             </h3>
-                            <span class="text-xs text-slate-500">Bugünkü Karantina Girişi: <strong id="bugun-karantina-giris-toplam" class="text-purple-700">0 adet</strong></span>
+                            <span class="text-xs text-slate-500">Bugünkü Karantina Girişi: <strong id="bugun-karantina-giris-toplam" class="text-purple-700">…</strong></span>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
@@ -345,7 +364,7 @@ const VIEW_KONTROL = `
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
-                            <span>+ Raf Ekle (<span class="raf-toplam-badge">200</span>)</span>
+                            <span>+ Raf Ekle (<span class="raf-toplam-badge">…</span>)</span>
                         </button>
                         <button type="button" onclick="openRafSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -364,7 +383,7 @@ const VIEW_KONTROL = `
                         <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Fiziki Sayım & Fark Düzeltme
                     </button>
                     <button onclick="switchKontrolTab('raf-haritasi')" id="kontrol-tab-btn-raf-haritasi" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Yönetimi & Sorgulama (<span class="raf-toplam-badge">200</span>)
+                        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Yönetimi & Sorgulama (<span class="raf-toplam-badge">…</span>)
                     </button>
                     <button onclick="switchKontrolTab('min-stok')" id="kontrol-tab-btn-min-stok" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
                         <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Minimum Stok Seviyesi
@@ -554,9 +573,9 @@ const VIEW_KONTROL = `
                             </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold border border-slate-200">Toplam: <strong id="raf-ozet-toplam">200</strong> Raf</span>
-                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">Boş: <strong id="raf-ozet-bos">0</strong></span>
-                            <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold border border-blue-200">Dolu: <strong id="raf-ozet-dolu">0</strong></span>
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold border border-slate-200">Toplam: <strong id="raf-ozet-toplam">…</strong> Raf</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">Boş: <strong id="raf-ozet-bos">…</strong></span>
+                            <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold border border-blue-200">Dolu: <strong id="raf-ozet-dolu">…</strong></span>
                             <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl shadow-sm transition flex items-center gap-1.5">
                                 <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
                                 <span>+ Yeni Raf Ekle</span>
@@ -712,7 +731,7 @@ const VIEW_CIKIS = `
                                 <i data-lucide="truck" class="w-4 h-4 text-emerald-600"></i>
                                 Tamamlanan Sevkiyatlar
                             </h3>
-                            <span class="text-xs text-slate-500">Bugünkü Çıkış: <strong id="bugun-cikis-toplam" class="text-emerald-700">0 adet</strong></span>
+                            <span class="text-xs text-slate-500">Bugünkü Çıkış: <strong id="bugun-cikis-toplam" class="text-emerald-700">…</strong></span>
                         </div>
                         <div class="overflow-x-auto terminal-scroll max-h-80">
                             <table class="w-full text-left text-xs">
@@ -795,7 +814,7 @@ const VIEW_CIKIS = `
                                 <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
                                 Tamamlanan Karantina Çıkışları (K Bloğu)
                             </h3>
-                            <span class="text-xs text-slate-500">Bugünkü Karantina Çıkışı: <strong id="bugun-karantina-cikis-toplam" class="text-purple-700">0 adet</strong></span>
+                            <span class="text-xs text-slate-500">Bugünkü Karantina Çıkışı: <strong id="bugun-karantina-cikis-toplam" class="text-purple-700">…</strong></span>
                         </div>
                         <input type="text" id="karantina-cikis-log-arama" oninput="renderKarantinaCikisHareketleri()" placeholder="Ürün, kod, K-rafı, hedef veya kusur ara..." class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
                         <div class="overflow-x-auto terminal-scroll max-h-80">
@@ -877,8 +896,8 @@ function buildYoneticiView(user) {
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
                         <div>
                             <p class="text-xs text-slate-500">Toplam Ana Model / Varyant</p>
-                            <h4 id="kpi-toplam-cesit" class="text-2xl font-black text-slate-800 mt-1">0</h4>
-                            <span id="kpi-toplam-varyant-alt" class="text-[10px] text-blue-600 font-semibold">Aktif Model & Beden</span>
+                            <h4 id="kpi-toplam-cesit" class="text-2xl font-black text-slate-800 mt-1">…</h4>
+                            <span id="kpi-toplam-varyant-alt" class="text-[10px] text-blue-600 font-semibold">Yükleniyor…</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                             <i data-lucide="package" class="w-5 h-5"></i>
@@ -888,7 +907,7 @@ function buildYoneticiView(user) {
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
                         <div>
                             <p class="text-xs text-slate-500">Depodaki Toplam Stok</p>
-                            <h4 id="kpi-toplam-stok" class="text-2xl font-black text-slate-800 mt-1">0</h4>
+                            <h4 id="kpi-toplam-stok" class="text-2xl font-black text-slate-800 mt-1">…</h4>
                             <span class="text-[10px] text-emerald-600 font-semibold">Kıyafet Adedi</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -899,7 +918,7 @@ function buildYoneticiView(user) {
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-rose-200 bg-rose-50/20 flex items-center justify-between">
                         <div>
                             <p class="text-xs text-rose-600 font-semibold">Kritik Stok Uyarısı</p>
-                            <h4 id="kpi-kritik-stok" class="text-2xl font-black text-rose-700 mt-1">0</h4>
+                            <h4 id="kpi-kritik-stok" class="text-2xl font-black text-rose-700 mt-1">…</h4>
                             <span class="text-[10px] text-rose-500 font-medium">Beden bazlı eşik altı</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
@@ -910,7 +929,7 @@ function buildYoneticiView(user) {
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
                         <div>
                             <p class="text-xs text-slate-500">Bekleyen Onay/Talep</p>
-                            <h4 id="kpi-bekleyen-onay" class="text-2xl font-black text-amber-600 mt-1">0</h4>
+                            <h4 id="kpi-bekleyen-onay" class="text-2xl font-black text-amber-600 mt-1">…</h4>
                             <span class="text-[10px] text-amber-600 font-medium">Mağaza & İade Talebi</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -1009,7 +1028,7 @@ function buildNormalKatalog(user) {
                         <button type="button" onclick="document.getElementById('karantina-katalog-card')?.scrollIntoView({behavior:'smooth'})" class="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold flex items-center gap-1.5 transition">
                             <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-purple-700"></i>
                             <span>Karantina Kataloğu</span>
-                            <span id="normal-kat-karantina-jump-badge" class="bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">0</span>
+                            <span id="normal-kat-karantina-jump-badge" class="bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
                         </button>
                         <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
                             <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
@@ -1070,13 +1089,13 @@ function buildNormalKatalog(user) {
 
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                         <span class="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-900 font-bold border border-purple-200">
-                            Karantina Adedi: <strong id="karantina-kat-toplam-adet">0</strong>
+                            Karantina Adedi: <strong id="karantina-kat-toplam-adet">…</strong>
                         </span>
                         <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold border border-slate-200">
-                            Aktif Kayıt: <strong id="karantina-kat-kayit-sayisi">0</strong>
+                            Aktif Kayıt: <strong id="karantina-kat-kayit-sayisi">…</strong>
                         </span>
                         <span class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 font-bold border border-amber-200">
-                            Dolu K-Rafı: <strong id="karantina-kat-dolu-raf">0</strong> / <span class="karantina-raf-toplam-badge">50</span>
+                            Dolu K-Rafı: <strong id="karantina-kat-dolu-raf">…</strong> / <span class="karantina-raf-toplam-badge">…</span>
                         </span>
                         <div class="flex items-center gap-1 bg-purple-50 p-1 rounded-xl text-xs font-semibold border border-purple-100">
                             <button type="button" onclick="filterKarantinaKatalog('hepsi', this)" data-kkat="hepsi" class="karantina-kat-btn px-2.5 py-1 rounded-lg bg-white shadow-sm text-purple-950">Tümü</button>
