@@ -2847,20 +2847,31 @@ function isLegacyOrOrphanTalepClient(t) {
 
 function renderBekleyenGirisler() {
     const listEl = document.getElementById('giris-bekleyen-listesi');
+    const tamamlananEl = document.getElementById('giris-tamamlanan-listesi');
     const rozetEl = document.getElementById('giris-bekleyen-rozet');
+    const bekleyenSayacEl = document.getElementById('giris-bekleyen-sutun-sayac');
+    const tamamlananSayacEl = document.getElementById('giris-tamamlanan-sutun-sayac');
     if (!listEl) return;
 
     if (ilkVeriDurumu !== 'hazir') {
         if (rozetEl) rozetEl.classList.add('hidden');
-        listEl.innerHTML = ilkVeriDurumu === 'hata'
-            ? getBlockErrorHtml('col-span-full')
-            : getBlockLoadingHtml('col-span-full');
+        const placeholder = ilkVeriDurumu === 'hata' ? '—' : '…';
+        if (bekleyenSayacEl) bekleyenSayacEl.textContent = placeholder;
+        if (tamamlananSayacEl) tamamlananSayacEl.textContent = placeholder;
+        const blockHtml = ilkVeriDurumu === 'hata' ? getBlockErrorHtml() : getBlockLoadingHtml();
+        listEl.innerHTML = blockHtml;
+        if (tamamlananEl) tamamlananEl.innerHTML = blockHtml;
         return;
     }
 
     const tumEmirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'FABRIKA_TALEBI' && !isLegacyOrOrphanTalepClient(t));
-    const bekleyen = tumEmirler.filter(t => t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI');
-    const biten = tumEmirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
+    const bekleyen = tumEmirler
+        .filter(t => t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI')
+        .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+    const tumBiten = tumEmirler
+        .filter(t => t.durum === 'TAMAMLANDI')
+        .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+    const biten = tumBiten.slice(0, 15);
 
     if (rozetEl) {
         if (bekleyen.length > 0) {
@@ -2870,11 +2881,8 @@ function renderBekleyenGirisler() {
             rozetEl.classList.add('hidden');
         }
     }
-
-    if (bekleyen.length + biten.length === 0) {
-        listEl.innerHTML = '<div class="col-span-full p-3 text-center text-xs text-indigo-800 italic bg-white/70 rounded-xl border border-indigo-200/60">Şu an fabrikadan gelen onaylı mal kabul görevi bulunmuyor.</div>';
-        return;
-    }
+    if (bekleyenSayacEl) bekleyenSayacEl.textContent = bekleyen.length;
+    if (tamamlananSayacEl) tamamlananSayacEl.textContent = tumBiten.length;
 
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
@@ -2918,7 +2926,14 @@ function renderBekleyenGirisler() {
         </div>`;
     };
 
-    listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+    listEl.innerHTML = bekleyen.length === 0
+        ? '<div class="p-3 text-center text-xs text-indigo-800 italic bg-white/80 rounded-xl border border-indigo-200/60">Bekleyen mal kabul iş emri bulunmuyor.</div>'
+        : bekleyen.map(t => kart(t, false)).join('');
+    if (tamamlananEl) {
+        tamamlananEl.innerHTML = biten.length === 0
+            ? '<div class="p-3 text-center text-xs text-emerald-800 italic bg-white/80 rounded-xl border border-emerald-200/60">Henüz girişi tamamlanan iş emri bulunmuyor.</div>'
+            : biten.map(t => kart(t, true)).join('');
+    }
 }
 
 // ==========================================
@@ -4448,20 +4463,31 @@ function parseKismiSevkBilgisi(baslik) {
 
 function renderBekleyenCikislar() {
     const listEl = document.getElementById('cikis-bekleyen-listesi');
+    const tamamlananEl = document.getElementById('cikis-tamamlanan-listesi');
     const rozetEl = document.getElementById('cikis-bekleyen-rozet');
+    const bekleyenSayacEl = document.getElementById('cikis-bekleyen-sutun-sayac');
+    const tamamlananSayacEl = document.getElementById('cikis-tamamlanan-sutun-sayac');
     if (!listEl) return;
 
     if (ilkVeriDurumu !== 'hazir') {
         if (rozetEl) rozetEl.classList.add('hidden');
-        listEl.innerHTML = ilkVeriDurumu === 'hata'
-            ? getBlockErrorHtml('col-span-full')
-            : getBlockLoadingHtml('col-span-full');
+        const placeholder = ilkVeriDurumu === 'hata' ? '—' : '…';
+        if (bekleyenSayacEl) bekleyenSayacEl.textContent = placeholder;
+        if (tamamlananSayacEl) tamamlananSayacEl.textContent = placeholder;
+        const blockHtml = ilkVeriDurumu === 'hata' ? getBlockErrorHtml() : getBlockLoadingHtml();
+        listEl.innerHTML = blockHtml;
+        if (tamamlananEl) tamamlananEl.innerHTML = blockHtml;
         return;
     }
 
     const emirler = APP_STATE.onayTalepleri.filter(t => t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE');
-    const bekleyen = emirler.filter(t => t.durum === 'ONAYLANDI');
-    const biten = emirler.filter(t => t.durum === 'TAMAMLANDI').slice(0, 5);
+    const bekleyen = emirler
+        .filter(t => t.durum === 'ONAYLANDI')
+        .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+    const tumBiten = emirler
+        .filter(t => t.durum === 'TAMAMLANDI')
+        .sort((a, b) => (b.sortTs - a.sortTs) || (b.id - a.id));
+    const biten = tumBiten.slice(0, 15);
 
     if (rozetEl) {
         if (bekleyen.length > 0) {
@@ -4471,11 +4497,8 @@ function renderBekleyenCikislar() {
             rozetEl.classList.add('hidden');
         }
     }
-
-    if (bekleyen.length + biten.length === 0) {
-        listEl.innerHTML = '<div class="col-span-full p-3 text-center text-xs text-amber-800 italic bg-white/60 rounded-xl border border-amber-200/50">Şu an yöneticiden gelen sevkiyat emri bulunmuyor.</div>';
-        return;
-    }
+    if (bekleyenSayacEl) bekleyenSayacEl.textContent = bekleyen.length;
+    if (tamamlananSayacEl) tamamlananSayacEl.textContent = tumBiten.length;
 
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
@@ -4537,7 +4560,14 @@ function renderBekleyenCikislar() {
         </div>`;
     };
 
-    listEl.innerHTML = bekleyen.map(t => kart(t, false)).join('') + biten.map(t => kart(t, true)).join('');
+    listEl.innerHTML = bekleyen.length === 0
+        ? '<div class="p-3 text-center text-xs text-amber-800 italic bg-white/80 rounded-xl border border-amber-200/60">Bekleyen çıkış / sevkiyat iş emri bulunmuyor.</div>'
+        : bekleyen.map(t => kart(t, false)).join('');
+    if (tamamlananEl) {
+        tamamlananEl.innerHTML = biten.length === 0
+            ? '<div class="p-3 text-center text-xs text-teal-800 italic bg-white/80 rounded-xl border border-teal-200/60">Henüz çıkışı tamamlanan iş emri bulunmuyor.</div>'
+            : biten.map(t => kart(t, true)).join('');
+    }
 }
 
 async function bildirYetersizStok(talepId) {

@@ -140,16 +140,37 @@ const VIEW_GIRIS = `
 
                 <!-- SEKME 1: NORMAL SAĞLAM STOK MAL KABUL -->
                 <div id="giris-tab-normal" class="giris-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <div class="lg:col-span-3 bg-indigo-50 border border-indigo-200 p-4 rounded-2xl shadow-sm space-y-2">
+                    <div class="lg:col-span-3 bg-indigo-50 border border-indigo-200 p-4 rounded-2xl shadow-sm space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-indigo-900 uppercase flex items-center gap-1.5">
                                 <i data-lucide="bell-ring" class="w-4 h-4 text-indigo-600 animate-bounce"></i>
-                                Bekleyen Fabrika Tedarik / Mal Kabul Görevleri
+                                Fabrika Tedarik / Mal Kabul İş Emirleri
                                 <span id="giris-bekleyen-rozet" class="ml-1 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
                             <span class="text-[11px] text-indigo-700">Fabrikadan istenen tedarikler anında onaylanır; ilgili ürün ve adedin Mal Kabul girişi yapıldığında görev otomatik "Giriş Tamamlandı" olur. Gelen sevkiyat emirle uyuşmuyorsa (adet, beden, ürün, hasar) kart üzerindeki <strong>"⚠️ Uyuşmazlık Bildir"</strong> ile yöneticiye tutanak gönderin.</span>
                         </div>
-                        <div id="giris-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <div class="bg-white/75 rounded-xl border border-indigo-200 p-3 flex flex-col gap-2.5">
+                                <div class="flex items-center justify-between gap-2 pb-2 border-b border-indigo-200/80">
+                                    <h4 class="font-bold text-xs text-indigo-900 uppercase flex items-center gap-1.5">
+                                        <i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-600"></i>
+                                        Bekleyen İş Emirleri
+                                    </h4>
+                                    <span id="giris-bekleyen-sutun-sayac" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">…</span>
+                                </div>
+                                <div id="giris-bekleyen-listesi" class="space-y-2 max-h-72 overflow-y-auto terminal-scroll"></div>
+                            </div>
+                            <div class="bg-[#ECFDF5]/90 rounded-xl border border-emerald-200 p-3 flex flex-col gap-2.5">
+                                <div class="flex items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
+                                    <h4 class="font-bold text-xs text-emerald-900 uppercase flex items-center gap-1.5">
+                                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                        Stok Girişi Yapılanlar
+                                    </h4>
+                                    <span id="giris-tamamlanan-sutun-sayac" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">…</span>
+                                </div>
+                                <div id="giris-tamamlanan-listesi" class="space-y-2 max-h-72 overflow-y-auto terminal-scroll"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
@@ -667,16 +688,37 @@ const VIEW_CIKIS = `
 
                 <!-- SEKME 1: NORMAL SAĞLAM STOK ÇIKIŞI -->
                 <div id="cikis-tab-normal" class="cikis-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <div class="lg:col-span-3 bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm space-y-2">
-                        <div class="flex items-center justify-between">
+                    <div class="lg:col-span-3 bg-amber-50 border border-amber-200 p-4 rounded-2xl shadow-sm space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-amber-900 uppercase flex items-center gap-1.5">
                                 <i data-lucide="bell-ring" class="w-4 h-4 text-amber-600 animate-bounce"></i>
-                                Bekleyen Çıkış / Sevkiyat İşlemleri (Yönetici Onaylı)
+                                Çıkış / Sevkiyat İş Emirleri (Yönetici Onaylı)
                                 <span id="cikis-bekleyen-rozet" class="ml-2 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
                             <span class="text-[11px] text-amber-700">Yönetici onaylı siparişler buraya düşer; mevcut stok azsa eldeki miktarı aşağıdaki formdan elle çıkış yaptığınızda kalan adet iş emrinde ve yönetici bildiriminde otomatik güncellenir</span>
                         </div>
-                        <div id="cikis-bekleyen-listesi" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <div class="bg-white/75 rounded-xl border border-amber-200 p-3 flex flex-col gap-2.5">
+                                <div class="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/80">
+                                    <h4 class="font-bold text-xs text-amber-900 uppercase flex items-center gap-1.5">
+                                        <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-600"></i>
+                                        Bekleyen İş Emirleri
+                                    </h4>
+                                    <span id="cikis-bekleyen-sutun-sayac" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">…</span>
+                                </div>
+                                <div id="cikis-bekleyen-listesi" class="space-y-2 max-h-72 overflow-y-auto terminal-scroll"></div>
+                            </div>
+                            <div class="bg-[#F0FDFA]/90 rounded-xl border border-teal-200 p-3 flex flex-col gap-2.5">
+                                <div class="flex items-center justify-between gap-2 pb-2 border-b border-teal-200/80">
+                                    <h4 class="font-bold text-xs text-teal-900 uppercase flex items-center gap-1.5">
+                                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-teal-600"></i>
+                                        Stok Çıkışı Yapılanlar
+                                    </h4>
+                                    <span id="cikis-tamamlanan-sutun-sayac" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">…</span>
+                                </div>
+                                <div id="cikis-tamamlanan-listesi" class="space-y-2 max-h-72 overflow-y-auto terminal-scroll"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="lg:col-span-1 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
