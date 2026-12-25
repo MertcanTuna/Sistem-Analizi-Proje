@@ -901,13 +901,14 @@ function buildYoneticiView(user) {
             <div id="view-yonetici" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3 border border-slate-700">
                     <h2 class="text-base font-bold">GODEER Depo Yönetim & Karar Destek Merkezi</h2>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
-                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                            <span>Raporla</span>
-                        </button>
-                        <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
-                    </div>
+                    <span class="text-xs font-bold bg-orange-500 text-white px-3 py-1 rounded-full shadow">Depo Müdürü / Yönetici</span>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="button" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                        <span>Raporla</span>
+                    </button>
                 </div>
 
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
