@@ -12,6 +12,15 @@ const MAGAZA_LISTESI = [
     'Fabrika İadesi (Kusurlu/Sezonluk)'
 ];
 
+const TEDARIKCI_LISTESI = [
+    'GODEER Merkez Fabrika (İstanbul)',
+    'GODEER İzmir Üretim Tesisi',
+    'Denizli Tekstil Üretim Merkezi',
+    'Bursa Dokuma & Konfeksiyon A.Ş.',
+    'Merkez Tekstil A.Ş. (Fason Tedarikçi)',
+    'Mağaza Sezon İadesi (Sağlam Stok)'
+];
+
 const EMIR_GENEL_KELIMELER = new Set([
     'godeer', 'mağazası', 'mağaza', 'şube', 'acil',
     'sevkiyat', 'sevk', 'talebi', 'talep', 'sipariş', 'siparişi'
@@ -242,6 +251,7 @@ function parsePositiveInt(val, { min = 1, max = 1000000 } = {}) {
 }
 
 module.exports = {
+    TEDARIKCI_LISTESI,
     getBaseUrunKodu,
     getBaseUrunAdi,
     formatUrunAdiWithBeden,

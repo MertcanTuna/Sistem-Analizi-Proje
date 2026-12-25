@@ -3131,7 +3131,7 @@ async function handleMalKabul(e) {
 
     const tedarikci = (document.getElementById('giris-kaynak-tedarikci')?.value || '').trim();
     if (girisSepeti.length === 0) return showToast('HATA: Mal kabul için en az bir beden ve miktar seçin!', 'error');
-    if (!tedarikci) return showToast('HATA: Malın nereden geldiği (Tedarikçi / Kaynak) boş bırakılamaz!', 'error');
+    if (!tedarikci) return showToast('HATA: Lütfen malın nereden geldiğini (Tedarikçi / Kaynak) listeden seçiniz!', 'error');
 
     if (btn) btn.disabled = true;
     try {
@@ -6482,7 +6482,15 @@ function renderRafSeciciler(preserve = true) {
       </div>
       <div class="yu-f yu-full">
         <label for="yu-kaynak">Malın Nereden Geldiği (Tedarikçi / Kaynak) *</label>
-        <input id="yu-kaynak" placeholder="Örn: Merkez Fabrika">
+        <select id="yu-kaynak">
+          <option value="">-- Tedarikçi / Kaynak Seçiniz --</option>
+          <option value="GODEER Merkez Fabrika (İstanbul)">GODEER Merkez Fabrika (İstanbul)</option>
+          <option value="GODEER İzmir Üretim Tesisi">GODEER İzmir Üretim Tesisi</option>
+          <option value="Denizli Tekstil Üretim Merkezi">Denizli Tekstil Üretim Merkezi</option>
+          <option value="Bursa Dokuma & Konfeksiyon A.Ş.">Bursa Dokuma & Konfeksiyon A.Ş.</option>
+          <option value="Merkez Tekstil A.Ş. (Fason Tedarikçi)">Merkez Tekstil A.Ş. (Fason Tedarikçi)</option>
+          <option value="Mağaza Sezon İadesi (Sağlam Stok)">Mağaza Sezon İadesi (Sağlam Stok)</option>
+        </select>
       </div>
     </div>
     <div class="yu-err" id="yu-err"></div>
@@ -6652,7 +6660,7 @@ function renderRafSeciciler(preserve = true) {
         if (!raf) return setErr('Lütfen mevcut raflardan bir raf seçiniz (boş raf kalmadıysa "+ Raf Ekle" butonunu kullanın).');
         if (isNaN(minStok) || minStok < 0) return setErr('Min. stok eşiği 0 veya daha büyük olmalıdır.');
         if (isNaN(miktar) || miktar < 1) return setErr('İlk kabul miktarı en az 1 olmalıdır.');
-        if (!kaynak) return setErr('Malın nereden geldiğini (Tedarikçi / Kaynak) giriniz.');
+        if (!kaynak) return setErr('Lütfen malın nereden geldiğini (Tedarikçi / Kaynak) listeden seçiniz.');
 
         if (!validateLive()) return;
 

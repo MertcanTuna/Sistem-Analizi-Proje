@@ -11,7 +11,7 @@ const {
     canDeleteUrun,
     handleApiError
 } = require('./_lib/security');
-const { getBaseUrunKodu, getBaseUrunAdi, findUrunFromTalep, sanitizeText, parsePositiveInt } = require('./_lib/domain');
+const { getBaseUrunKodu, getBaseUrunAdi, findUrunFromTalep, sanitizeText, parsePositiveInt, TEDARIKCI_LISTESI } = require('./_lib/domain');
 const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
 const VALID_KATEGORILER = new Set(['Kadın', 'Erkek', 'Çocuk', 'Bebek']);
@@ -89,7 +89,9 @@ module.exports = async function handler(req, res) {
             if (miktar === null) {
                 return sendJson(res, 400, { error: 'İlk kabul miktarı en az 1 tam sayı olmalıdır.' });
             }
-            if (!kaynak) return sendJson(res, 400, { error: 'Tedarikçi / kaynak bilgisini giriniz.' });
+            if (!kaynak || !TEDARIKCI_LISTESI.includes(kaynak)) {
+                return sendJson(res, 400, { error: 'Lütfen listeden geçerli bir tedarikçi / kaynak seçiniz.' });
+            }
 
             const [mevcutUrunler, kayitliRaflar] = await Promise.all([
                 sbSelectAll('urunler', 'select=id,urun_kodu,urun_adi,beden,raf_konumu'),

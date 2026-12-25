@@ -18,7 +18,8 @@ const {
     eslesenCikisEmirleriniBul,
     buildKismiSevkBaslik,
     sanitizeText,
-    parsePositiveInt
+    parsePositiveInt,
+    TEDARIKCI_LISTESI
 } = require('./_lib/domain');
 const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
 
@@ -100,7 +101,9 @@ module.exports = async function handler(req, res) {
 
             const tedarikci = sanitizeText(body.tedarikci, 160);
             const rawItems = Array.isArray(body.items) ? body.items : [];
-            if (!tedarikci) return sendJson(res, 400, { error: 'Tedarikçi / kaynak alanı zorunludur.' });
+            if (!tedarikci || !TEDARIKCI_LISTESI.includes(tedarikci)) {
+                return sendJson(res, 400, { error: 'Lütfen listeden geçerli bir tedarikçi / kaynak seçiniz.' });
+            }
             if (rawItems.length === 0) return sendJson(res, 400, { error: 'En az 1 ürün bedeni seçiniz.' });
 
             const items = [];

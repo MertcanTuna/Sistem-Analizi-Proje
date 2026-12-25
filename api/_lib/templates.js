@@ -12,6 +12,11 @@ const {
     canGiris,
     canCikis
 } = require('./security');
+const { TEDARIKCI_LISTESI } = require('./domain');
+
+const TEDARIKCI_OPTIONS_HTML = TEDARIKCI_LISTESI
+    .map(t => `<option value="${t}">${t}</option>`)
+    .join('\n                                    ');
 
 /**
  * Korumalı Sunucu Taraflı HTML Şablonları.
@@ -210,7 +215,10 @@ const VIEW_GIRIS = `
 
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1">Malın Nereden Geldiği (Tedarikçi / Kaynak) <span class="text-rose-500">*</span></label>
-                                <input type="text" id="giris-kaynak-tedarikci" required placeholder="Örn: Merkez Tekstil A.Ş. / İzmir Fabrika" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                                <select id="giris-kaynak-tedarikci" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2.5 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-orange-500">
+                                    <option value="">-- Tedarikçi / Kaynak Seçiniz --</option>
+                                    ${TEDARIKCI_OPTIONS_HTML}
+                                </select>
                             </div>
 
                             <button type="submit" id="btn-mal-kabul-submit" class="w-full bg-godeer-blue hover:bg-blue-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2">
