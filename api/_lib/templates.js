@@ -115,13 +115,10 @@ const VIEW_GIRIS = `
             <!-- EKRAN 1: STOK GİRİŞİ & MAL KABUL -->
             <div id="view-giris" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-blue-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2 border border-blue-800">
-                    <div>
-                        <h2 class="text-base font-bold flex items-center gap-2">
-                            <i data-lucide="package-plus" class="w-5 h-5 text-orange-400"></i>
-                            Stok Girişi & Mal Kabul
-                        </h2>
-                        <p class="text-xs text-blue-200 mt-0.5">Sağlam ürün mal kabulü ve mağazadan gelen defolu ürünlerin K bloğu karantina raflarına girişi</p>
-                    </div>
+                    <h2 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="package-plus" class="w-5 h-5 text-orange-400"></i>
+                        Stok Girişi & Mal Kabul
+                    </h2>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Fiziki Mal Kabul & Karantina Giriş</span>
                 </div>
 
@@ -147,7 +144,6 @@ const VIEW_GIRIS = `
                                 Fabrika Tedarik / Mal Kabul İş Emirleri
                                 <span id="giris-bekleyen-rozet" class="ml-1 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
-                            <span class="text-[11px] text-indigo-700">Fabrikadan istenen tedarikler anında onaylanır; ilgili ürün ve adedin Mal Kabul girişi yapıldığında görev otomatik "Giriş Tamamlandı" olur. Gelen sevkiyat emirle uyuşmuyorsa (adet, beden, ürün, hasar) kart üzerindeki <strong>"⚠️ Uyuşmazlık Bildir"</strong> ile yöneticiye tutanak gönderin.</span>
                         </div>
                         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
                             <div class="bg-white/75 rounded-xl border border-indigo-200 p-3 flex flex-col gap-2.5">
@@ -253,14 +249,11 @@ const VIEW_GIRIS = `
                 <div id="giris-tab-karantina" class="giris-tab-content grid grid-cols-1 lg:grid-cols-3 gap-4 hidden">
                     <div class="lg:col-span-3 bg-purple-50 border border-purple-200 p-4 rounded-2xl shadow-sm space-y-2.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
-                                    <i data-lucide="store" class="w-4 h-4 text-purple-700"></i>
-                                    Mağazadan Gelen Defolu Ürün & Kusur Bildirimleri
-                                    <span id="karantina-bekleyen-rozet" class="ml-1 bg-purple-700 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
-                                </h3>
-                                <p class="text-[11px] text-purple-800 mt-0.5">Mağazanın kusur açıklamasını yazarak gönderdiği defolu ürün bildirimlerini tek tıkla forma aktarıp K-* karantina rafına kabul edebilirsiniz.</p>
-                            </div>
+                            <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
+                                <i data-lucide="store" class="w-4 h-4 text-purple-700"></i>
+                                Mağazadan Gelen Defolu Ürün & Kusur Bildirimleri
+                                <span id="karantina-bekleyen-rozet" class="ml-1 bg-purple-700 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
+                            </h3>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <button type="button" onclick="openMagazaDefoluModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold shadow-sm transition flex items-center gap-1.5">
                                     <i data-lucide="file-warning" class="w-3.5 h-3.5 text-purple-700"></i>
@@ -375,13 +368,10 @@ const VIEW_KONTROL = `
             <!-- EKRAN 2: STOK KONTROL (RAF TRANSFER, SAYIM, SORGULAMA, MİNİMUM STOK) -->
             <div id="view-kontrol" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-amber-700 to-amber-900 text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-base font-bold flex items-center gap-2">
-                            <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
-                            Stok Kontrol, Sayım ve Raf Yönetimi
-                        </h2>
-                        <p class="text-xs text-amber-200 mt-0.5">Raflar arası çoklu beden transferi, fiziki sayım farkı düzeltme, raf kontrol ve minimum stok seviyeleri</p>
-                    </div>
+                    <h2 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
+                        Stok Kontrol, Sayım ve Raf Yönetimi
+                    </h2>
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
@@ -496,13 +486,10 @@ const VIEW_KONTROL = `
                 <!-- Tab 2: Sayım -->
                 <div id="kontrol-tab-sayim" class="kontrol-tab-content grid grid-cols-1 md:grid-cols-2 gap-4 hidden">
                     <div class="md:col-span-2 bg-rose-50 border border-rose-200 p-3.5 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
-                                <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
-                                Sistemden Ürün / Varyant Kaydı Silme
-                            </h4>
-                            <p class="text-[11px] text-rose-700 mt-0.5">Fiziki sayım sonucunda depodan tamamen kaldırılan ürün veya bedenleri sistemden kalıcı olarak silebilirsiniz.</p>
-                        </div>
+                        <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
+                            <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                            Sistemden Ürün / Varyant Kaydı Silme
+                        </h4>
                         <button type="button" onclick="openUrunSilModal(document.getElementById('sayim-urun-select')?.value || '')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition shrink-0">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             <span>Ürün Sil</span>
@@ -570,13 +557,10 @@ const VIEW_KONTROL = `
                 <!-- Tab 3: Raf Haritası & Yönetimi -->
                 <div id="kontrol-tab-raf-haritasi" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
                     <div class="bg-rose-50 border border-rose-200 p-3.5 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
-                                <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
-                                Sistemden Raf Kaydı Silme (Önce Ürün Transferi &bull; Sonra Raf Silme)
-                            </h4>
-                            <p class="text-[11px] text-rose-700 mt-0.5">Depodan kaldırılan rafları sistemden kalıcı olarak silebilirsiniz. Silinecek rafta ürün varsa önce başka bir rafa transfer edilir, ardından raf silinir.</p>
-                        </div>
+                        <h4 class="font-bold text-xs text-rose-900 uppercase flex items-center gap-1.5">
+                            <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+                            Sistemden Raf Kaydı Silme (Önce Ürün Transferi &bull; Sonra Raf Silme)
+                        </h4>
                         <button type="button" onclick="openRafSilModal()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition shrink-0">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             <span>Raf Sil</span>
@@ -584,15 +568,10 @@ const VIEW_KONTROL = `
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
-                                <i data-lucide="layers" class="w-4 h-4 text-amber-600"></i>
-                                Depo Raf Yönetimi & Sorgulama
-                            </h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5">
-                                Raf Kodu Mantığı: <code class="font-bold text-slate-700">[BLOK]-[KORİDOR]-[GÖZ]</code> (Örn: <code>A-01-01</code> &rarr; A Blok, 1. Koridor, 1. Raf Gözü &bull; Her blokta 5 koridor &times; 10 göz = 50 raf)
-                            </p>
-                        </div>
+                        <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                            <i data-lucide="layers" class="w-4 h-4 text-amber-600"></i>
+                            Depo Raf Yönetimi & Sorgulama
+                        </h3>
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold border border-slate-200">Toplam: <strong id="raf-ozet-toplam">…</strong> Raf</span>
                             <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">Boş: <strong id="raf-ozet-bos">…</strong></span>
@@ -626,10 +605,7 @@ const VIEW_KONTROL = `
                 <!-- Tab 4: Minimum Stok Seviyesi Belirleme -->
                 <div id="kontrol-tab-min-stok" class="kontrol-tab-content bg-[#FFF1F2] p-5 rounded-2xl shadow-sm border border-rose-200 space-y-3 hidden">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-bold text-xs text-rose-900 uppercase">Ürün & Beden Bazlı Minimum Stok Seviyesi Belirleme</h3>
-                            <p class="text-[11px] text-slate-500">Kritik stok uyarı eşiğini beden bazında belirleyin (Negatif değer girilemez)</p>
-                        </div>
+                        <h3 class="font-bold text-xs text-rose-900 uppercase">Ürün & Beden Bazlı Minimum Stok Seviyesi Belirleme</h3>
                         <div class="flex flex-col sm:flex-row gap-2">
                             <input type="text" id="min-stok-arama-input" oninput="renderMinStokYonetimi()" placeholder="Ürün kodu, adı veya raf ara..." class="text-xs border border-rose-200 rounded-lg px-3 py-1.5 bg-white outline-none">
                             <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-white/90 border border-rose-200 rounded-lg cursor-pointer select-none shrink-0">
@@ -663,13 +639,10 @@ const VIEW_CIKIS = `
             <!-- EKRAN 3: STOK ÇIKIŞI & SEVKİYAT -->
             <div id="view-cikis" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="text-base font-bold flex items-center gap-2">
-                            <i data-lucide="truck" class="w-5 h-5 text-emerald-300"></i>
-                            Stok Çıkışı & Sevkiyat Yükleme
-                        </h2>
-                        <p class="text-xs text-emerald-200 mt-0.5">Sağlam stok mağaza sevkiyatları ve K bloğu Karantina Deposu defolu ürün çıkış işlemleri</p>
-                    </div>
+                    <h2 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="truck" class="w-5 h-5 text-emerald-300"></i>
+                        Stok Çıkışı & Sevkiyat Yükleme
+                    </h2>
                     <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Sevkiyat & Karantina Çıkış</span>
                 </div>
 
@@ -695,7 +668,6 @@ const VIEW_CIKIS = `
                                 Çıkış / Sevkiyat İş Emirleri (Yönetici Onaylı)
                                 <span id="cikis-bekleyen-rozet" class="ml-2 bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full hidden">0 Bekleyen</span>
                             </h3>
-                            <span class="text-[11px] text-amber-700">Yönetici onaylı siparişler buraya düşer; mevcut stok azsa eldeki miktarı aşağıdaki formdan elle çıkış yaptığınızda kalan adet iş emrinde ve yönetici bildiriminde otomatik güncellenir</span>
                         </div>
                         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
                             <div class="bg-white/75 rounded-xl border border-amber-200 p-3 flex flex-col gap-2.5">
@@ -1039,13 +1011,9 @@ function buildNormalKatalog(user) {
             <!-- ORTAK EKRAN 1: GENEL ÜRÜN KATALOĞU (YALNIZCA SAĞLAM STOK - KARANTİNA ÜRÜNLERİ BURADA GÖRÜNMEZ) -->
             <div id="normal-katalog-card" class="bg-[#F0F9FF] p-5 rounded-2xl shadow-sm border border-sky-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200/80 pb-3">
-                    <div>
-                        <h3 class="font-bold text-xs text-sky-950 uppercase flex items-center gap-1.5">
-                            <i data-lucide="layout-grid" class="w-4 h-4 text-godeer-blue"></i>
-                            GODEER Depo Stok & Raf Kataloğu (Sağlam Stok)
-                        </h3>
-                        <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Karantina (defolu) ürünleri bu katalogda ve mevcut stokta yer almaz</p>
-                    </div>
+                    <h3 class="font-bold text-xs text-sky-950 uppercase">
+                        GODEER Depo Stok & Raf Kataloğu (Sağlam Stok)
+                    </h3>
 
                     <div class="flex items-center gap-1.5 bg-sky-100/80 border border-sky-200/70 p-1 rounded-xl text-xs font-semibold">
                         <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
@@ -1090,17 +1058,13 @@ function buildNormalKatalog(user) {
             <!-- ORTAK EKRAN 2: AYRI KARANTİNA DEPOSU ÜRÜN KATALOĞU (K BLOĞU - MAĞAZA DEFOLU ÜRÜNLER) -->
             <div id="karantina-katalog-card" class="bg-[#FAF5FF] p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-purple-200/80 pb-3">
-                    <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
-                                <i data-lucide="shield-alert" class="w-4 h-4 text-purple-700"></i>
-                                GODEER Karantina Deposu Kataloğu (Defolu Ürünler • K Bloğu)
-                            </h3>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                                Mevcut Sağlam Stoğa Dahil Değildir
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-0.5">Mağazalardan kusur açıklamasıyla gelen ve <code>K-*</code> raflarında tutulan defolu ürünlerin izole kataloğu</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-bold text-xs text-purple-950 uppercase">
+                            GODEER Karantina Deposu Kataloğu (Defolu Ürünler • K Bloğu)
+                        </h3>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                            Mevcut Sağlam Stoğa Dahil Değildir
+                        </span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2 text-xs">
