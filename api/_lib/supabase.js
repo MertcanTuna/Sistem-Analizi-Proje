@@ -136,6 +136,65 @@ async function sbDelete(table, query) {
     });
 }
 
+async function sbRpc(fnName, params = {}) {
+    const { url, serviceKey } = getConfig();
+    const endpoint = `${url}/rest/v1/rpc/${encodeURIComponent(String(fnName || ''))}`;
+
+    let response;
+    try {
+        response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+                Accept: 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(params || {})
+        });
+    } catch (netErr) {
+        const err = new Error('Veritabanı sunucusuna erişilemiyor (internet bağlantısı yok).');
+        err.status = 503;
+        err.code = 'NETWORK_OFFLINE';
+        err.cause = netErr;
+        throw err;
+    }
+
+    const text = await response.text();
+    let data = null;
+    if (text) {
+        try {
+            data = JSON.parse(text);
+        } catch {
+            data = text;
+        }
+    }
+
+    if (!response.ok) {
+        const msg =
+            (data && typeof data === 'object' && (data.message || data.error_description || data.error || data.details)) ||
+            `Veritabanı RPC isteği başarısız (HTTP ${response.status})`;
+        const err = new Error(msg);
+        err.status = response.status >= 400 && response.status < 500 ? response.status : 502;
+        err.code = data && typeof data === 'object' ? data.code || '' : '';
+        err.details = data && typeof data === 'object' ? data.details || '' : '';
+        throw err;
+    }
+
+    return data;
+}
+
+function isMissingRpcError(err) {
+    if (!err) return false;
+    const code = String(err.code || '').toUpperCase();
+    const msg = String(err.message || err.details || '');
+    return (
+        code === 'PGRST202' ||
+        code === '42883' ||
+        /could not find the function|function .* does not exist/i.test(msg)
+    );
+}
+
 function pgEq(val) {
     return `eq.${encodeURIComponent(String(val))}`;
 }
@@ -163,6 +222,8 @@ module.exports = {
     sbUpsert,
     sbUpdate,
     sbDelete,
+    sbRpc,
+    isMissingRpcError,
     pgEq,
     pgIlike,
     pgInInts

@@ -346,6 +346,19 @@ module.exports = async function handler(req, res) {
                             return sendJson(res, 400, { error: 'Gelen adet 0 olduğu için emir güncellenemez; emri iptal edebilirsiniz.' });
                         }
                         const eskiMiktar = Number(emir.miktar) || 0;
+                        kararEki = `Emir ${eskiMiktar}→${yeniMiktar} Ad. Güncelledi: ${user.ad}`;
+
+                        // ÖNCE tutanağı koşullu kapat (iki yöneticinin aynı tutanağı eşzamanlı çözmesini engeller)
+                        const kapandi = await sbUpdate(
+                            'onay_talepleri',
+                            `id=${pgEq(id)}&tip=${pgEq('GIRIS_UYUSMAZLIK')}&durum=${pgEq('BEKLEMEDE')}`,
+                            { durum: 'TAMAMLANDI', baslik: sanitizeText(`${String(tutanak.baslik || '')} | ${kararEki}`, 700), islem_tarihi: nowIso },
+                            { returning: true }
+                        );
+                        if (!Array.isArray(kapandi) || kapandi.length === 0) {
+                            return sendJson(res, 409, { error: 'Bu uyuşmazlık tutanağı az önce başka bir yönetici tarafından karara bağlandı.', code: 'ORDER_CONFLICT', conflict: true });
+                        }
+
                         const upd = await sbUpdate(
                             'onay_talepleri',
                             `id=${pgEq(emir.id)}&durum=in.(ONAYLANDI,ILETILDI)`,
@@ -353,10 +366,27 @@ module.exports = async function handler(req, res) {
                             { returning: true }
                         );
                         if (!Array.isArray(upd) || upd.length === 0) {
-                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.' });
+                            await sbUpdate('onay_talepleri', `id=${pgEq(id)}`, {
+                                durum: 'BEKLEMEDE',
+                                baslik: tutanak.baslik,
+                                islem_tarihi: tutanak.islem_tarihi || null
+                            }).catch(() => {});
+                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.', code: 'ORDER_CONFLICT', conflict: true });
                         }
-                        kararEki = `Emir ${eskiMiktar}→${yeniMiktar} Ad. Güncelledi: ${user.ad}`;
+                        return sendJson(res, 200, { ok: true, cozum, tutanak: kapandi[0] });
                     } else {
+                        kararEki = `Emri İptal Etti: ${user.ad}`;
+
+                        const kapandi = await sbUpdate(
+                            'onay_talepleri',
+                            `id=${pgEq(id)}&tip=${pgEq('GIRIS_UYUSMAZLIK')}&durum=${pgEq('BEKLEMEDE')}`,
+                            { durum: 'TAMAMLANDI', baslik: sanitizeText(`${String(tutanak.baslik || '')} | ${kararEki}`, 700), islem_tarihi: nowIso },
+                            { returning: true }
+                        );
+                        if (!Array.isArray(kapandi) || kapandi.length === 0) {
+                            return sendJson(res, 409, { error: 'Bu uyuşmazlık tutanağı az önce başka bir yönetici tarafından karara bağlandı.', code: 'ORDER_CONFLICT', conflict: true });
+                        }
+
                         const iptalBaslik = sanitizeText(`${String(emir.baslik || '')} | İptal Eden (Tutanak #${id}): ${user.ad}`, 400);
                         const upd = await sbUpdate(
                             'onay_talepleri',
@@ -365,9 +395,14 @@ module.exports = async function handler(req, res) {
                             { returning: true }
                         );
                         if (!Array.isArray(upd) || upd.length === 0) {
-                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.' });
+                            await sbUpdate('onay_talepleri', `id=${pgEq(id)}`, {
+                                durum: 'BEKLEMEDE',
+                                baslik: tutanak.baslik,
+                                islem_tarihi: tutanak.islem_tarihi || null
+                            }).catch(() => {});
+                            return sendJson(res, 409, { error: 'Giriş emri bu sırada işleme alınmış.', code: 'ORDER_CONFLICT', conflict: true });
                         }
-                        kararEki = `Emri İptal Etti: ${user.ad}`;
+                        return sendJson(res, 200, { ok: true, cozum, tutanak: kapandi[0] });
                     }
                 } else {
                     kararEki = `Bilgi Alındı / Kapatan: ${user.ad}`;
@@ -375,11 +410,14 @@ module.exports = async function handler(req, res) {
 
                 const kapandi = await sbUpdate(
                     'onay_talepleri',
-                    `id=${pgEq(id)}&durum=${pgEq('BEKLEMEDE')}`,
+                    `id=${pgEq(id)}&tip=${pgEq('GIRIS_UYUSMAZLIK')}&durum=${pgEq('BEKLEMEDE')}`,
                     { durum: 'TAMAMLANDI', baslik: sanitizeText(`${String(tutanak.baslik || '')} | ${kararEki}`, 700), islem_tarihi: nowIso },
                     { returning: true }
                 );
-                return sendJson(res, 200, { ok: true, cozum, tutanak: Array.isArray(kapandi) ? kapandi[0] : null });
+                if (!Array.isArray(kapandi) || kapandi.length === 0) {
+                    return sendJson(res, 409, { error: 'Bu uyuşmazlık tutanağı az önce başka bir yönetici tarafından karara bağlandı.', code: 'ORDER_CONFLICT', conflict: true });
+                }
+                return sendJson(res, 200, { ok: true, cozum, tutanak: kapandi[0] });
             }
             if (action !== 'onayla' && action !== 'reddet') {
                 return sendJson(res, 400, { error: 'Geçersiz onay işlemi.' });

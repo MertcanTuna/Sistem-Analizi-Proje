@@ -1,6 +1,6 @@
 'use strict';
 
-const { sbSelectAll, sbInsert, sbUpdate, pgEq } = require('./_lib/supabase');
+const { sbSelect, sbSelectAll, sbInsert, sbUpdate, sbRpc, isMissingRpcError, pgEq } = require('./_lib/supabase');
 const {
     sendJson,
     verifySameOrigin,
@@ -17,7 +17,9 @@ const {
     formatUrunAdiWithBeden,
     findUrunFromTalep,
     sanitizeText,
-    parsePositiveInt
+    parsePositiveInt,
+    normalizeItemsByUrunId,
+    formatEmirConflictMessage
 } = require('./_lib/domain');
 const { isKarantinaRaf, loadKarantinaShelves } = require('./_lib/shelves');
 const {
@@ -144,9 +146,14 @@ module.exports = async function handler(req, res) {
             const magaza = sanitizeText(body.magaza, 160);
             const kusurAciklamasi = sanitizeText(body.kusurAciklamasi, 280);
             const hedefRaf = sanitizeText(body.hedefRaf, 40).toUpperCase();
-            const bildirimId = body.bildirimId ? parsePositiveInt(body.bildirimId, { min: 1 }) : null;
+            const requestId = sanitizeText(body.requestId, 100) || null;
+            const hasBildirimId = body.bildirimId !== undefined && body.bildirimId !== null && String(body.bildirimId).trim() !== '';
+            const bildirimId = hasBildirimId ? parsePositiveInt(body.bildirimId, { min: 1 }) : null;
             const rawItems = Array.isArray(body.items) ? body.items : [];
 
+            if (hasBildirimId && bildirimId === null) {
+                return sendJson(res, 400, { error: 'Geçersiz mağaza defolu bildirim ID.' });
+            }
             if (!magaza) return sendJson(res, 400, { error: 'Defolu ürünün geldiği mağaza zorunludur.' });
             if (!kusurAciklamasi) {
                 return sendJson(res, 400, { error: 'Mağazanın yazdığı kusur açıklaması zorunludur.' });
@@ -160,20 +167,19 @@ module.exports = async function handler(req, res) {
                 return sendJson(res, 400, { error: 'Karantina girişi için en az 1 ürün bedeni seçiniz.' });
             }
 
-            const items = [];
-            for (const it of rawItems) {
-                const urunId = parsePositiveInt(it && it.urunId, { min: 1 });
-                const adet = parsePositiveInt(it && it.adet, { min: 1, max: 100000 });
-                if (urunId === null || adet === null) {
-                    return sendJson(res, 400, { error: 'Geçersiz ürün ID veya karantina kabul adedi (en az 1 olmalı).' });
-                }
-                items.push({ urunId, adet });
+            const parsedItems = normalizeItemsByUrunId(rawItems, { min: 1, max: 100000 });
+            if (parsedItems.invalid || !parsedItems.items || parsedItems.items.length === 0) {
+                return sendJson(res, 400, { error: 'Geçersiz ürün ID veya karantina kabul adedi (en az 1 olmalı).' });
             }
+            const items = parsedItems.items;
 
-            const [urunler, mevcutKarantina, onayTalepleri] = await Promise.all([
+            const [urunler, mevcutKarantina, onayTalepleri, hedefBildirimRows] = await Promise.all([
                 sbSelectAll('urunler', 'select=*&order=id.asc'),
                 loadKarantinaKayitlari([]),
-                sbSelectAll('onay_talepleri', `select=*&tip=${pgEq('MAGAZA_DEFOLU_IADE')}&durum=${pgEq('BEKLEMEDE')}`).catch(() => [])
+                sbSelectAll('onay_talepleri', `select=*&tip=${pgEq('MAGAZA_DEFOLU_IADE')}&durum=${pgEq('BEKLEMEDE')}`).catch(() => []),
+                bildirimId !== null
+                    ? sbSelect('onay_talepleri', `select=*&id=${pgEq(bildirimId)}&limit=1`)
+                    : Promise.resolve([])
             ]);
             const karantinaRaflari = await loadKarantinaShelves(mevcutKarantina);
             const karantinaRafSet = new Set(karantinaRaflari);
@@ -190,6 +196,130 @@ module.exports = async function handler(req, res) {
                 }
             }
 
+            // A) MAĞAZA DEFOLU BİLDİRİMİNE BAĞLI ATOMİK KARANTİNA GİRİŞİ (bildirimId verilmişse)
+            if (bildirimId !== null) {
+                const hedefBildirim = Array.isArray(hedefBildirimRows) && hedefBildirimRows[0] ? hedefBildirimRows[0] : null;
+                if (!hedefBildirim || hedefBildirim.tip !== 'MAGAZA_DEFOLU_IADE') {
+                    return sendJson(res, 404, { error: `Mağaza defolu bildirimi #${bildirimId} bulunamadı.` });
+                }
+                if (hedefBildirim.durum !== 'BEKLEMEDE') {
+                    return sendJson(res, 409, {
+                        error: formatEmirConflictMessage(hedefBildirim, 'Karantina kabul', bildirimId),
+                        code: 'ORDER_CONFLICT',
+                        conflict: true,
+                        bildirimId
+                    });
+                }
+
+                // Önce PostgreSQL FOR UPDATE atomik RPC'yi dene
+                try {
+                    const rpcRes = await sbRpc('rpc_emir_karantina_giris', {
+                        p_bildirim_id: bildirimId,
+                        p_magaza: magaza,
+                        p_kusur_aciklamasi: kusurAciklamasi,
+                        p_hedef_raf: hedefRaf,
+                        p_items: items,
+                        p_personel_ad: user.ad,
+                        p_personel_label: personelAd,
+                        p_personel_id: Number(user.id),
+                        p_request_id: requestId
+                    });
+                    if (rpcRes && typeof rpcRes === 'object') {
+                        if (rpcRes.ok === false) {
+                            const status = Number(rpcRes.status) || 409;
+                            return sendJson(res, status, {
+                                error: rpcRes.error || formatEmirConflictMessage(rpcRes, 'Karantina kabul', bildirimId),
+                                code: rpcRes.code || 'ORDER_CONFLICT',
+                                conflict: status === 409,
+                                bildirimId
+                            });
+                        }
+                        return sendJson(res, 200, {
+                            ok: true,
+                            itemCount: Number(rpcRes.itemCount) || items.length,
+                            toplamAdet: Number(rpcRes.toplamAdet) || items.reduce((s, i) => s + i.adet, 0),
+                            hedefRaf,
+                            closedNotifications: 1,
+                            bildirimId
+                        });
+                    }
+                } catch (rpcErr) {
+                    if (!isMissingRpcError(rpcErr)) throw rpcErr;
+                }
+
+                // Fallback (SQL RPC henüz kurulmadıysa): ÖNCE koşullu bildirim kapatma, SONRA karantina kaydı
+                const nowIso = new Date().toISOString();
+                const claimRows = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(bildirimId)}&tip=${pgEq('MAGAZA_DEFOLU_IADE')}&durum=${pgEq('BEKLEMEDE')}`,
+                    {
+                        durum: 'TAMAMLANDI',
+                        baslik: `${String(hedefBildirim.baslik || '').split(' | Kabul Eden:')[0]} | Kabul Eden: ${user.ad} (${hedefRaf})`,
+                        islem_tarihi: nowIso
+                    },
+                    { returning: true }
+                );
+                if (!Array.isArray(claimRows) || claimRows.length === 0) {
+                    const latestRows = await sbSelect('onay_talepleri', `select=id,durum,baslik&id=${pgEq(bildirimId)}&limit=1`).catch(() => []);
+                    const latest = Array.isArray(latestRows) && latestRows[0] ? latestRows[0] : { id: bildirimId, durum: 'TAMAMLANDI' };
+                    return sendJson(res, 409, {
+                        error: formatEmirConflictMessage(latest, 'Karantina kabul', bildirimId),
+                        code: 'ORDER_CONFLICT',
+                        conflict: true,
+                        bildirimId
+                    });
+                }
+
+                const entries = [];
+                const dbHareketler = [];
+                let toplamAdet = 0;
+
+                for (const it of items) {
+                    const u = urunMap.get(it.urunId);
+                    const mevcutSaglamStok = Number(u.mevcut_stok) || 0;
+                    toplamAdet += it.adet;
+
+                    entries.push({
+                        urun_id: Number(u.id),
+                        urun_kodu: getBaseUrunKodu(u),
+                        urun_adi: getBaseUrunAdi(u),
+                        kategori: u.kategori || 'Diğer',
+                        renk: u.renk || '',
+                        beden: String(u.beden || 'STD').toUpperCase(),
+                        miktar: it.adet,
+                        karantina_rafi: hedefRaf,
+                        kaynak_magaza: magaza,
+                        kusur_aciklamasi: kusurAciklamasi,
+                        teslim_alan_personel: personelAd
+                    });
+
+                    dbHareketler.push({
+                        urun_id: u.id,
+                        islem_turu: 'KARANTINA_GIRIS',
+                        miktar: it.adet,
+                        kaynak_tedarikci: magaza,
+                        onceki_stok: mevcutSaglamStok,
+                        sonraki_stok: mevcutSaglamStok,
+                        hedef_raf: hedefRaf,
+                        aciklama: `Mağaza Kusur Notu: ${kusurAciklamasi}`,
+                        personel: personelAd
+                    });
+                }
+
+                await insertOrMergeKarantinaKayitlari(entries, mevcutKarantina);
+                await insertStokHareketleriSafe(dbHareketler);
+
+                return sendJson(res, 200, {
+                    ok: true,
+                    itemCount: items.length,
+                    toplamAdet,
+                    hedefRaf,
+                    closedNotifications: 1,
+                    bildirimId
+                });
+            }
+
+            // B) BİLDİRİMSİZ MANUEL KARANTİNA GİRİŞİ
             const entries = [];
             const dbHareketler = [];
             let toplamAdet = 0;
@@ -230,43 +360,45 @@ module.exports = async function handler(req, res) {
             await insertOrMergeKarantinaKayitlari(entries, mevcutKarantina);
             await insertStokHareketleriSafe(dbHareketler);
 
-            // Eşleşen bekleyen mağaza defolu iade bildirimlerini otomatik tamamla
+            // Eşleşen bekleyen mağaza defolu iade bildirimlerini koşullu tamamla
             const nowIso = new Date().toISOString();
             const kapatilacakBildirimler = [];
-            if (bildirimId !== null) {
-                const hedefBildirim = (onayTalepleri || []).find(t => Number(t.id) === bildirimId);
-                if (hedefBildirim) kapatilacakBildirimler.push(hedefBildirim);
-            } else {
-                const kullanilan = new Set();
-                for (const it of items) {
-                    const u = urunMap.get(it.urunId);
-                    for (const t of onayTalepleri || []) {
-                        if (kullanilan.has(t.id)) continue;
-                        const esUrun = findUrunFromTalep(t, urunler);
-                        if (
-                            esUrun &&
-                            Number(esUrun.id) === Number(u.id) &&
-                            String(t.baslik || '').includes(magaza) &&
-                            it.adet >= (Number(t.miktar) || 1)
-                        ) {
-                            kullanilan.add(t.id);
-                            kapatilacakBildirimler.push(t);
-                            break;
-                        }
+            const kullanilan = new Set();
+            for (const it of items) {
+                const u = urunMap.get(it.urunId);
+                for (const t of onayTalepleri || []) {
+                    if (kullanilan.has(t.id)) continue;
+                    const esUrun = findUrunFromTalep(t, urunler);
+                    if (
+                        esUrun &&
+                        Number(esUrun.id) === Number(u.id) &&
+                        String(t.baslik || '').includes(magaza) &&
+                        it.adet >= (Number(t.miktar) || 1)
+                    ) {
+                        kullanilan.add(t.id);
+                        kapatilacakBildirimler.push(t);
+                        break;
                     }
                 }
             }
 
+            let closedNotifications = 0;
             if (kapatilacakBildirimler.length > 0) {
-                await Promise.all(
+                const closedResults = await Promise.all(
                     kapatilacakBildirimler.map(t =>
-                        sbUpdate('onay_talepleri', `id=${pgEq(t.id)}`, {
-                            durum: 'TAMAMLANDI',
-                            baslik: `${String(t.baslik || '').split(' | Kabul Eden:')[0]} | Kabul Eden: ${user.ad} (${hedefRaf})`,
-                            islem_tarihi: nowIso
-                        })
+                        sbUpdate(
+                            'onay_talepleri',
+                            `id=${pgEq(t.id)}&tip=${pgEq('MAGAZA_DEFOLU_IADE')}&durum=${pgEq('BEKLEMEDE')}`,
+                            {
+                                durum: 'TAMAMLANDI',
+                                baslik: `${String(t.baslik || '').split(' | Kabul Eden:')[0]} | Kabul Eden: ${user.ad} (${hedefRaf})`,
+                                islem_tarihi: nowIso
+                            },
+                            { returning: true }
+                        )
                     )
                 );
+                closedNotifications = closedResults.filter(r => Array.isArray(r) && r.length > 0).length;
             }
 
             return sendJson(res, 200, {
@@ -274,7 +406,7 @@ module.exports = async function handler(req, res) {
                 itemCount: items.length,
                 toplamAdet,
                 hedefRaf,
-                closedNotifications: kapatilacakBildirimler.length
+                closedNotifications
             });
         }
 

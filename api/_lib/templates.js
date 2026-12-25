@@ -190,7 +190,16 @@ const VIEW_GIRIS = `
                             </div>
                         </div>
 
+                        <div id="giris-secili-emir-bar" class="hidden mb-3 p-2.5 rounded-xl bg-indigo-50 border border-indigo-300 text-xs space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="giris-secili-emir-text" class="font-bold text-indigo-950 truncate"></span>
+                                <button type="button" onclick="temizleSeciliGirisEmri()" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Bağlantıyı Kaldır</button>
+                            </div>
+                            <p id="giris-secili-emir-uyari" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1"></p>
+                        </div>
+
                         <form id="form-mal-kabul" onsubmit="handleMalKabul(event)" novalidate class="space-y-3">
+                            <input type="hidden" id="giris-secili-emir-id" value="">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1">Ana Ürün Seç (Format: CİNSİYET-KATEGORİ-RENK)</label>
                                 <div class="flex gap-1.5">
@@ -291,9 +300,12 @@ const VIEW_GIRIS = `
                             <strong>🔒 İzole Karantina Kuralı:</strong> Kabul edilen defolu ürünler <strong>mevcut sağlam stoğa eklenmez</strong>; yalnızca <code>K-*</code> karantina raflarına ve ayrı <strong>Karantina Kataloğuna</strong> kaydedilir.
                         </div>
 
-                        <div id="karantina-secili-bildirim-bar" class="hidden p-2.5 rounded-xl bg-purple-50 border border-purple-300 text-xs flex items-center justify-between gap-2">
-                            <span id="karantina-secili-bildirim-text" class="font-bold text-purple-900 truncate"></span>
-                            <button type="button" onclick="temizleSeciliMagazaBildirimi()" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Temizle</button>
+                        <div id="karantina-secili-bildirim-bar" class="hidden p-2.5 rounded-xl bg-purple-50 border border-purple-300 text-xs space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="karantina-secili-bildirim-text" class="font-bold text-purple-900 truncate"></span>
+                                <button type="button" onclick="temizleSeciliMagazaBildirimi()" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Temizle</button>
+                            </div>
+                            <p id="karantina-secili-bildirim-uyari" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1"></p>
                         </div>
 
                         <form id="form-karantina-giris" onsubmit="handleKarantinaGiris(event)" novalidate class="space-y-3 text-xs">
@@ -708,7 +720,17 @@ const VIEW_CIKIS = `
                             <i data-lucide="arrow-up-right" class="w-4 h-4 text-emerald-600"></i>
                             Sevkiyat Çıkış Emri
                         </h3>
+                        <div id="cikis-secili-emir-bar" class="hidden mb-3 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="cikis-secili-emir-text" class="font-bold text-amber-950 truncate"></span>
+                                <button type="button" onclick="temizleSeciliCikisEmri()" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Bağlantıyı Kaldır</button>
+                            </div>
+                            <p id="cikis-secili-emir-uyari" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1"></p>
+                        </div>
+
                         <form id="form-stok-cikis" onsubmit="handleStokCikis(event)" novalidate class="space-y-3 text-xs">
+                            <input type="hidden" id="cikis-secili-emir-id" value="">
+                            <input type="hidden" id="cikis-secili-emir-miktar" value="">
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">Sevk Edilecek Ana Ürün</label>
                                 <div class="flex gap-1.5">

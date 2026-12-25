@@ -249,6 +249,40 @@ function parsePositiveInt(val, { min = 1, max = 1000000 } = {}) {
     return n;
 }
 
+function normalizeItemsByUrunId(rawItems, { min = 1, max = 100000 } = {}) {
+    const map = new Map();
+    for (const it of Array.isArray(rawItems) ? rawItems : []) {
+        const urunId = parsePositiveInt(it && it.urunId, { min: 1 });
+        const adet = parsePositiveInt(it && it.adet, { min, max });
+        if (urunId === null || adet === null) {
+            return { items: null, invalid: true };
+        }
+        map.set(urunId, (map.get(urunId) || 0) + adet);
+    }
+    const items = Array.from(map.entries()).map(([urunId, adet]) => ({ urunId, adet }));
+    return { items, invalid: false };
+}
+
+function formatEmirConflictMessage(emir, contextLabel = 'İşlem', fallbackId = null) {
+    const id = emir && emir.id != null ? Number(emir.id) : (fallbackId != null ? Number(fallbackId) : null);
+    const idLabel = id ? `İş Emri #${id}` : 'İş emri';
+    const durum = String((emir && emir.durum) || '').toUpperCase();
+    const baslik = String((emir && emir.baslik) || '');
+
+    if (durum === 'TAMAMLANDI') {
+        const m = baslik.match(/\|\s*(?:Giriş Tamamlandı|Sevkiyatı Yapan|Kabul Eden|Tamamlayan):\s*([^|]+)/i);
+        const kisi = m && m[1] ? m[1].trim() : '';
+        if (kisi) {
+            return `${contextLabel} çakışması: ${idLabel} daha önce ${kisi} tarafından tamamlandı. Mükerrer stok işlemi engellendi.`;
+        }
+        return `${contextLabel} çakışması: ${idLabel} daha önce başka bir personel tarafından tamamlandı. Mükerrer stok işlemi engellendi.`;
+    }
+    if (durum === 'REDDEDILDI') {
+        return `${contextLabel} çakışması: ${idLabel} daha önce iptal edildi veya reddedildi. İşlem engellendi.`;
+    }
+    return `${contextLabel} çakışması: ${idLabel} artık aktif değil${durum ? ` (Durum: ${durum})` : ''}. İşlem engellendi.`;
+}
+
 module.exports = {
     TEDARIKCI_LISTESI,
     getBaseUrunKodu,
@@ -262,5 +296,7 @@ module.exports = {
     parseKismiSevkBilgisi,
     buildKismiSevkBaslik,
     sanitizeText,
-    parsePositiveInt
+    parsePositiveInt,
+    normalizeItemsByUrunId,
+    formatEmirConflictMessage
 };

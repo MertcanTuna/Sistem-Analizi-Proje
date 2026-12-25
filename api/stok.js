@@ -1,6 +1,6 @@
 'use strict';
 
-const { sbSelect, sbSelectAll, sbInsert, sbUpdate, pgEq, pgInInts } = require('./_lib/supabase');
+const { sbSelect, sbSelectAll, sbInsert, sbUpdate, sbRpc, isMissingRpcError, pgEq, pgInInts } = require('./_lib/supabase');
 const {
     sendJson,
     verifySameOrigin,
@@ -14,11 +14,15 @@ const {
 const {
     getBaseUrunKodu,
     getBaseUrunAdi,
+    findUrunFromTalep,
+    emirinMagazasi,
     eslesenGirisEmirleriniBul,
     eslesenCikisEmirleriniBul,
     buildKismiSevkBaslik,
     sanitizeText,
     parsePositiveInt,
+    normalizeItemsByUrunId,
+    formatEmirConflictMessage,
     TEDARIKCI_LISTESI
 } = require('./_lib/domain');
 const { isKarantinaRaf, loadAllShelves, mergeShelvesWithUrunler } = require('./_lib/shelves');
@@ -101,21 +105,160 @@ module.exports = async function handler(req, res) {
 
             const tedarikci = sanitizeText(body.tedarikci, 160);
             const rawItems = Array.isArray(body.items) ? body.items : [];
+            const requestId = sanitizeText(body.requestId, 100) || null;
+            const hasEmirId = body.emirId !== undefined && body.emirId !== null && String(body.emirId).trim() !== '';
+            const emirId = hasEmirId ? parsePositiveInt(body.emirId, { min: 1 }) : null;
+
+            if (hasEmirId && emirId === null) {
+                return sendJson(res, 400, { error: 'Geçersiz iş emri ID.' });
+            }
             if (!tedarikci || !TEDARIKCI_LISTESI.includes(tedarikci)) {
                 return sendJson(res, 400, { error: 'Lütfen listeden geçerli bir tedarikçi / kaynak seçiniz.' });
             }
             if (rawItems.length === 0) return sendJson(res, 400, { error: 'En az 1 ürün bedeni seçiniz.' });
 
-            const items = [];
-            for (const it of rawItems) {
-                const urunId = parsePositiveInt(it && it.urunId, { min: 1 });
-                const adet = parsePositiveInt(it && it.adet, { min: 1, max: 100000 });
-                if (urunId === null || adet === null) {
-                    return sendJson(res, 400, { error: 'Geçersiz ürün ID veya kabul adedi (en az 1 olmalı).' });
+            const parsedItems = normalizeItemsByUrunId(rawItems, { min: 1, max: 100000 });
+            if (parsedItems.invalid || !parsedItems.items || parsedItems.items.length === 0) {
+                return sendJson(res, 400, { error: 'Geçersiz ürün ID veya kabul adedi (en az 1 olmalı).' });
+            }
+            const items = parsedItems.items;
+
+            // A) İŞ EMRİNE BAĞLI ATOMİK MAL KABUL (emirId verilmişse)
+            if (emirId !== null) {
+                const [urunler, emirRows] = await Promise.all([
+                    sbSelectAll('urunler', 'select=*&order=id.asc'),
+                    sbSelect('onay_talepleri', `select=*&id=${pgEq(emirId)}&limit=1`)
+                ]);
+                const urunMap = new Map(urunler.map(u => [Number(u.id), u]));
+
+                for (const it of items) {
+                    if (!urunMap.has(it.urunId)) {
+                        return sendJson(res, 404, { error: `Ürün bulunamadı (#${it.urunId}).` });
+                    }
                 }
-                items.push({ urunId, adet });
+
+                const emir = Array.isArray(emirRows) && emirRows[0] ? emirRows[0] : null;
+                if (!emir || emir.tip !== 'FABRIKA_TALEBI') {
+                    return sendJson(res, 404, { error: `Giriş Emri #${emirId} bulunamadı.` });
+                }
+                if (emir.durum !== 'ONAYLANDI' && emir.durum !== 'ILETILDI') {
+                    return sendJson(res, 409, {
+                        error: formatEmirConflictMessage(emir, 'Mal kabul', emirId),
+                        code: 'ORDER_CONFLICT',
+                        conflict: true,
+                        emirId
+                    });
+                }
+
+                const emirUrun = findUrunFromTalep(emir, urunler);
+                const emirUrunId = emirUrun ? Number(emirUrun.id) : null;
+                if (emirUrunId !== null) {
+                    const matchedItem = items.find(it => it.urunId === emirUrunId);
+                    if (!matchedItem) {
+                        return sendJson(res, 400, {
+                            error: `Seçili Giriş Emri #${emirId} için ${emir.urun} ürün/bedenini seçmelisiniz (veya emir bağlantısını kaldırın).`
+                        });
+                    }
+                    if (matchedItem.adet < (Number(emir.miktar) || 0)) {
+                        return sendJson(res, 400, {
+                            error: `Seçili Giriş Emri #${emirId} için ${emir.miktar} adet bekleniyor. Gelen adet eksikse "Uyuşmazlık Bildir" kullanın veya emir bağlantısını kaldırın.`
+                        });
+                    }
+                }
+
+                // Önce PostgreSQL FOR UPDATE atomik RPC'yi dene
+                try {
+                    const rpcRes = await sbRpc('rpc_emir_mal_kabul', {
+                        p_emir_id: emirId,
+                        p_emir_urun_id: emirUrunId,
+                        p_tedarikci: tedarikci,
+                        p_items: items,
+                        p_personel_ad: user.ad,
+                        p_personel_label: personelAd,
+                        p_personel_id: Number(user.id),
+                        p_request_id: requestId
+                    });
+                    if (rpcRes && typeof rpcRes === 'object') {
+                        if (rpcRes.ok === false) {
+                            const status = Number(rpcRes.status) || 409;
+                            return sendJson(res, status, {
+                                error: rpcRes.error || formatEmirConflictMessage(rpcRes, 'Mal kabul', emirId),
+                                code: rpcRes.code || 'ORDER_CONFLICT',
+                                conflict: status === 409,
+                                emirId
+                            });
+                        }
+                        return sendJson(res, 200, {
+                            ok: true,
+                            itemCount: Number(rpcRes.itemCount) || items.length,
+                            toplamAdet: Number(rpcRes.toplamAdet) || items.reduce((s, i) => s + i.adet, 0),
+                            matchedOrders: Number(rpcRes.matchedOrders) || 1,
+                            emirId
+                        });
+                    }
+                } catch (rpcErr) {
+                    if (!isMissingRpcError(rpcErr)) throw rpcErr;
+                }
+
+                // Fallback (SQL RPC henüz kurulmadıysa): ÖNCE koşullu emir kapatma, SONRA stok artırma
+                const nowIso = new Date().toISOString();
+                const temelBaslik = String(emir.baslik || 'Fabrika Tedarik').split(' | ')[0];
+                const yeniBaslik = `${temelBaslik} | Giriş Tamamlandı: ${user.ad}`;
+                const claimRows = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(emirId)}&tip=${pgEq('FABRIKA_TALEBI')}&durum=in.(ONAYLANDI,ILETILDI)`,
+                    { durum: 'TAMAMLANDI', baslik: yeniBaslik, islem_tarihi: nowIso },
+                    { returning: true }
+                );
+                if (!Array.isArray(claimRows) || claimRows.length === 0) {
+                    const latestRows = await sbSelect('onay_talepleri', `select=id,durum,baslik&id=${pgEq(emirId)}&limit=1`).catch(() => []);
+                    const latest = Array.isArray(latestRows) && latestRows[0] ? latestRows[0] : { id: emirId, durum: 'TAMAMLANDI' };
+                    return sendJson(res, 409, {
+                        error: formatEmirConflictMessage(latest, 'Mal kabul', emirId),
+                        code: 'ORDER_CONFLICT',
+                        conflict: true,
+                        emirId
+                    });
+                }
+
+                const ops = [];
+                const dbHareketler = [];
+                let toplamAdet = 0;
+
+                items.forEach(it => {
+                    const u = urunMap.get(it.urunId);
+                    const yeniStok = (Number(u.mevcut_stok) || 0) + it.adet;
+                    const tedarikciYazi = emirUrunId !== null && it.urunId === emirUrunId
+                        ? `${tedarikci} (Fabrika Tedarik Emri)`
+                        : tedarikci;
+
+                    toplamAdet += it.adet;
+                    ops.push(sbUpdate('urunler', `id=${pgEq(u.id)}`, { mevcut_stok: yeniStok }));
+                    dbHareketler.push({
+                        urun_id: u.id,
+                        islem_turu: 'GIRIS',
+                        miktar: it.adet,
+                        kaynak_tedarikci: tedarikciYazi,
+                        onceki_stok: Number(u.mevcut_stok) || 0,
+                        sonraki_stok: yeniStok,
+                        hedef_raf: u.raf_konumu,
+                        personel: personelAd
+                    });
+                });
+
+                ops.push(insertStokHareketleri(dbHareketler));
+                await Promise.all(ops);
+
+                return sendJson(res, 200, {
+                    ok: true,
+                    itemCount: items.length,
+                    toplamAdet,
+                    matchedOrders: 1,
+                    emirId
+                });
             }
 
+            // B) EMİRSİZ SERBEST MAL KABUL
             const [urunler, onayTalepleri] = await Promise.all([
                 sbSelectAll('urunler', 'select=*&order=id.asc'),
                 sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=250')
@@ -130,6 +273,53 @@ module.exports = async function handler(req, res) {
 
             const eslesme = eslesenGirisEmirleriniBul(items, urunler, onayTalepleri);
             const nowIso = new Date().toISOString();
+            const closedEmirler = [];
+            const closedUrunIds = new Set();
+
+            // Eşleşen açık emir varsa koşullu olarak kapat (çift kapatmayı engeller)
+            for (const t of eslesme.hepsi) {
+                const temelBaslik = String(t.baslik || 'Fabrika Tedarik').split(' | ')[0];
+                const yeniBaslik = `${temelBaslik} | Giriş Tamamlandı: ${user.ad}`;
+                const upd = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(t.id)}&tip=${pgEq('FABRIKA_TALEBI')}&durum=in.(ONAYLANDI,ILETILDI)`,
+                    { durum: 'TAMAMLANDI', baslik: yeniBaslik, islem_tarihi: nowIso },
+                    { returning: true }
+                );
+                if (Array.isArray(upd) && upd.length > 0) {
+                    closedEmirler.push(t);
+                    const eu = findUrunFromTalep(t, urunler);
+                    if (eu) closedUrunIds.add(Number(eu.id));
+                }
+            }
+
+            // Eşleşen açık emir yoksa atomik serbest RPC'yi dene
+            if (closedEmirler.length === 0) {
+                try {
+                    const rpcRes = await sbRpc('rpc_stok_serbest_islem', {
+                        p_operation: 'mal_kabul',
+                        p_kaynak_veya_magaza: tedarikci,
+                        p_items: items,
+                        p_personel_label: personelAd,
+                        p_personel_id: Number(user.id),
+                        p_request_id: requestId
+                    });
+                    if (rpcRes && typeof rpcRes === 'object') {
+                        if (rpcRes.ok === false) {
+                            return sendJson(res, Number(rpcRes.status) || 400, { error: rpcRes.error || 'İşlem başarısız.' });
+                        }
+                        return sendJson(res, 200, {
+                            ok: true,
+                            itemCount: Number(rpcRes.itemCount) || items.length,
+                            toplamAdet: Number(rpcRes.toplamAdet) || items.reduce((s, i) => s + i.adet, 0),
+                            matchedOrders: 0
+                        });
+                    }
+                } catch (rpcErr) {
+                    if (!isMissingRpcError(rpcErr)) throw rpcErr;
+                }
+            }
+
             const ops = [];
             const dbHareketler = [];
             let toplamAdet = 0;
@@ -138,7 +328,7 @@ module.exports = async function handler(req, res) {
                 const u = urunMap.get(it.urunId);
                 const yeniStok = (Number(u.mevcut_stok) || 0) + it.adet;
                 const raf = u.raf_konumu;
-                const emirli = eslesme.perUrun.has(it.urunId);
+                const emirli = closedUrunIds.has(Number(it.urunId));
                 const tedarikciYazi = emirli ? `${tedarikci} (Fabrika Tedarik Emri)` : tedarikci;
 
                 toplamAdet += it.adet;
@@ -159,24 +349,12 @@ module.exports = async function handler(req, res) {
                 ops.push(insertStokHareketleri(dbHareketler));
             }
 
-            eslesme.hepsi.forEach(t => {
-                const temelBaslik = String(t.baslik || 'Fabrika Tedarik').split(' | ')[0];
-                const yeniBaslik = `${temelBaslik} | Giriş Tamamlandı: ${user.ad}`;
-                ops.push(
-                    sbUpdate('onay_talepleri', `id=${pgEq(t.id)}`, {
-                        durum: 'TAMAMLANDI',
-                        baslik: yeniBaslik,
-                        islem_tarihi: nowIso
-                    })
-                );
-            });
-
             await Promise.all(ops);
             return sendJson(res, 200, {
                 ok: true,
                 itemCount: items.length,
                 toplamAdet,
-                matchedOrders: eslesme.hepsi.length
+                matchedOrders: closedEmirler.length
             });
         }
 
@@ -440,19 +618,245 @@ module.exports = async function handler(req, res) {
 
             const magaza = sanitizeText(body.magaza, 160);
             const rawItems = Array.isArray(body.items) ? body.items : [];
+            const requestId = sanitizeText(body.requestId, 100) || null;
+            const hasEmirId = body.emirId !== undefined && body.emirId !== null && String(body.emirId).trim() !== '';
+            const emirId = hasEmirId ? parsePositiveInt(body.emirId, { min: 1 }) : null;
+            const hasExpectedMiktar =
+                body.expectedEmirMiktar !== undefined &&
+                body.expectedEmirMiktar !== null &&
+                String(body.expectedEmirMiktar).trim() !== '';
+            const expectedEmirMiktar = hasExpectedMiktar
+                ? parsePositiveInt(body.expectedEmirMiktar, { min: 1, max: 1000000 })
+                : null;
+
+            if (hasEmirId && emirId === null) {
+                return sendJson(res, 400, { error: 'Geçersiz iş emri ID.' });
+            }
+            if (hasExpectedMiktar && expectedEmirMiktar === null) {
+                return sendJson(res, 400, { error: 'Geçersiz beklenen iş emri miktarı.' });
+            }
             if (!magaza) return sendJson(res, 400, { error: 'Hedef mağaza / şube seçiniz.' });
             if (rawItems.length === 0) return sendJson(res, 400, { error: 'Sevkiyat için en az 1 beden seçiniz.' });
 
-            const items = [];
-            for (const it of rawItems) {
-                const urunId = parsePositiveInt(it && it.urunId, { min: 1 });
-                const adet = parsePositiveInt(it && it.adet, { min: 1, max: 100000 });
-                if (urunId === null || adet === null) {
-                    return sendJson(res, 400, { error: 'Geçersiz ürün ID veya çıkış adedi.' });
+            const parsedItems = normalizeItemsByUrunId(rawItems, { min: 1, max: 100000 });
+            if (parsedItems.invalid || !parsedItems.items || parsedItems.items.length === 0) {
+                return sendJson(res, 400, { error: 'Geçersiz ürün ID veya çıkış adedi.' });
+            }
+            const items = parsedItems.items;
+
+            // A) İŞ EMRİNE BAĞLI ATOMİK SEVKİYAT ÇIKIŞI (emirId verilmişse)
+            if (emirId !== null) {
+                const [urunler, emirRows, onayTalepleri] = await Promise.all([
+                    sbSelectAll('urunler', 'select=*&order=id.asc'),
+                    sbSelect('onay_talepleri', `select=*&id=${pgEq(emirId)}&limit=1`),
+                    sbSelect('onay_talepleri', `select=id,tip,durum,baslik&tip=${pgEq('TEDARIK_TALEBI')}&durum=${pgEq('BEKLEMEDE')}&order=created_at.desc&limit=100`)
+                ]);
+                const urunMap = new Map(urunler.map(u => [Number(u.id), u]));
+
+                for (const it of items) {
+                    const u = urunMap.get(it.urunId);
+                    if (!u) return sendJson(res, 404, { error: `Ürün bulunamadı (#${it.urunId}).` });
+                    if (it.adet > Number(u.mevcut_stok)) {
+                        return sendJson(res, 400, {
+                            error: `${getBaseUrunAdi(u)} (${u.beden}) için yetersiz stok! Mevcut: ${u.mevcut_stok} ad.`
+                        });
+                    }
                 }
-                items.push({ urunId, adet });
+
+                const emir = Array.isArray(emirRows) && emirRows[0] ? emirRows[0] : null;
+                if (!emir || (emir.tip !== 'MAGAZA_TALEBI' && emir.tip !== 'FABRIKA_IADE')) {
+                    return sendJson(res, 404, { error: `Sevkiyat Emri #${emirId} bulunamadı.` });
+                }
+                if (emir.durum !== 'ONAYLANDI') {
+                    return sendJson(res, 409, {
+                        error: formatEmirConflictMessage(emir, 'Sevkiyat', emirId),
+                        code: 'ORDER_CONFLICT',
+                        conflict: true,
+                        emirId
+                    });
+                }
+                if (expectedEmirMiktar !== null && Number(emir.miktar) !== expectedEmirMiktar) {
+                    return sendJson(res, 409, {
+                        error: `İş emri çakışması: İş Emri #${emirId} başka bir personel tarafından kısmi olarak güncellendi (Güncel kalan: ${emir.miktar} ad.). Lütfen güncel emri kontrol edip tekrar deneyin.`,
+                        code: 'ORDER_MODIFIED',
+                        conflict: true,
+                        currentMiktar: Number(emir.miktar),
+                        emirId
+                    });
+                }
+
+                const hedefM = emirinMagazasi(emir);
+                if (hedefM && hedefM !== magaza) {
+                    return sendJson(res, 400, {
+                        error: `Seçili Sevkiyat Emri #${emirId} için hedef mağaza "${hedefM}" olmalıdır (veya emir bağlantısını kaldırın).`
+                    });
+                }
+
+                const emirUrun = findUrunFromTalep(emir, urunler);
+                const emirUrunId = emirUrun ? Number(emirUrun.id) : null;
+                let emirAdet = Number(emir.miktar) || 0;
+                let isPartial = false;
+
+                if (emirUrunId !== null) {
+                    const matchedItem = items.find(it => it.urunId === emirUrunId);
+                    if (!matchedItem) {
+                        return sendJson(res, 400, {
+                            error: `Seçili Sevkiyat Emri #${emirId} için ${emir.urun} ürün/bedenini seçmelisiniz (veya emir bağlantısını kaldırın).`
+                        });
+                    }
+                    if (matchedItem.adet > (Number(emir.miktar) || 0)) {
+                        return sendJson(res, 400, {
+                            error: `Seçili Sevkiyat Emri #${emirId} için en fazla ${emir.miktar} adet çıkış yapılabilir (girilen: ${matchedItem.adet} ad.).`
+                        });
+                    }
+                    emirAdet = matchedItem.adet;
+                    isPartial = emirAdet < (Number(emir.miktar) || 0);
+                }
+
+                // Önce PostgreSQL FOR UPDATE atomik RPC'yi dene
+                try {
+                    const rpcRes = await sbRpc('rpc_emir_cikis', {
+                        p_emir_id: emirId,
+                        p_emir_urun_id: emirUrunId,
+                        p_expected_miktar: expectedEmirMiktar,
+                        p_magaza: magaza,
+                        p_items: items,
+                        p_personel_ad: user.ad,
+                        p_personel_label: personelAd,
+                        p_personel_id: Number(user.id),
+                        p_request_id: requestId
+                    });
+                    if (rpcRes && typeof rpcRes === 'object') {
+                        if (rpcRes.ok === false) {
+                            const status = Number(rpcRes.status) || 409;
+                            return sendJson(res, status, {
+                                error: rpcRes.error || formatEmirConflictMessage(rpcRes, 'Sevkiyat', emirId),
+                                code: rpcRes.code || 'ORDER_CONFLICT',
+                                conflict: status === 409,
+                                currentMiktar: rpcRes.currentMiktar,
+                                emirId
+                            });
+                        }
+                        return sendJson(res, 200, {
+                            ok: true,
+                            itemCount: Number(rpcRes.itemCount) || items.length,
+                            toplamAdet: Number(rpcRes.toplamAdet) || items.reduce((s, i) => s + i.adet, 0),
+                            matchedOrders: Number(rpcRes.matchedOrders) || 0,
+                            partialOrders: Number(rpcRes.partialOrders) || 0,
+                            notifiedPartialCount: Number(rpcRes.notifiedPartialCount) || 0,
+                            emirId
+                        });
+                    }
+                } catch (rpcErr) {
+                    if (!isMissingRpcError(rpcErr)) throw rpcErr;
+                }
+
+                // Fallback (SQL RPC henüz kurulmadıysa): ÖNCE koşullu emir güncelleme, SONRA stok düşümü
+                const nowIso = new Date().toISOString();
+                const emirMiktar = Number(emir.miktar) || 0;
+                let kalanEmir = 0;
+                let kismiBilgi = null;
+                let claimPatch;
+
+                if (isPartial) {
+                    kalanEmir = emirMiktar - emirAdet;
+                    kismiBilgi = buildKismiSevkBaslik(emir.baslik, emirAdet, kalanEmir, user.ad);
+                    claimPatch = { miktar: kalanEmir, baslik: kismiBilgi.baslik, islem_tarihi: nowIso };
+                } else {
+                    claimPatch = {
+                        durum: 'TAMAMLANDI',
+                        baslik: `${String(emir.baslik || '')} | Sevkiyatı Yapan: ${user.ad}`,
+                        islem_tarihi: nowIso
+                    };
+                }
+
+                const claimRows = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(emirId)}&durum=${pgEq('ONAYLANDI')}&miktar=${pgEq(emirMiktar)}`,
+                    claimPatch,
+                    { returning: true }
+                );
+                if (!Array.isArray(claimRows) || claimRows.length === 0) {
+                    const latestRows = await sbSelect('onay_talepleri', `select=id,durum,miktar,baslik&id=${pgEq(emirId)}&limit=1`).catch(() => []);
+                    const latest = Array.isArray(latestRows) && latestRows[0] ? latestRows[0] : { id: emirId, durum: 'TAMAMLANDI' };
+                    const modified = latest.durum === 'ONAYLANDI' && Number(latest.miktar) !== emirMiktar;
+                    return sendJson(res, 409, {
+                        error: modified
+                            ? `İş emri çakışması: İş Emri #${emirId} başka bir personel tarafından kısmi olarak güncellendi (Güncel kalan: ${latest.miktar} ad.).`
+                            : formatEmirConflictMessage(latest, 'Sevkiyat', emirId),
+                        code: modified ? 'ORDER_MODIFIED' : 'ORDER_CONFLICT',
+                        conflict: true,
+                        emirId
+                    });
+                }
+
+                const ops = [];
+                const dbHareketler = [];
+                const yeniStokMap = new Map();
+                let toplamAdet = 0;
+
+                items.forEach(it => {
+                    const u = urunMap.get(it.urunId);
+                    const yeniStok = Number(u.mevcut_stok) - it.adet;
+                    yeniStokMap.set(Number(u.id), yeniStok);
+                    const isOrderItem = emirUrunId !== null && it.urunId === emirUrunId;
+                    const magazaYazi = isOrderItem
+                        ? (isPartial ? `${magaza} (Kısmi Sevkiyat • Yönetici Emri)` : `${magaza} (Yönetici Emri)`)
+                        : magaza;
+
+                    toplamAdet += it.adet;
+                    ops.push(sbUpdate('urunler', `id=${pgEq(u.id)}`, { mevcut_stok: yeniStok }));
+                    dbHareketler.push({
+                        urun_id: u.id,
+                        islem_turu: 'CIKIS',
+                        miktar: it.adet,
+                        onceki_stok: Number(u.mevcut_stok) || 0,
+                        sonraki_stok: yeniStok,
+                        hedef_magaza: magazaYazi,
+                        hedef_raf: u.raf_konumu,
+                        personel: personelAd
+                    });
+                });
+
+                ops.push(insertStokHareketleri(dbHareketler));
+
+                let notifiedPartialCount = 0;
+                if (!isPartial) {
+                    const kapatOp = kapatAcikTedarikBildirimi({ talepId: emirId, userAd: user.ad, onayTalepleri, nowIso });
+                    if (kapatOp) ops.push(kapatOp);
+                } else if (emirUrunId !== null) {
+                    const kalanStok = yeniStokMap.has(emirUrunId) ? yeniStokMap.get(emirUrunId) : 0;
+                    if (kalanStok < kalanEmir) {
+                        const eksikAdet = Math.max(1, kalanEmir - Math.max(0, kalanStok));
+                        ops.push(
+                            upsertKismiSevkBildirimi({
+                                talep: emir,
+                                toplamGonderilen: kismiBilgi.toplamGonderilen,
+                                kalanEmir,
+                                kalanStok: Math.max(0, kalanStok),
+                                eksikAdet,
+                                userAd: user.ad,
+                                onayTalepleri,
+                                nowIso
+                            })
+                        );
+                        notifiedPartialCount = 1;
+                    }
+                }
+
+                await Promise.all(ops);
+                return sendJson(res, 200, {
+                    ok: true,
+                    itemCount: items.length,
+                    toplamAdet,
+                    matchedOrders: isPartial ? 0 : 1,
+                    partialOrders: isPartial ? 1 : 0,
+                    notifiedPartialCount,
+                    emirId
+                });
             }
 
+            // B) EMİRSİZ SERBEST STOK ÇIKIŞI
             const [urunler, onayTalepleri] = await Promise.all([
                 sbSelectAll('urunler', 'select=*&order=id.asc'),
                 sbSelect('onay_talepleri', 'select=*&order=created_at.desc&limit=250')
@@ -471,8 +875,79 @@ module.exports = async function handler(req, res) {
             }
 
             const eslesme = eslesenCikisEmirleriniBul(items, magaza, urunler, onayTalepleri);
-            const kismiUrunIds = new Set((eslesme.kismi || []).map(k => Number(k.urun.id)));
             const nowIso = new Date().toISOString();
+            const closedFull = [];
+            const closedPartial = [];
+            const closedUrunIds = new Set();
+            const closedPartialUrunIds = new Set();
+
+            // Eşleşen açık emirleri koşullu kapat (yarış durumunda çift kapatmayı önler)
+            for (const t of eslesme.hepsi) {
+                const upd = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(t.id)}&durum=${pgEq('ONAYLANDI')}&miktar=${pgEq(Number(t.miktar) || 0)}`,
+                    {
+                        durum: 'TAMAMLANDI',
+                        baslik: `${String(t.baslik || '')} | Sevkiyatı Yapan: ${user.ad}`,
+                        islem_tarihi: nowIso
+                    },
+                    { returning: true }
+                );
+                if (Array.isArray(upd) && upd.length > 0) {
+                    closedFull.push(t);
+                    const eu = findUrunFromTalep(t, urunler);
+                    if (eu) closedUrunIds.add(Number(eu.id));
+                }
+            }
+
+            for (const k of eslesme.kismi || []) {
+                const kismiBilgi = buildKismiSevkBaslik(k.talep.baslik, k.gonderilen, k.kalanEmir, user.ad);
+                const upd = await sbUpdate(
+                    'onay_talepleri',
+                    `id=${pgEq(k.talep.id)}&durum=${pgEq('ONAYLANDI')}&miktar=${pgEq(Number(k.talep.miktar) || 0)}`,
+                    {
+                        miktar: k.kalanEmir,
+                        baslik: kismiBilgi.baslik,
+                        islem_tarihi: nowIso
+                    },
+                    { returning: true }
+                );
+                if (Array.isArray(upd) && upd.length > 0) {
+                    closedPartial.push({ ...k, kismiBilgi });
+                    closedUrunIds.add(Number(k.urun.id));
+                    closedPartialUrunIds.add(Number(k.urun.id));
+                }
+            }
+
+            // Eşleşen açık emir yoksa atomik serbest RPC'yi dene
+            if (closedFull.length === 0 && closedPartial.length === 0) {
+                try {
+                    const rpcRes = await sbRpc('rpc_stok_serbest_islem', {
+                        p_operation: 'cikis',
+                        p_kaynak_veya_magaza: magaza,
+                        p_items: items,
+                        p_personel_label: personelAd,
+                        p_personel_id: Number(user.id),
+                        p_request_id: requestId
+                    });
+                    if (rpcRes && typeof rpcRes === 'object') {
+                        if (rpcRes.ok === false) {
+                            return sendJson(res, Number(rpcRes.status) || 400, { error: rpcRes.error || 'İşlem başarısız.' });
+                        }
+                        return sendJson(res, 200, {
+                            ok: true,
+                            itemCount: Number(rpcRes.itemCount) || items.length,
+                            toplamAdet: Number(rpcRes.toplamAdet) || items.reduce((s, i) => s + i.adet, 0),
+                            matchedOrders: 0,
+                            partialOrders: 0,
+                            notifiedPartialCount: 0
+                        });
+                    }
+                } catch (rpcErr) {
+                    if (!isMissingRpcError(rpcErr)) throw rpcErr;
+                }
+            }
+
             const ops = [];
             const dbHareketler = [];
             const yeniStokMap = new Map();
@@ -482,8 +957,8 @@ module.exports = async function handler(req, res) {
                 const u = urunMap.get(it.urunId);
                 const yeniStok = Number(u.mevcut_stok) - it.adet;
                 yeniStokMap.set(Number(u.id), yeniStok);
-                const emirli = eslesme.perUrun.has(it.urunId);
-                const kismiMi = kismiUrunIds.has(Number(it.urunId));
+                const emirli = closedUrunIds.has(Number(it.urunId));
+                const kismiMi = closedPartialUrunIds.has(Number(it.urunId));
                 const magazaYazi = kismiMi
                     ? `${magaza} (Kısmi Sevkiyat • Yönetici Emri)`
                     : (emirli ? `${magaza} (Yönetici Emri)` : magaza);
@@ -503,29 +978,13 @@ module.exports = async function handler(req, res) {
             });
 
             ops.push(insertStokHareketleri(dbHareketler));
-            eslesme.hepsi.forEach(t => {
-                ops.push(
-                    sbUpdate('onay_talepleri', `id=${pgEq(t.id)}`, {
-                        durum: 'TAMAMLANDI',
-                        baslik: `${String(t.baslik || '')} | Sevkiyatı Yapan: ${user.ad}`,
-                        islem_tarihi: nowIso
-                    })
-                );
+            closedFull.forEach(t => {
                 const kapatOp = kapatAcikTedarikBildirimi({ talepId: t.id, userAd: user.ad, onayTalepleri, nowIso });
                 if (kapatOp) ops.push(kapatOp);
             });
 
             let notifiedPartialCount = 0;
-            (eslesme.kismi || []).forEach(k => {
-                const kismiBilgi = buildKismiSevkBaslik(k.talep.baslik, k.gonderilen, k.kalanEmir, user.ad);
-                ops.push(
-                    sbUpdate('onay_talepleri', `id=${pgEq(k.talep.id)}&durum=${pgEq('ONAYLANDI')}`, {
-                        miktar: k.kalanEmir,
-                        baslik: kismiBilgi.baslik,
-                        islem_tarihi: nowIso
-                    })
-                );
-
+            closedPartial.forEach(k => {
                 const kalanStok = yeniStokMap.has(Number(k.urun.id))
                     ? yeniStokMap.get(Number(k.urun.id))
                     : (Number(k.urun.mevcut_stok) || 0);
@@ -534,7 +993,7 @@ module.exports = async function handler(req, res) {
                     ops.push(
                         upsertKismiSevkBildirimi({
                             talep: k.talep,
-                            toplamGonderilen: kismiBilgi.toplamGonderilen,
+                            toplamGonderilen: k.kismiBilgi.toplamGonderilen,
                             kalanEmir: k.kalanEmir,
                             kalanStok: Math.max(0, kalanStok),
                             eksikAdet,
@@ -552,8 +1011,8 @@ module.exports = async function handler(req, res) {
                 ok: true,
                 itemCount: items.length,
                 toplamAdet,
-                matchedOrders: eslesme.hepsi.length,
-                partialOrders: (eslesme.kismi || []).length,
+                matchedOrders: closedFull.length,
+                partialOrders: closedPartial.length,
                 notifiedPartialCount
             });
         }

@@ -63,6 +63,57 @@ function getCurrentUserOfflineQueue() {
     return all.filter(item => !item.username || String(item.username).toLowerCase() === uname);
 }
 
+function createClientRequestId(prefix = 'req') {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `${prefix}_${crypto.randomUUID()}`;
+    }
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getQueuedOrderKey(path, body) {
+    const p = String(path || '');
+    const b = body && typeof body === 'object' ? body : {};
+    if (p.startsWith('/api/stok')) {
+        const op = String(b.operation || '').toLowerCase();
+        const emirId = Number(b.emirId);
+        if ((op === 'mal_kabul' || op === 'cikis') && Number.isInteger(emirId) && emirId > 0) {
+            return { type: op, id: emirId, key: `stok:${op}:${emirId}` };
+        }
+    }
+    if (p.startsWith('/api/karantina')) {
+        const op = String(b.operation || '').toLowerCase();
+        const bildirimId = Number(b.bildirimId);
+        if (op === 'giris' && Number.isInteger(bildirimId) && bildirimId > 0) {
+            return { type: 'karantina_giris', id: bildirimId, key: `karantina:giris:${bildirimId}` };
+        }
+    }
+    return null;
+}
+
+function getQueuedOrderStatusMap() {
+    const map = { mal_kabul: {}, cikis: {}, karantina_giris: {} };
+    const queue = getCurrentUserOfflineQueue();
+    queue.forEach(item => {
+        const meta = getQueuedOrderKey(item.path, item.body);
+        if (!meta) return;
+        const prev = map[meta.type][meta.id];
+        if (item.status === 'conflict') {
+            map[meta.type][meta.id] = 'conflict';
+        } else if (prev !== 'conflict' && (item.status === 'pending' || item.status === 'syncing')) {
+            map[meta.type][meta.id] = item.status;
+        }
+    });
+    return map;
+}
+
+function refreshOrderQueueBadges() {
+    if (typeof ilkVeriDurumu !== 'undefined' && ilkVeriDurumu === 'hazir') {
+        if (typeof renderBekleyenGirisler === 'function') renderBekleyenGirisler();
+        if (typeof renderBekleyenCikislar === 'function') renderBekleyenCikislar();
+        if (typeof renderBekleyenKarantinaBildirimleri === 'function') renderBekleyenKarantinaBildirimleri();
+    }
+}
+
 function isNetworkFailureError(err) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
     if (!err) return false;
@@ -103,18 +154,20 @@ function describeOfflineOperation(path, method, body) {
             const items = Array.isArray(b.items) ? b.items : [];
             const toplam = items.reduce((s, i) => s + (Number(i.adet) || 0), 0);
             const urunOzeti = summarizeUrunIdsForQueue(items);
+            const emirNot = b.emirId ? `Emir #${b.emirId} • ` : '';
             return {
                 label: 'Stok Girişi (Mal Kabul)',
-                detail: `${urunOzeti ? urunOzeti + ' • ' : ''}${items.length} beden, ${toplam} adet • Kaynak: ${b.tedarikci || '-'}`
+                detail: `${emirNot}${urunOzeti ? urunOzeti + ' • ' : ''}${items.length} beden, ${toplam} adet • Kaynak: ${b.tedarikci || '-'}`
             };
         }
         if (op === 'cikis') {
             const items = Array.isArray(b.items) ? b.items : [];
             const toplam = items.reduce((s, i) => s + (Number(i.adet) || 0), 0);
             const urunOzeti = summarizeUrunIdsForQueue(items);
+            const emirNot = b.emirId ? `Emir #${b.emirId} • ` : '';
             return {
                 label: 'Stok Çıkışı (Sevkiyat)',
-                detail: `${urunOzeti ? urunOzeti + ' • ' : ''}${items.length} beden, ${toplam} adet • Mağaza: ${b.magaza || '-'}`
+                detail: `${emirNot}${urunOzeti ? urunOzeti + ' • ' : ''}${items.length} beden, ${toplam} adet • Mağaza: ${b.magaza || '-'}`
             };
         }
         if (op === 'transfer') {
@@ -193,9 +246,10 @@ function describeOfflineOperation(path, method, body) {
         if (op === 'giris') {
             const items = Array.isArray(b.items) ? b.items : [];
             const toplam = items.reduce((s, i) => s + (Number(i.adet) || 0), 0);
+            const bildirimNot = b.bildirimId ? `Bildirim #${b.bildirimId} • ` : '';
             return {
                 label: 'Karantina Girişi (K-Rafı)',
-                detail: `${items.length} beden, ${toplam} adet → ${b.hedefRaf || '-'} (${b.magaza || '-'})`
+                detail: `${bildirimNot}${items.length} beden, ${toplam} adet → ${b.hedefRaf || '-'} (${b.magaza || '-'})`
             };
         }
         if (op === 'cikis') {
@@ -250,6 +304,23 @@ function setConnectionStatus(online) {
 }
 
 function enqueueOfflineOperation(path, method, body) {
+    const orderMeta = getQueuedOrderKey(path, body);
+    if (orderMeta) {
+        const myQueue = getCurrentUserOfflineQueue();
+        const existing = myQueue.find(q => {
+            if (q.status !== 'pending' && q.status !== 'syncing') return false;
+            const qMeta = getQueuedOrderKey(q.path, q.body);
+            return qMeta && qMeta.key === orderMeta.key;
+        });
+        if (existing) {
+            showToast(
+                `BU İŞ EMRİ ZATEN KUYRUKTA: İş Emri #${orderMeta.id} çevrimdışı kuyruğunuzda bekliyor. Mükerrer kayıt eklenmedi.`,
+                'warning'
+            );
+            return { queued: true, offlineQueued: true, duplicateQueued: true, queueItem: existing };
+        }
+    }
+
     const desc = describeOfflineOperation(path, method, body);
     const item = {
         id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -263,7 +334,8 @@ function enqueueOfflineOperation(path, method, body) {
         createdAt: new Date().toISOString(),
         status: 'pending',
         attempts: 0,
-        lastError: null
+        lastError: null,
+        conflictCode: null
     };
 
     const all = loadAllOfflineQueueItems();
@@ -272,6 +344,7 @@ function enqueueOfflineOperation(path, method, body) {
 
     setConnectionStatus(false);
     renderOfflineQueueUI();
+    refreshOrderQueueBadges();
 
     showToast(
         `İNTERNET YOK • KUYRUĞA ALINDI: "${item.label}" (${item.detail}). Bağlantı geldiğinde otomatik gönderilecek.`,
@@ -284,6 +357,7 @@ function enqueueOfflineOperation(path, method, body) {
 function renderOfflineQueueUI() {
     const queue = getCurrentUserOfflineQueue();
     const pendingCount = queue.filter(i => i.status === 'pending' || i.status === 'syncing').length;
+    const conflictCount = queue.filter(i => i.status === 'conflict').length;
     const failedCount = queue.filter(i => i.status === 'failed').length;
     const totalCount = queue.length;
 
@@ -300,6 +374,10 @@ function renderOfflineQueueUI() {
             badge.className = 'text-[10px] bg-blue-500/25 text-blue-200 font-bold px-2 py-0.5 rounded-full border border-blue-400/40 flex items-center gap-1 transition';
             dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-300 animate-ping';
             text.textContent = 'Kuyruk Senkronize Ediliyor...';
+        } else if (conflictCount > 0) {
+            badge.className = 'text-[10px] bg-rose-500/25 text-rose-100 font-bold px-2 py-0.5 rounded-full border border-rose-400/40 flex items-center gap-1 transition';
+            dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-300';
+            text.textContent = `${conflictCount} İş Emri Çakışması`;
         } else {
             badge.className = 'text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-2 py-0.5 rounded-full border border-emerald-400/30 flex items-center gap-1 transition';
             dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
@@ -314,7 +392,7 @@ function renderOfflineQueueUI() {
         if (totalCount > 0) {
             headerBtn.classList.remove('hidden');
             headerCount.textContent = String(totalCount);
-            if (failedCount > 0 && pendingCount === 0) {
+            if ((failedCount > 0 || conflictCount > 0) && pendingCount === 0) {
                 headerBtn.className = 'px-2.5 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 rounded-xl transition border border-rose-400/40 text-xs flex items-center gap-1.5 font-bold';
                 headerCount.className = 'bg-rose-500 text-white font-black text-[10px] px-1.5 py-0.5 rounded-full';
             } else {
@@ -341,7 +419,11 @@ function renderOfflineQueueUI() {
                 bannerTitle.textContent = totalCount > 0
                     ? `İnternet Bağlantısı Yok — Kuyrukta Bekleyen ${totalCount} İşlem Var`
                     : 'İnternet Bağlantısı Kesildi (Çevrimdışı Mod Aktif)';
-                bannerSub.textContent = 'Yapacağınız tüm stok, raf ve veritabanı işlemleri hata vermeden kuyruğa alınır ve internet geldiğinde otomatik gönderilir.';
+                bannerSub.textContent = 'Yapacağınız tüm stok, raf ve veritabanı işlemleri hata vermeden kuyruğa alınır ve internet geldiğinde çakışma kontrolüyle gönderilir.';
+            } else if (conflictCount > 0 && pendingCount === 0) {
+                banner.className = 'rounded-2xl border-2 border-rose-400 bg-rose-50 p-3.5 shadow-sm space-y-2.5';
+                bannerTitle.textContent = `İş Emri Çakışması: ${conflictCount} İşlem Başka Personel Tarafından Tamamlandığı İçin Engellendi`;
+                bannerSub.textContent = 'Mükerrer stok hareketi oluşturulmadı. Çakışan kayıtları inceleyip kaldırmak için "Kuyruğu Yönet" butonunu açın.';
             } else if (failedCount > 0 && pendingCount === 0) {
                 banner.className = 'rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 shadow-sm space-y-2.5';
                 bannerTitle.textContent = `Kuyrukta Hata Alan ${failedCount} İşlem İnceleme Bekliyor`;
@@ -356,7 +438,7 @@ function renderOfflineQueueUI() {
 
             if (bannerSyncBtn) {
                 bannerSyncBtn.disabled = isFlushingOfflineQueue || pendingCount === 0;
-                bannerSyncBtn.classList.toggle('hidden', totalCount === 0);
+                bannerSyncBtn.classList.toggle('hidden', totalCount === 0 || (pendingCount === 0 && failedCount === 0));
             }
 
             if (totalCount === 0) {
@@ -368,16 +450,18 @@ function renderOfflineQueueUI() {
                     const saat = formatTarihSaat(item.createdAt);
                     const badgeHtml = item.status === 'syncing'
                         ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">Gönderiliyor...</span>'
-                        : item.status === 'failed'
-                            ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">Hata</span>'
-                            : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Kuyrukta Bekliyor</span>';
-                    return `<div class="bg-white border ${item.status === 'failed' ? 'border-rose-200' : 'border-amber-200'} rounded-xl p-2.5 flex flex-col gap-1 shadow-xs">
+                        : item.status === 'conflict'
+                            ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">⚠️ Çakışma</span>'
+                            : item.status === 'failed'
+                                ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">Hata</span>'
+                                : '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">Kuyrukta Bekliyor</span>';
+                    return `<div class="bg-white border ${item.status === 'conflict' ? 'border-rose-400' : (item.status === 'failed' ? 'border-rose-200' : 'border-amber-200')} rounded-xl p-2.5 flex flex-col gap-1 shadow-xs">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[11px] font-bold text-slate-800 truncate">${escapeHtml(item.label)}</span>
                             ${badgeHtml}
                         </div>
                         <p class="text-[11px] text-slate-600 truncate" title="${escapeHtml(item.detail)}">${escapeHtml(item.detail)}</p>
-                        ${item.lastError ? `<p class="text-[10px] text-rose-600 truncate" title="${escapeHtml(item.lastError)}">${escapeHtml(item.lastError)}</p>` : ''}
+                        ${item.lastError ? `<p class="text-[10px] text-rose-700 font-semibold truncate" title="${escapeHtml(item.lastError)}">${escapeHtml(item.lastError)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
                             <span class="font-mono">${escapeHtml(saat)}</span>
                             <button type="button" onclick="openOfflineQueueModal()" class="text-amber-700 hover:underline font-semibold">Detay</button>
@@ -398,10 +482,10 @@ function renderOfflineQueueUI() {
     if (modalList) {
         if (modalSub) {
             modalSub.textContent = isNetworkOnline
-                ? `Bağlantı durumu: Çevrimiçi • Kuyrukta toplam ${totalCount} işlem (${pendingCount} bekleyen, ${failedCount} hatalı).`
+                ? `Bağlantı durumu: Çevrimiçi • Kuyrukta toplam ${totalCount} işlem (${pendingCount} bekleyen, ${conflictCount} çakışma, ${failedCount} hatalı).`
                 : `Bağlantı durumu: Çevrimdışı • Kuyrukta bekleyen ${totalCount} işlem var. İnternet geldiğinde otomatik gönderilecek.`;
         }
-        if (modalSyncBtn) modalSyncBtn.disabled = isFlushingOfflineQueue || totalCount === 0;
+        if (modalSyncBtn) modalSyncBtn.disabled = isFlushingOfflineQueue || (pendingCount === 0 && failedCount === 0);
         if (modalClearBtn) modalClearBtn.disabled = isFlushingOfflineQueue || totalCount === 0;
 
         if (totalCount === 0) {
@@ -413,10 +497,12 @@ function renderOfflineQueueUI() {
                 const saat = formatTarihSaat(item.createdAt);
                 const statusBadge = item.status === 'syncing'
                     ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Gönderiliyor...</span>'
-                    : item.status === 'failed'
-                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Sunucu Hatası</span>'
-                        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">Kuyrukta Bekliyor</span>';
-                return `<div class="p-3 rounded-2xl border ${item.status === 'failed' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/60'} flex flex-wrap items-start justify-between gap-3">
+                    : item.status === 'conflict'
+                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white">⚠️ Çakışma — Başka Personel Tamamladı</span>'
+                        : item.status === 'failed'
+                            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Sunucu Hatası</span>'
+                            : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">Kuyrukta Bekliyor</span>';
+                return `<div class="p-3 rounded-2xl border ${item.status === 'conflict' ? 'border-rose-400 bg-rose-50/70' : (item.status === 'failed' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/60')} flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-[10px] font-mono font-bold text-slate-400">#${idx + 1}</span>
@@ -425,11 +511,11 @@ function renderOfflineQueueUI() {
                         </div>
                         <p class="text-xs text-slate-600 break-words">${escapeHtml(item.detail)}</p>
                         <p class="text-[10px] text-slate-400 font-mono">${escapeHtml(saat)} &bull; ${escapeHtml(item.method)} ${escapeHtml(item.path)}</p>
-                        ${item.lastError ? `<p class="text-[11px] font-semibold text-rose-700 bg-rose-100/70 px-2 py-1 rounded-lg">Hata: ${escapeHtml(item.lastError)}</p>` : ''}
+                        ${item.lastError ? `<p class="text-[11px] font-semibold text-rose-800 bg-rose-100/80 px-2 py-1 rounded-lg">${item.status === 'conflict' ? 'Çakışma Nedeni' : 'Hata'}: ${escapeHtml(item.lastError)}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         ${item.status === 'failed' ? `<button type="button" onclick="retryOfflineQueueItem('${escapeJsAttr(item.id)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition">Tekrar Dene</button>` : ''}
-                        <button type="button" onclick="removeOfflineQueueItem('${escapeJsAttr(item.id)}')" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition">Sil</button>
+                        <button type="button" onclick="removeOfflineQueueItem('${escapeJsAttr(item.id)}')" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 text-[11px] font-bold transition">${item.status === 'conflict' ? 'Anlaşıldı / Kuyruktan Kaldır' : 'Sil'}</button>
                     </div>
                 </div>`;
             }).join('');
@@ -452,17 +538,19 @@ function removeOfflineQueueItem(id) {
     const all = loadAllOfflineQueueItems().filter(item => item.id !== id);
     saveAllOfflineQueueItems(all);
     renderOfflineQueueUI();
+    refreshOrderQueueBadges();
     showToast('İşlem kuyruktan kaldırıldı.', 'info');
 }
 
 async function retryOfflineQueueItem(id) {
     const all = loadAllOfflineQueueItems();
     const target = all.find(item => item.id === id);
-    if (!target) return;
+    if (!target || target.status === 'conflict') return;
     target.status = 'pending';
     target.lastError = null;
     saveAllOfflineQueueItems(all);
     renderOfflineQueueUI();
+    refreshOrderQueueBadges();
     await flushOfflineQueue(true);
 }
 
@@ -476,6 +564,7 @@ function clearOfflineQueue() {
         : [];
     saveAllOfflineQueueItems(remaining);
     renderOfflineQueueUI();
+    refreshOrderQueueBadges();
     showToast('Bekleyen işlem kuyruğu temizlendi.', 'info');
 }
 
@@ -499,6 +588,7 @@ async function flushOfflineQueue(manual = false) {
     renderOfflineQueueUI();
 
     let syncedCount = 0;
+    let conflictCount = 0;
     let failedCount = 0;
     let stoppedByNetwork = false;
 
@@ -515,6 +605,7 @@ async function flushOfflineQueue(manual = false) {
             live.lastError = null;
             saveAllOfflineQueueItems(all);
             renderOfflineQueueUI();
+            refreshOrderQueueBadges();
 
             try {
                 await apiFetch(live.path, {
@@ -543,6 +634,16 @@ async function flushOfflineQueue(manual = false) {
                     saveAllOfflineQueueItems(all);
                     break;
                 }
+                if (err && (err.status === 409 || err.data?.conflict === true)) {
+                    if (failedLive) {
+                        failedLive.status = 'conflict';
+                        failedLive.conflictCode = err.data?.code || 'ORDER_CONFLICT';
+                        failedLive.lastError = err.message || 'Bu iş emri başka bir personel tarafından tamamlandı.';
+                    }
+                    saveAllOfflineQueueItems(all);
+                    conflictCount++;
+                    continue;
+                }
                 if (failedLive) {
                     failedLive.status = 'failed';
                     failedLive.lastError = err?.message || 'Sunucu doğrulama hatası';
@@ -554,11 +655,20 @@ async function flushOfflineQueue(manual = false) {
     } finally {
         isFlushingOfflineQueue = false;
         renderOfflineQueueUI();
+        refreshOrderQueueBadges();
     }
 
-    if (syncedCount > 0) {
+    if (syncedCount > 0 || conflictCount > 0) {
         await syncFromServer(true);
+    }
+    if (syncedCount > 0) {
         showToast(`BAĞLANTI SAĞLANDI: Kuyrukta bekleyen ${syncedCount} işlem veritabanına başarıyla aktarıldı.`, 'success');
+    }
+    if (conflictCount > 0) {
+        showToast(
+            `İŞ EMRİ ÇAKIŞMASI: Kuyruktaki ${conflictCount} iş emri başka bir personel tarafından tamamlandığı/güncellendiği için engellendi (stok değiştirilmedi). Kuyruk penceresinden kaldırabilirsiniz.`,
+            'error'
+        );
     }
     if (failedCount > 0) {
         showToast(`Kuyruktaki ${failedCount} işlem sunucu doğrulaması nedeniyle tamamlanamadı. Kuyruk penceresinden inceleyebilirsiniz.`, 'error');
@@ -1466,13 +1576,16 @@ function resetAllUserSessionUI() {
         'giris-kaynak-tedarikci', 'transfer-hedef-raf', 'yerlestir-hedef-raf', 'degistir-hedef-raf', 'sayim-aciklama',
         'giris-urun-select', 'transfer-urun-select', 'sayim-urun-select', 'cikis-urun-select', 'tedarik-ana-urun-select',
         'karantina-giris-urun-select', 'karantina-giris-raf', 'karantina-giris-kusur', 'karantina-giris-bildirim-id',
+        'giris-secili-emir-id', 'cikis-secili-emir-id', 'cikis-secili-emir-miktar',
         'karantina-giris-log-arama', 'karantina-giris-log-tarih', 'karantina-cikis-urun-select', 'karantina-cikis-not',
         'karantina-cikis-log-arama', 'sil-raf-kodu-input', 'sil-raf-hizli-select', 'sil-transfer-hedef-raf'
     ].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
-    document.getElementById('karantina-secili-bildirim-bar')?.classList.add('hidden');
+    ['karantina-secili-bildirim-bar', 'giris-secili-emir-bar', 'cikis-secili-emir-bar', 'giris-secili-emir-uyari', 'cikis-secili-emir-uyari', 'karantina-secili-bildirim-uyari'].forEach(id => {
+        document.getElementById(id)?.classList.add('hidden');
+    });
     const rafDurumEl = document.getElementById('raf-durum-filtre');
     if (rafDurumEl) rafDurumEl.value = 'tumu';
     ['transfer-raf-durum', 'yerlestir-raf-durum', 'degistir-raf-durum', 'sil-transfer-raf-durum'].forEach(id => {
@@ -1665,6 +1778,7 @@ function refreshAllUI(preserveSelections = false) {
     renderOnayTalepleri();
     renderPersoneller();
     renderBekleyenCikislar();
+    syncSelectedEmirBanners();
     updateYoneticiKPI();
     updateNavBadges();
     updateSimulasyonUI();
@@ -2845,6 +2959,147 @@ function isLegacyOrOrphanTalepClient(t) {
     return false;
 }
 
+function secGirisEmri(emirId) {
+    const t = APP_STATE.onayTalepleri.find(x => Number(x.id) === Number(emirId) && x.tip === 'FABRIKA_TALEBI');
+    if (!t || (t.durum !== 'ONAYLANDI' && t.durum !== 'ILETILDI')) {
+        return showToast('Bu giriş emri artık aktif değil (başka bir personel tamamlamış veya iptal etmiş olabilir).', 'warning');
+    }
+    const hid = document.getElementById('giris-secili-emir-id');
+    const bar = document.getElementById('giris-secili-emir-bar');
+    const txt = document.getElementById('giris-secili-emir-text');
+    const uyari = document.getElementById('giris-secili-emir-uyari');
+    if (hid) hid.value = String(t.id);
+    if (txt) txt.textContent = `Aktif İş Emri #${t.id}: ${t.urun} (+${Number(t.miktar)} ad.)`;
+    if (uyari) { uyari.textContent = ''; uyari.classList.add('hidden'); }
+    if (bar) bar.classList.remove('hidden');
+    renderBekleyenGirisler();
+    showToast(`İş Emri #${t.id} forma bağlandı. Ürün, beden ve adedi aşağıdan elle girip onaylayabilirsiniz.`, 'info');
+}
+
+function temizleSeciliGirisEmri() {
+    const hid = document.getElementById('giris-secili-emir-id');
+    const uyari = document.getElementById('giris-secili-emir-uyari');
+    if (hid) hid.value = '';
+    if (uyari) { uyari.textContent = ''; uyari.classList.add('hidden'); }
+    document.getElementById('giris-secili-emir-bar')?.classList.add('hidden');
+    renderBekleyenGirisler();
+}
+
+function secCikisEmri(emirId) {
+    const t = APP_STATE.onayTalepleri.find(x => Number(x.id) === Number(emirId) && (x.tip === 'MAGAZA_TALEBI' || x.tip === 'FABRIKA_IADE'));
+    if (!t || t.durum !== 'ONAYLANDI') {
+        return showToast('Bu sevkiyat emri artık aktif değil (başka bir personel tamamlamış olabilir).', 'warning');
+    }
+    const anaBaslik = String(t.baslik || '').split(' | ')[0];
+    const hid = document.getElementById('cikis-secili-emir-id');
+    const hidMiktar = document.getElementById('cikis-secili-emir-miktar');
+    const bar = document.getElementById('cikis-secili-emir-bar');
+    const txt = document.getElementById('cikis-secili-emir-text');
+    const uyari = document.getElementById('cikis-secili-emir-uyari');
+    if (hid) hid.value = String(t.id);
+    if (hidMiktar) hidMiktar.value = String(Number(t.miktar) || 0);
+    if (txt) txt.textContent = `Aktif İş Emri #${t.id}: ${t.urun} (${Number(t.miktar)} ad. • ${anaBaslik})`;
+    if (uyari) { uyari.textContent = ''; uyari.classList.add('hidden'); }
+    if (bar) bar.classList.remove('hidden');
+    renderBekleyenCikislar();
+    showToast(`İş Emri #${t.id} forma bağlandı. Ürün, beden, adet ve mağazayı aşağıdan elle girip onaylayabilirsiniz.`, 'info');
+}
+
+function temizleSeciliCikisEmri() {
+    const hid = document.getElementById('cikis-secili-emir-id');
+    const hidMiktar = document.getElementById('cikis-secili-emir-miktar');
+    const uyari = document.getElementById('cikis-secili-emir-uyari');
+    if (hid) hid.value = '';
+    if (hidMiktar) hidMiktar.value = '';
+    if (uyari) { uyari.textContent = ''; uyari.classList.add('hidden'); }
+    document.getElementById('cikis-secili-emir-bar')?.classList.add('hidden');
+    renderBekleyenCikislar();
+}
+
+function syncSelectedEmirBanners() {
+    if (ilkVeriDurumu !== 'hazir') return;
+
+    const girisEmirId = Number(document.getElementById('giris-secili-emir-id')?.value || 0);
+    const girisUyari = document.getElementById('giris-secili-emir-uyari');
+    if (girisEmirId > 0 && girisUyari) {
+        const emir = APP_STATE.onayTalepleri.find(t => Number(t.id) === girisEmirId && t.tip === 'FABRIKA_TALEBI');
+        if (!emir || (emir.durum !== 'ONAYLANDI' && emir.durum !== 'ILETILDI')) {
+            girisUyari.textContent = '⚠️ Bu iş emri başka bir personel tarafından tamamlandı veya iptal edildi. Gönderim engellenecektir.';
+            girisUyari.classList.remove('hidden');
+        } else {
+            girisUyari.textContent = '';
+            girisUyari.classList.add('hidden');
+        }
+    }
+
+    const cikisEmirId = Number(document.getElementById('cikis-secili-emir-id')?.value || 0);
+    const cikisBeklenenMiktar = Number(document.getElementById('cikis-secili-emir-miktar')?.value || 0);
+    const cikisUyari = document.getElementById('cikis-secili-emir-uyari');
+    if (cikisEmirId > 0 && cikisUyari) {
+        const emir = APP_STATE.onayTalepleri.find(t => Number(t.id) === cikisEmirId && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'));
+        if (!emir || emir.durum !== 'ONAYLANDI') {
+            cikisUyari.textContent = '⚠️ Bu iş emri başka bir personel tarafından tamamlandı veya iptal edildi. Gönderim engellenecektir.';
+            cikisUyari.classList.remove('hidden');
+        } else if (cikisBeklenenMiktar > 0 && Number(emir.miktar) !== cikisBeklenenMiktar) {
+            cikisUyari.textContent = `⚠️ Bu iş emrinde kısmi sevkiyat yapıldı (Güncel kalan: ${Number(emir.miktar)} ad.). Lütfen bağlantıyı yenileyin.`;
+            cikisUyari.classList.remove('hidden');
+        } else {
+            cikisUyari.textContent = '';
+            cikisUyari.classList.add('hidden');
+        }
+    }
+
+    const karantinaBildirimId = Number(document.getElementById('karantina-giris-bildirim-id')?.value || 0);
+    const karantinaUyari = document.getElementById('karantina-secili-bildirim-uyari');
+    if (karantinaBildirimId > 0 && karantinaUyari) {
+        const b = (APP_STATE.karantinaBildirimleri || []).find(x => Number(x.id) === karantinaBildirimId);
+        if (!b || b.durum !== 'BEKLEMEDE') {
+            karantinaUyari.textContent = '⚠️ Bu mağaza defolu bildirimi başka bir personel tarafından karantinaya alındı. Gönderim engellenecektir.';
+            karantinaUyari.classList.remove('hidden');
+        } else {
+            karantinaUyari.textContent = '';
+            karantinaUyari.classList.add('hidden');
+        }
+    }
+}
+
+function findMatchingOpenGirisEmriClient(items) {
+    const adaylar = APP_STATE.onayTalepleri
+        .filter(t => t.tip === 'FABRIKA_TALEBI' && (t.durum === 'ONAYLANDI' || t.durum === 'ILETILDI'))
+        .slice()
+        .reverse();
+    for (const it of items || []) {
+        const matched = adaylar.find(t => {
+            const u = findUrunFromTalep(t);
+            return u && Number(u.id) === Number(it.urunId) && Number(it.adet) >= (Number(t.miktar) || 0);
+        });
+        if (matched) return matched;
+    }
+    return null;
+}
+
+function findMatchingOpenCikisEmriClient(items, magaza) {
+    const normalizeWords = s => String(s || '').toLocaleLowerCase('tr').split(/[^a-z0-9çğıöşüâîû]+/).filter(w => w.length > 2 && !['godeer', 'mağazası', 'mağaza', 'şube', 'acil', 'sevkiyat', 'sevk', 'talebi', 'talep', 'sipariş', 'siparişi'].includes(w));
+    const magWords = new Set(normalizeWords(magaza));
+    const emirMagScore = t => {
+        const ana = String(t.baslik || '').split(' | ')[0];
+        return normalizeWords(ana).filter(w => magWords.has(w)).length;
+    };
+    const adaylar = APP_STATE.onayTalepleri
+        .filter(t => t.durum === 'ONAYLANDI' && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'))
+        .slice()
+        .sort((a, b) => (emirMagScore(b) - emirMagScore(a)) || (Number(a.id) - Number(b.id)));
+    for (const it of items || []) {
+        const matched = adaylar.find(t => {
+            const u = findUrunFromTalep(t);
+            if (!u || Number(u.id) !== Number(it.urunId)) return false;
+            return emirMagScore(t) > 0 || !String(t.baslik || '').includes('GODEER');
+        });
+        if (matched) return matched;
+    }
+    return null;
+}
+
 function renderBekleyenGirisler() {
     const listEl = document.getElementById('giris-bekleyen-listesi');
     const tamamlananEl = document.getElementById('giris-tamamlanan-listesi');
@@ -2884,9 +3139,19 @@ function renderBekleyenGirisler() {
     if (bekleyenSayacEl) bekleyenSayacEl.textContent = bekleyen.length;
     if (tamamlananSayacEl) tamamlananSayacEl.textContent = tumBiten.length;
 
+    const seciliGirisEmirId = Number(document.getElementById('giris-secili-emir-id')?.value || 0);
+    const queuedStatusMap = getQueuedOrderStatusMap().mal_kabul || {};
+
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
         const hedefRaf = u ? u.raf_konumu : 'Belirlenecek';
+        const seciliMi = !bitti && seciliGirisEmirId === Number(t.id);
+        const queueState = !bitti ? queuedStatusMap[Number(t.id)] : null;
+        const queueBadge = queueState === 'conflict'
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">⚠️ Kuyruk Çakışması</span>'
+            : (queueState === 'pending' || queueState === 'syncing')
+                ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">⏳ Kuyruğunuzda</span>'
+                : '';
         const tutanaklar = bitti ? [] : getEmirUyusmazlikTutanaklari(t.id);
         const acikTutanak = tutanaklar.find(x => x.durum === 'BEKLEMEDE');
         const sonKarar = !acikTutanak ? tutanaklar.find(x => x.durum === 'TAMAMLANDI') : null;
@@ -2900,14 +3165,17 @@ function renderBekleyenGirisler() {
                 </div>`;
             } else if (currentAllowedViews.includes('giris')) {
                 const kararTxt = sonKarar ? parseTalepBaslik(sonKarar.baslik) : null;
-                uyusmazlikAlani = `<div class="mt-1.5 pt-1.5 border-t border-slate-200 flex items-center justify-between gap-2">
+                uyusmazlikAlani = `<div class="mt-1.5 pt-1.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span class="text-[10px] ${sonKarar ? 'font-bold text-emerald-700' : 'text-slate-400'} truncate">${sonKarar && kararTxt ? `✔ Yönetici kararı: ${escapeHtml(kararTxt.yapanEtiket)} (${escapeHtml(kararTxt.yapan)})` : 'Gelen mal emirle uyuşmuyor mu?'}</span>
-                    <button type="button" onclick="openGirisUyusmazlikModal(${Number(t.id)})" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Uyuşmazlık Bildir</button>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" onclick="${seciliMi ? 'temizleSeciliGirisEmri()' : `secGirisEmri(${Number(t.id)})`}" class="text-[10px] font-bold px-2.5 py-1 rounded-lg ${seciliMi ? 'bg-indigo-700 text-white' : 'bg-indigo-100 hover:bg-indigo-200 text-indigo-900'} shadow-sm transition">${seciliMi ? '✔ Seçili Emir' : '📌 İş Emrini Seç'}</button>
+                        <button type="button" onclick="openGirisUyusmazlikModal(${Number(t.id)})" class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚠️ Uyuşmazlık Bildir</button>
+                    </div>
                 </div>`;
             }
         }
         return `
-        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (acikTutanak ? 'border-rose-400 bg-rose-50/30' : 'border-indigo-300')} shadow-sm flex flex-col gap-1 text-xs">
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (seciliMi ? 'border-2 border-indigo-600 bg-indigo-50/40' : (acikTutanak ? 'border-rose-400 bg-rose-50/30' : 'border-indigo-300'))} shadow-sm flex flex-col gap-1 text-xs">
             <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-indigo-800'}">
                 <span class="truncate" title="${escapeHtml(t.baslik)}">${escapeHtml(t.baslik)}</span>
                 <span class="${bitti ? 'bg-emerald-100' : 'bg-indigo-100'} px-1.5 py-0.5 rounded shrink-0">${escapeHtml(t.islemTarihi || t.tarih)}</span>
@@ -2916,6 +3184,7 @@ function renderBekleyenGirisler() {
             <div class="flex items-center justify-between gap-2 pt-0.5">
                 <p class="text-slate-600">Giriş Adedi: <strong class="text-emerald-700 font-black">+${Number(t.miktar)} Adet</strong> <span class="text-slate-400 font-mono">(${escapeHtml(hedefRaf)})</span></p>
                 <div class="flex items-center gap-1 shrink-0">
+                    ${queueBadge}
                     ${!bitti && currentAllowedViews.includes('yonetici') ? `<button type="button" onclick="iptalGirisEmri(${Number(t.id)})" class="font-bold text-[10px] px-2 py-0.5 rounded bg-red-100 text-red-700 hover:bg-red-200">✖ İptal</button>` : ''}
                     <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
                         ${bitti ? '✔ Giriş Tamamlandı' : '⏳ Giriş Bekliyor'}
@@ -3133,15 +3402,47 @@ async function handleMalKabul(e) {
     if (girisSepeti.length === 0) return showToast('HATA: Mal kabul için en az bir beden ve miktar seçin!', 'error');
     if (!tedarikci) return showToast('HATA: Lütfen malın nereden geldiğini (Tedarikçi / Kaynak) listeden seçiniz!', 'error');
 
+    const items = girisSepeti.map(i => ({ urunId: i.urunId, adet: i.adet }));
+    const seciliRaw = (document.getElementById('giris-secili-emir-id')?.value || '').trim();
+    let emirId = seciliRaw ? parseInt(seciliRaw, 10) : null;
+    if (!emirId) {
+        const autoEmir = findMatchingOpenGirisEmriClient(items);
+        if (autoEmir) emirId = Number(autoEmir.id);
+    }
+
+    if (emirId) {
+        const emir = APP_STATE.onayTalepleri.find(t => Number(t.id) === emirId && t.tip === 'FABRIKA_TALEBI');
+        if (emir && (emir.durum === 'ONAYLANDI' || emir.durum === 'ILETILDI')) {
+            const emirUrun = findUrunFromTalep(emir);
+            if (emirUrun) {
+                const match = items.find(it => Number(it.urunId) === Number(emirUrun.id));
+                if (!match) {
+                    return showToast(`HATA: Seçili Giriş Emri #${emirId} için ${emir.urun} ürün/bedenini eklemelisiniz (veya bağlantıyı kaldırın).`, 'error');
+                }
+                if (Number(match.adet) < (Number(emir.miktar) || 0)) {
+                    return showToast(`HATA: Seçili Giriş Emri #${emirId} için ${emir.miktar} adet bekleniyor. Eksikse "Uyuşmazlık Bildir" kullanın.`, 'error');
+                }
+            }
+        }
+    }
+
     if (btn) btn.disabled = true;
     try {
-        const items = girisSepeti.map(i => ({ urunId: i.urunId, adet: i.adet }));
+        const payload = {
+            operation: 'mal_kabul',
+            tedarikci,
+            items,
+            requestId: createClientRequestId('mk')
+        };
+        if (emirId) payload.emirId = emirId;
+
         const res = await apiFetch('/api/stok', {
             method: 'POST',
-            body: { operation: 'mal_kabul', tedarikci, items }
+            body: payload
         });
 
         girisSepeti = [];
+        temizleSeciliGirisEmri();
         e.target.reset();
         renderGirisSepeti();
         if (res?.queued) return;
@@ -3153,6 +3454,15 @@ async function handleMalKabul(e) {
             'success'
         );
     } catch (err) {
+        if (err && (err.status === 409 || err.data?.conflict === true)) {
+            girisSepeti = [];
+            temizleSeciliGirisEmri();
+            e.target.reset();
+            renderGirisSepeti();
+            await syncFromServer(true);
+            showToast(err.message || 'İş emri çakışması: Bu iş emri daha önce başka bir personel tarafından tamamlandı.', 'error');
+            return;
+        }
         showToast(`İşlem Hatası: ${err.message}`, 'error');
     } finally {
         if (btn) btn.disabled = false;
@@ -4395,15 +4705,54 @@ async function handleStokCikis(e) {
         }
     }
 
+    const items = cikisSepeti.map(i => ({ urunId: i.urunId, adet: i.adet }));
+    const seciliRaw = (document.getElementById('cikis-secili-emir-id')?.value || '').trim();
+    const seciliMiktarRaw = (document.getElementById('cikis-secili-emir-miktar')?.value || '').trim();
+    let emirId = seciliRaw ? parseInt(seciliRaw, 10) : null;
+    let expectedEmirMiktar = seciliMiktarRaw ? parseInt(seciliMiktarRaw, 10) : null;
+
+    if (!emirId) {
+        const autoEmir = findMatchingOpenCikisEmriClient(items, magaza);
+        if (autoEmir) {
+            emirId = Number(autoEmir.id);
+            expectedEmirMiktar = Number(autoEmir.miktar) || null;
+        }
+    }
+
+    if (emirId) {
+        const emir = APP_STATE.onayTalepleri.find(t => Number(t.id) === emirId && (t.tip === 'MAGAZA_TALEBI' || t.tip === 'FABRIKA_IADE'));
+        if (emir && emir.durum === 'ONAYLANDI') {
+            const emirUrun = findUrunFromTalep(emir);
+            if (emirUrun) {
+                const match = items.find(it => Number(it.urunId) === Number(emirUrun.id));
+                if (!match) {
+                    return showToast(`HATA: Seçili Sevkiyat Emri #${emirId} için ${emir.urun} ürün/bedenini seçmelisiniz (veya bağlantıyı kaldırın).`, 'error');
+                }
+                if (Number(match.adet) > (Number(emir.miktar) || 0)) {
+                    return showToast(`HATA: Seçili Sevkiyat Emri #${emirId} için en fazla ${emir.miktar} adet çıkış yapılabilir.`, 'error');
+                }
+            }
+        }
+    }
+
     if (btn) btn.disabled = true;
     try {
-        const items = cikisSepeti.map(i => ({ urunId: i.urunId, adet: i.adet }));
+        const payload = {
+            operation: 'cikis',
+            magaza,
+            items,
+            requestId: createClientRequestId('ck')
+        };
+        if (emirId) payload.emirId = emirId;
+        if (emirId && expectedEmirMiktar) payload.expectedEmirMiktar = expectedEmirMiktar;
+
         const res = await apiFetch('/api/stok', {
             method: 'POST',
-            body: { operation: 'cikis', magaza, items }
+            body: payload
         });
 
         cikisSepeti = [];
+        temizleSeciliCikisEmri();
         e.target.reset();
         renderCikisSepeti();
         if (res?.queued) return;
@@ -4419,6 +4768,15 @@ async function handleStokCikis(e) {
             'success'
         );
     } catch (err) {
+        if (err && (err.status === 409 || err.data?.conflict === true)) {
+            cikisSepeti = [];
+            temizleSeciliCikisEmri();
+            e.target.reset();
+            renderCikisSepeti();
+            await syncFromServer(true);
+            showToast(err.message || 'İş emri çakışması: Bu sevkiyat emri daha önce başka bir personel tarafından tamamlandı.', 'error');
+            return;
+        }
         showToast(`İşlem Hatası: ${err.message}`, 'error');
     } finally {
         if (btn) btn.disabled = false;
@@ -4500,6 +4858,9 @@ function renderBekleyenCikislar() {
     if (bekleyenSayacEl) bekleyenSayacEl.textContent = bekleyen.length;
     if (tamamlananSayacEl) tamamlananSayacEl.textContent = tumBiten.length;
 
+    const seciliCikisEmirId = Number(document.getElementById('cikis-secili-emir-id')?.value || 0);
+    const queuedCikisMap = getQueuedOrderStatusMap().cikis || {};
+
     const kart = (t, bitti) => {
         const u = findUrunFromTalep(t);
         const mevcutStok = u ? (Number(u.mevcut_stok) || 0) : null;
@@ -4508,6 +4869,13 @@ function renderBekleyenCikislar() {
         const eldekiGonderilebilir = stokYetersiz && mevcutStok > 0;
         const eksikAdet = stokYetersiz ? (emirMiktar - mevcutStok) : 0;
         const kismi = parseKismiSevkBilgisi(t.baslik);
+        const seciliMi = !bitti && seciliCikisEmirId === Number(t.id);
+        const queueState = !bitti ? queuedCikisMap[Number(t.id)] : null;
+        const queueBadge = queueState === 'conflict'
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">⚠️ Kuyruk Çakışması</span>'
+            : (queueState === 'pending' || queueState === 'syncing')
+                ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">⏳ Kuyruğunuzda</span>'
+                : '';
         const talepRe = new RegExp(`Talep #${Number(t.id)}\\b`);
         const zatenBildirildi = stokYetersiz && APP_STATE.onayTalepleri.some(
             b => b.tip === 'TEDARIK_TALEBI' && (b.durum === 'BEKLEMEDE' || b.durum === 'ONAYLANDI') && talepRe.test(String(b.baslik || ''))
@@ -4541,9 +4909,16 @@ function renderBekleyenCikislar() {
                    </div>`)
             : '';
 
+        const secimSatiri = !bitti && currentAllowedViews.includes('cikis')
+            ? `<div class="mt-1.5 pt-1.5 border-t border-slate-200 flex items-center justify-between gap-2">
+                <span class="text-[10px] text-slate-400 truncate">Bu iş emriyle çıkış yapmak için bağlayın</span>
+                <button type="button" onclick="${seciliMi ? 'temizleSeciliCikisEmri()' : `secCikisEmri(${Number(t.id)})`}" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg ${seciliMi ? 'bg-amber-600 text-white' : 'bg-amber-100 hover:bg-amber-200 text-amber-950'} shadow-sm transition">${seciliMi ? '✔ Seçili Emir' : '📌 İş Emrini Seç'}</button>
+            </div>`
+            : '';
+
         const anaBaslik = String(t.baslik || '').split(' | ')[0];
         return `
-        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (stokYetersiz ? 'border-rose-400 bg-rose-50/30' : 'border-amber-300')} shadow-sm flex flex-col gap-1 text-xs">
+        <div class="p-3 bg-white rounded-xl border ${bitti ? 'border-emerald-300' : (seciliMi ? 'border-2 border-amber-600 bg-amber-50/40' : (stokYetersiz ? 'border-rose-400 bg-rose-50/30' : 'border-amber-300'))} shadow-sm flex flex-col gap-1 text-xs">
             <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${bitti ? 'text-emerald-800' : 'text-amber-800'}">
                 <span class="truncate" title="${escapeHtml(t.baslik)}">${escapeHtml(anaBaslik)}</span>
                 <span class="${bitti ? 'bg-emerald-100' : 'bg-amber-100'} px-1.5 py-0.5 rounded shrink-0">${escapeHtml(t.islemTarihi || t.tarih)}</span>
@@ -4552,11 +4927,15 @@ function renderBekleyenCikislar() {
             ${kismiBilgiSatiri}
             <div class="flex items-center justify-between gap-2">
                 <p class="text-slate-600">${!bitti && kismi ? 'Kalan Sevk:' : 'Sevk Adedi:'} <strong class="text-rose-600 font-black">${emirMiktar} Adet</strong>${mevcutStok !== null && !bitti ? ` <span class="text-slate-400">(Stok: ${mevcutStok})</span>` : ''}</p>
-                <span class="font-bold text-[10px] px-2 py-0.5 rounded shrink-0 ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                    ${bitti ? '✔ Çıkışı Yapıldı' : (kismi ? '⏳ Kalan Bekliyor' : '⏳ Çıkış Bekliyor')}
-                </span>
+                <div class="flex items-center gap-1 shrink-0">
+                    ${queueBadge}
+                    <span class="font-bold text-[10px] px-2 py-0.5 rounded ${bitti ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                        ${bitti ? '✔ Çıkışı Yapıldı' : (kismi ? '⏳ Kalan Bekliyor' : '⏳ Çıkış Bekliyor')}
+                    </span>
+                </div>
             </div>
             ${uyariAlani}
+            ${secimSatiri}
         </div>`;
     };
 
@@ -6822,7 +7201,15 @@ function renderBekleyenKarantinaBildirimleri() {
         return;
     }
 
-    const kart = (b, tamamlandi) => `
+    const queuedKarantinaMap = getQueuedOrderStatusMap().karantina_giris || {};
+    const kart = (b, tamamlandi) => {
+        const queueState = !tamamlandi ? queuedKarantinaMap[Number(b.id)] : null;
+        const queueBadge = queueState === 'conflict'
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white">⚠️ Kuyruk Çakışması</span>'
+            : (queueState === 'pending' || queueState === 'syncing')
+                ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">⏳ Kuyruğunuzda</span>'
+                : '';
+        return `
         <div class="p-3 bg-white rounded-xl border ${tamamlandi ? 'border-emerald-300' : 'border-purple-300'} shadow-sm flex flex-col justify-between gap-1.5 text-xs">
             <div class="space-y-1">
                 <div class="flex items-center justify-between gap-1 text-[10px] font-bold ${tamamlandi ? 'text-emerald-800' : 'text-purple-900'}">
@@ -6836,13 +7223,17 @@ function renderBekleyenKarantinaBildirimleri() {
             </div>
             <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                 <span class="text-slate-600">Defolu: <strong class="text-purple-800 font-black">${Number(b.miktar)} Adet</strong></span>
-                ${tamamlandi
-                    ? `<span class="font-bold text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">✔ Karantinaya Alındı</span>`
-                    : `<button type="button" onclick="aktarMagazaBildirimiForma(${Number(b.id)})" class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm transition">Forma Aktar & K-Rafına Al</button>`
-                }
+                <div class="flex items-center gap-1 shrink-0">
+                    ${queueBadge}
+                    ${tamamlandi
+                        ? `<span class="font-bold text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">✔ Karantinaya Alındı</span>`
+                        : `<button type="button" onclick="aktarMagazaBildirimiForma(${Number(b.id)})" class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm transition">Forma Aktar & K-Rafına Al</button>`
+                    }
+                </div>
             </div>
         </div>
     `;
+    };
 
     listEl.innerHTML = bekleyen.map(b => kart(b, false)).join('') + biten.map(b => kart(b, true)).join('');
 }
@@ -6891,7 +7282,9 @@ function aktarMagazaBildirimiForma(bildirimId) {
 
 function temizleSeciliMagazaBildirimi() {
     const hidEl = document.getElementById('karantina-giris-bildirim-id');
+    const uyariEl = document.getElementById('karantina-secili-bildirim-uyari');
     if (hidEl) hidEl.value = '';
+    if (uyariEl) { uyariEl.textContent = ''; uyariEl.classList.add('hidden'); }
     document.getElementById('karantina-secili-bildirim-bar')?.classList.add('hidden');
 }
 
@@ -7069,6 +7462,7 @@ async function handleKarantinaGiris(e) {
                 hedefRaf,
                 kusurAciklamasi,
                 bildirimId,
+                requestId: createClientRequestId('kg'),
                 items: karantinaGirisSepeti.map(i => ({ urunId: i.urunId, adet: i.adet }))
             }
         });
@@ -7090,6 +7484,15 @@ async function handleKarantinaGiris(e) {
             'success'
         );
     } catch (err) {
+        if (err && (err.status === 409 || err.data?.conflict === true)) {
+            karantinaGirisSepeti = [];
+            temizleSeciliMagazaBildirimi();
+            e.target.reset();
+            renderKarantinaGirisSepeti();
+            await syncFromServer(true);
+            showToast(err.message || 'Çakışma: Bu mağaza defolu bildirimi daha önce başka bir personel tarafından karantinaya alındı.', 'error');
+            return;
+        }
         showToast(`Karantina Giriş Hatası: ${err.message}`, 'error');
     } finally {
         if (btn) btn.disabled = false;
