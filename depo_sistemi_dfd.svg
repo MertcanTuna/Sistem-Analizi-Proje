@@ -1,0 +1,133 @@
+<svg viewBox="0 0 960 440" width="960" height="440" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker
+      id="arrowhead"
+      viewBox="0 0 10 10"
+      refX="8.5"
+      refY="5"
+      markerWidth="6.5"
+      markerHeight="6.5"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <!-- Pure white background -->
+  <rect x="0" y="0" width="960" height="440" fill="#ffffff" />
+
+  <!-- Diagram Title -->
+  <text x="480" y="30" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#0B1E3F">GODEER WMS — Bağlam Diyagramı (DFD Seviye 0)</text>
+
+  <!-- ==================== STRAIGHT ARROWS (DATA FLOWS) ==================== -->
+
+  <!-- 1. Yönetim <-> Depo Sistemi (Top-Left) -->
+  <g data-flow="yonetim-to-depo">
+    <line x1="204" y1="88" x2="387" y2="198" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="218" y="88" width="166" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-yonetim-in" x="301" y="101" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="301" dy="0">Onay/Red, Tedarik Emri,</tspan>
+      <tspan x="301" dy="14">Personel &amp; Min. Stok</tspan>
+    </text>
+  </g>
+  <g data-flow="depo-to-yonetim">
+    <line x1="387" y1="224" x2="204" y2="114" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="196" y="160" width="168" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-yonetim-out" x="280" y="173" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="280" dy="0">KPI, Kritik Stok Alarmı,</tspan>
+      <tspan x="280" dy="14">Uyuşmazlık &amp; Excel Raporu</tspan>
+    </text>
+  </g>
+
+  <!-- 2. Personeller <-> Depo Sistemi (Top-Right) -->
+  <g data-flow="personeller-to-depo">
+    <line x1="756" y1="88" x2="573" y2="198" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="572" y="88" width="184" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-personeller-in" x="664" y="101" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="664" dy="0">Mal Kabul, Transfer, Sayım,</tspan>
+      <tspan x="664" dy="14">Sevkiyat &amp; Karantina Giriş/Çıkış</tspan>
+    </text>
+  </g>
+  <g data-flow="depo-to-personeller">
+    <line x1="573" y1="224" x2="756" y2="114" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="596" y="160" width="168" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-personeller-out" x="680" y="173" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="680" dy="0">İş Emirleri, Raf Haritası,</tspan>
+      <tspan x="680" dy="14">Çakışma &amp; Kuyruk Uyarıları</tspan>
+    </text>
+  </g>
+
+  <!-- 3. Fabrika / Mağaza <-> Depo Sistemi (Bottom-Left) -->
+  <g data-flow="fabrika-magaza-to-depo">
+    <line x1="204" y1="348" x2="387" y2="238" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="196" y="256" width="174" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-fabrika-magaza-in" x="283" y="269" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="283" dy="0">Sevkiyat Talebi, Mal Teslimi,</tspan>
+      <tspan x="283" dy="14">Defolu İade Bildirimi</tspan>
+    </text>
+  </g>
+  <g data-flow="depo-to-fabrika-magaza">
+    <line x1="387" y1="264" x2="204" y2="374" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="218" y="328" width="162" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-fabrika-magaza-out" x="299" y="341" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="299" dy="0">Fabrika Tedarik Talebi,</tspan>
+      <tspan x="299" dy="14">Sevkiyat &amp; İade Çıkışı</tspan>
+    </text>
+  </g>
+
+  <!-- 4. Depo Veritabanı <-> Depo Sistemi (Bottom-Right) -->
+  <g data-flow="db-to-depo">
+    <line x1="756" y1="348" x2="573" y2="238" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="596" y="256" width="164" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-db-read" x="678" y="269" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="678" dy="0">Ürün, Raf, Karantina,</tspan>
+      <tspan x="678" dy="14">Personel &amp; İş Emri Verisi</tspan>
+    </text>
+  </g>
+  <g data-flow="depo-to-db">
+    <line x1="573" y1="264" x2="756" y2="374" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrowhead)" />
+    <rect x="580" y="328" width="174" height="32" rx="4" fill="#ffffff" opacity="0.95" />
+    <text id="label-db-write" x="667" y="341" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#0f172a">
+      <tspan x="667" dy="0">Atomik RPC, Stok Hareketi</tspan>
+      <tspan x="667" dy="14">&amp; Denetim (Audit) Logu</tspan>
+    </text>
+  </g>
+
+  <!-- ==================== NODES ==================== -->
+
+  <!-- Central Process: Depo Sistemi (Rectangle) -->
+  <g id="node-depo-sistemi">
+    <rect x="390" y="186" width="180" height="88" rx="8" fill="#0B1E3F" stroke="#0f172a" stroke-width="2" />
+    <text x="480" y="226" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#ffffff">GODEER WMS</text>
+    <text x="480" y="246" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#cbd5e1">Merkezi Depo Sistemi</text>
+  </g>
+
+  <!-- External Entity 1: Yönetim (Top-Left) -->
+  <g id="node-yonetim">
+    <rect x="34" y="68" width="170" height="58" rx="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" />
+    <text x="119" y="95" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">Yönetim</text>
+    <text x="119" y="112" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#475569">Depo Müdürü / Yönetici</text>
+  </g>
+
+  <!-- External Entity 2: Personeller (Top-Right) -->
+  <g id="node-personeller">
+    <rect x="756" y="68" width="170" height="58" rx="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" />
+    <text x="841" y="95" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">Personeller</text>
+    <text x="841" y="112" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#475569">Giriş • Kontrol • Çıkış</text>
+  </g>
+
+  <!-- External Entity 3: Fabrika / Mağaza (Bottom-Left) -->
+  <g id="node-fabrika-magaza">
+    <rect x="34" y="336" width="170" height="58" rx="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" />
+    <text x="119" y="363" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">Fabrika / Mağaza</text>
+    <text x="119" y="380" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#475569">Tedarik &amp; Şube Ağı</text>
+  </g>
+
+  <!-- Data Store: Depo Veritabanı (Bottom-Right) -->
+  <g id="node-veritabani">
+    <rect x="756" y="336" width="170" height="58" fill="#f8fafc" />
+    <path d="M 926 336 L 756 336 L 756 394 L 926 394" fill="none" stroke="#0f172a" stroke-width="1.8" />
+    <text x="841" y="363" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">Depo Veritabanı</text>
+    <text x="841" y="380" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#475569">Supabase PostgreSQL (RLS)</text>
+  </g>
+</svg>
