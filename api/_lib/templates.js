@@ -380,6 +380,25 @@ const VIEW_KONTROL = `
                         <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-300"></i>
                         Stok Kontrol, Sayım ve Raf Yönetimi
                     </h2>
+                    <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="switchKontrolTab('transfer')" id="kontrol-tab-btn-transfer" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white flex items-center gap-1.5">
+                            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Raflar Arası Transfer
+                            <span id="kontrol-bosta-tab-rozet" class="ml-1 bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
+                        </button>
+                        <button onclick="switchKontrolTab('sayim')" id="kontrol-tab-btn-sayim" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Fiziki Sayım & Fark Düzeltme
+                        </button>
+                        <button onclick="switchKontrolTab('raf-haritasi')" id="kontrol-tab-btn-raf-haritasi" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Yönetimi & Sorgulama (<span class="raf-toplam-badge">…</span>)
+                        </button>
+                        <button onclick="switchKontrolTab('min-stok')" id="kontrol-tab-btn-min-stok" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Minimum Stok Seviyesi
+                        </button>
+                    </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="openRafEkleModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
@@ -389,24 +408,7 @@ const VIEW_KONTROL = `
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             <span>Raf Sil</span>
                         </button>
-                        <span class="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full border border-white/20">Görev: Raf & Sayım</span>
                     </div>
-                </div>
-
-                <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
-                    <button onclick="switchKontrolTab('transfer')" id="kontrol-tab-btn-transfer" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white flex items-center gap-1.5">
-                        <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Raflar Arası Transfer
-                        <span id="kontrol-bosta-tab-rozet" class="ml-1 bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
-                    </button>
-                    <button onclick="switchKontrolTab('sayim')" id="kontrol-tab-btn-sayim" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Fiziki Sayım & Fark Düzeltme
-                    </button>
-                    <button onclick="switchKontrolTab('raf-haritasi')" id="kontrol-tab-btn-raf-haritasi" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Raf Yönetimi & Sorgulama (<span class="raf-toplam-badge">…</span>)
-                    </button>
-                    <button onclick="switchKontrolTab('min-stok')" id="kontrol-tab-btn-min-stok" class="kontrol-tab-btn px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Minimum Stok Seviyesi
-                    </button>
                 </div>
 
                 <!-- Tab 1: Transfer -->
