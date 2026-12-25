@@ -6484,12 +6484,11 @@ function renderRafSeciciler(preserve = true) {
         <label for="yu-kaynak">Malın Nereden Geldiği (Tedarikçi / Kaynak) *</label>
         <select id="yu-kaynak">
           <option value="">-- Tedarikçi / Kaynak Seçiniz --</option>
-          <option value="GODEER Merkez Fabrika (İstanbul)">GODEER Merkez Fabrika (İstanbul)</option>
-          <option value="GODEER İzmir Üretim Tesisi">GODEER İzmir Üretim Tesisi</option>
-          <option value="Denizli Tekstil Üretim Merkezi">Denizli Tekstil Üretim Merkezi</option>
-          <option value="Bursa Dokuma & Konfeksiyon A.Ş.">Bursa Dokuma & Konfeksiyon A.Ş.</option>
-          <option value="Merkez Tekstil A.Ş. (Fason Tedarikçi)">Merkez Tekstil A.Ş. (Fason Tedarikçi)</option>
-          <option value="Mağaza Sezon İadesi (Sağlam Stok)">Mağaza Sezon İadesi (Sağlam Stok)</option>
+          <option value="GODEER Cevahir AVM Mağazası">GODEER Cevahir AVM Mağazası</option>
+          <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
+          <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
+          <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
+          <option value="Fabrika İadesi (Kusurlu/Sezonluk)">Fabrika İadesi (Kusurlu/Sezonluk)</option>
         </select>
       </div>
     </div>
