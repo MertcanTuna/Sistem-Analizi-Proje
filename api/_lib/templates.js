@@ -900,7 +900,7 @@ function buildYoneticiView(user) {
                             <span id="kpi-toplam-varyant-alt" class="text-[10px] text-blue-600 font-semibold">Yükleniyor…</span>
                         </div>
                         <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                            <i data-lucide="package" class="w-5 h-5"></i>
+                            <i data-lucide="shirt" class="w-5 h-5"></i>
                         </div>
                     </div>
 
@@ -939,69 +939,75 @@ function buildYoneticiView(user) {
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
-                                <i data-lucide="check-square" class="w-4 h-4 text-orange-500"></i>
-                                Mağaza Sevkiyat & Fabrika İade Onay Masası
-                            </h3>
-                            <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Onay Bekliyor</span>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-orange-50 p-2.5 rounded-xl border border-amber-200 text-[11px]">
-                            <div class="flex items-center gap-2">
-                                <span class="relative flex h-2.5 w-2.5 shrink-0">
-                                    <span id="sim-ping-dot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                    <span id="sim-solid-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                                </span>
-                                <div>
-                                    <span class="font-bold text-slate-700">Oto-Talep (Günde 4x Rassal):</span>
-                                    <span id="sim-durum-text" class="text-slate-600 ml-1">Aktif</span>
+                    <div class="flex flex-col gap-4">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-amber-200 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-100">
+                                <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                                    <i data-lucide="check-square" class="w-4 h-4 text-orange-500"></i>
+                                    Mağaza Sevkiyat & Fabrika İade Onay Masası
+                                </h3>
+                                <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Onay Bekliyor</span>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-orange-50 p-2.5 rounded-xl border border-amber-200 text-[11px]">
+                                <div class="flex items-center gap-2">
+                                    <span class="relative flex h-2.5 w-2.5 shrink-0">
+                                        <span id="sim-ping-dot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                        <span id="sim-solid-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                                    </span>
+                                    <div>
+                                        <span class="font-bold text-slate-700">Oto-Talep (Günde 4x Rassal):</span>
+                                        <span id="sim-durum-text" class="text-slate-600 ml-1">Aktif</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" id="btn-sim-toggle" onclick="toggleYapaySimulasyon()" class="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-semibold transition">
+                                        Duraklat
+                                    </button>
+                                    <button type="button" onclick="tetikleYapayTalep()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm transition flex items-center gap-1">
+                                        <i data-lucide="zap" class="w-3 h-3"></i> Yapay Talep Gönder
+                                    </button>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-1.5">
-                                <button type="button" id="btn-sim-toggle" onclick="toggleYapaySimulasyon()" class="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-semibold transition">
-                                    Duraklat
-                                </button>
-                                <button type="button" onclick="tetikleYapayTalep()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm transition flex items-center gap-1">
-                                    <i data-lucide="zap" class="w-3 h-3"></i> Yapay Talep Gönder
-                                </button>
-                            </div>
+                            <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-60 overflow-y-auto terminal-scroll"></div>
                         </div>
-                        <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-60 overflow-y-auto terminal-scroll"></div>
-                        <div class="pt-3 border-t border-slate-100">
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                <h4 class="font-bold text-[11px] text-slate-500 uppercase flex items-center gap-1">
-                                    <i data-lucide="history" class="w-3.5 h-3.5 text-slate-400"></i>
+
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 flex-1 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                                <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                                    <i data-lucide="history" class="w-4 h-4 text-indigo-600"></i>
                                     Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi
-                                </h4>
+                                </h3>
                                 <button type="button" id="btn-onay-gecmis-raporla" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold shadow-sm transition flex items-center gap-1">
                                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
                                     <span>Raporla</span>
                                 </button>
                             </div>
-                            <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll text-[11px]"></div>
+                            <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll text-[11px] flex-1"></div>
                         </div>
                     </div>
 
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                        <h3 class="font-bold text-xs text-rose-700 uppercase flex items-center gap-1.5">
-                            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i>
-                            Kritik Stok Seviyesi Alarmları (Beden Bazlı)
-                        </h3>
-                        <div class="overflow-x-auto terminal-scroll max-h-64">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-rose-50 text-rose-800 font-semibold border-b">
-                                    <tr>
-                                        <th class="p-2">Kod</th>
-                                        <th class="p-2">Ürün Adı</th>
-                                        <th class="p-2">Beden</th>
-                                        <th class="p-2">Kalan</th>
-                                        <th class="p-2">Raf</th>
-                                        <th class="p-2">İşlem</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="kritik-stok-tablo" class="divide-y divide-rose-50"></tbody>
-                            </table>
+                    <div class="relative lg:min-h-[460px]">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-3 lg:absolute lg:inset-0">
+                            <div class="pb-3 border-b border-rose-100 shrink-0">
+                                <h3 class="font-bold text-xs text-rose-700 uppercase">
+                                    Kritik Stok Seviyesi Alarmları
+                                </h3>
+                            </div>
+                            <div class="overflow-auto terminal-scroll flex-1 min-h-0 max-h-[32rem] lg:max-h-none">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-rose-50 text-rose-800 font-semibold border-b sticky top-0 z-10">
+                                        <tr>
+                                            <th class="p-2">Kod</th>
+                                            <th class="p-2">Ürün Adı</th>
+                                            <th class="p-2">Beden</th>
+                                            <th class="p-2">Kalan</th>
+                                            <th class="p-2">Raf</th>
+                                            <th class="p-2">İşlem</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="kritik-stok-tablo" class="divide-y divide-rose-50"></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1024,19 +1030,12 @@ function buildNormalKatalog(user) {
                         <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Karantina (defolu) ürünleri bu katalogda ve mevcut stokta yer almaz</p>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="document.getElementById('karantina-katalog-card')?.scrollIntoView({behavior:'smooth'})" class="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold flex items-center gap-1.5 transition">
-                            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-purple-700"></i>
-                            <span>Karantina Kataloğu</span>
-                            <span id="normal-kat-karantina-jump-badge" class="bg-purple-700 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full hidden">0</span>
-                        </button>
-                        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-                            <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
-                            <button onclick="filterKatalog('Kadın', this)" data-kat="Kadın" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
-                            <button onclick="filterKatalog('Erkek', this)" data-kat="Erkek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Erkek</button>
-                            <button onclick="filterKatalog('Çocuk', this)" data-kat="Çocuk" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Çocuk</button>
-                            <button onclick="filterKatalog('Bebek', this)" data-kat="Bebek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Bebek</button>
-                        </div>
+                    <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                        <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
+                        <button onclick="filterKatalog('Kadın', this)" data-kat="Kadın" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
+                        <button onclick="filterKatalog('Erkek', this)" data-kat="Erkek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Erkek</button>
+                        <button onclick="filterKatalog('Çocuk', this)" data-kat="Çocuk" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Çocuk</button>
+                        <button onclick="filterKatalog('Bebek', this)" data-kat="Bebek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Bebek</button>
                     </div>
                 </div>
 

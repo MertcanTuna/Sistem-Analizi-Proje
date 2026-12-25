@@ -1578,13 +1578,10 @@ function updateNavBadges() {
         'giris-karantina-tab-rozet',
         'cikis-karantina-tab-rozet'
     ];
-    const jumpBadge = document.getElementById('normal-kat-karantina-jump-badge');
-
     if (ilkVeriDurumu !== 'hazir') {
         badgeIds.forEach(id => {
             document.getElementById(id)?.classList.add('hidden');
         });
-        if (jumpBadge) jumpBadge.classList.add('hidden');
         return;
     }
 
@@ -1616,10 +1613,6 @@ function updateNavBadges() {
             el.classList.add('hidden');
         }
     });
-    if (jumpBadge) {
-        jumpBadge.textContent = aktifKarantinaAdet;
-        jumpBadge.classList.remove('hidden');
-    }
 }
 
 function setActiveView(viewId) {
