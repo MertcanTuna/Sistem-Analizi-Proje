@@ -203,16 +203,16 @@ const VIEW_GIRIS = `
                         </form>
                     </div>
 
-                    <div class="lg:col-span-2 bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="lg:col-span-2 bg-[#ECFDF5] p-4 md:p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase tracking-wider">
+                            <h3 class="font-bold text-xs text-emerald-950 flex items-center gap-1.5 uppercase tracking-wider">
                                 <i data-lucide="history" class="w-4 h-4 text-emerald-600"></i>
                                 Son Mal Kabul Hareketleri
                             </h3>
                             <span class="text-xs text-slate-500">Bugünkü Giriş: <strong id="bugun-giris-toplam" class="text-emerald-700">…</strong></span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#D1FAE5]/60 p-2.5 rounded-xl border border-emerald-200/80">
                             <input type="text" id="giris-log-arama" oninput="renderGirisHareketleri()" placeholder="Ürün, kod veya tedarikçi ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
                             <input type="text" id="giris-log-tarih" oninput="renderGirisHareketleri()" placeholder="Tarih (GG.AA.YYYY)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
                             <select id="giris-log-depo" onchange="renderGirisHareketleri()" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
@@ -330,7 +330,7 @@ const VIEW_GIRIS = `
                         </form>
                     </div>
 
-                    <div class="lg:col-span-2 bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="lg:col-span-2 bg-[#FAF5FF] p-4 md:p-5 rounded-2xl shadow-sm border border-purple-200 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase tracking-wider">
                                 <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
@@ -339,7 +339,7 @@ const VIEW_GIRIS = `
                             <span class="text-xs text-slate-500">Bugünkü Karantina Girişi: <strong id="bugun-karantina-giris-toplam" class="text-purple-700">…</strong></span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[#F3E8FF]/70 p-2.5 rounded-xl border border-purple-200/80">
                             <input type="text" id="karantina-giris-log-arama" oninput="renderKarantinaGirisHareketleri()" placeholder="Ürün, kod, K-rafı, mağaza veya kusur ara..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-purple-500">
                             <input type="text" id="karantina-giris-log-tarih" oninput="renderKarantinaGirisHareketleri()" placeholder="Tarih (GG.AA.YYYY)" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-purple-500">
                         </div>
@@ -447,14 +447,14 @@ const VIEW_KONTROL = `
                         </form>
                     </div>
 
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase flex items-center gap-1.5">
+                    <div class="bg-[#FFFBEB] p-5 rounded-2xl shadow-sm border border-amber-200 space-y-3">
+                        <h3 class="font-bold text-xs text-amber-950 uppercase flex items-center gap-1.5">
                             <i data-lucide="history" class="w-4 h-4 text-amber-600"></i>
                             Geçmiş Transfer Hareketleri
                         </h3>
-                        <div class="overflow-x-auto terminal-scroll max-h-60">
+                        <div class="overflow-x-auto terminal-scroll max-h-60 rounded-xl border border-amber-200/80">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                <thead class="bg-[#FEF3C7] text-amber-900 font-semibold border-b border-amber-200 sticky top-0 z-10">
                                     <tr>
                                         <th class="p-2">Saat</th>
                                         <th class="p-2">Ürün</th>
@@ -463,10 +463,10 @@ const VIEW_KONTROL = `
                                         <th class="p-2">Personel</th>
                                     </tr>
                                 </thead>
-                                <tbody id="transfer-log-tablo" class="divide-y divide-slate-100"></tbody>
+                                <tbody id="transfer-log-tablo" class="divide-y divide-amber-200/60"></tbody>
                             </table>
                         </div>
-                        <div class="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900">
+                        <div class="p-2.5 bg-white/80 rounded-xl border border-amber-200 text-[11px] text-amber-900">
                             <strong>⚠️ Kural:</strong> Kaynak ve Hedef raf aynı olamaz, mevcut stoktan fazla transfer yapılamaz.
                         </div>
                     </div>
@@ -526,11 +526,11 @@ const VIEW_KONTROL = `
                         </form>
                     </div>
 
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                        <h3 class="font-bold text-xs text-slate-700 uppercase mb-3">Sayım Fark Geçmişi</h3>
-                        <div class="overflow-x-auto terminal-scroll max-h-72">
+                    <div class="bg-[#EEF2FF] p-5 rounded-2xl shadow-sm border border-indigo-200 space-y-3">
+                        <h3 class="font-bold text-xs text-indigo-950 uppercase">Sayım Fark Geçmişi</h3>
+                        <div class="overflow-x-auto terminal-scroll max-h-72 rounded-xl border border-indigo-200/80">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                <thead class="bg-[#E0E7FF] text-indigo-900 font-semibold border-b border-indigo-200 sticky top-0 z-10">
                                     <tr>
                                         <th class="p-2">Tarih</th>
                                         <th class="p-2">Ürün</th>
@@ -540,7 +540,7 @@ const VIEW_KONTROL = `
                                         <th class="p-2">Personel</th>
                                     </tr>
                                 </thead>
-                                <tbody id="sayim-log-tablo" class="divide-y divide-slate-100"></tbody>
+                                <tbody id="sayim-log-tablo" class="divide-y divide-indigo-200/60"></tbody>
                             </table>
                         </div>
                     </div>
@@ -603,23 +603,23 @@ const VIEW_KONTROL = `
                 </div>
 
                 <!-- Tab 4: Minimum Stok Seviyesi Belirleme -->
-                <div id="kontrol-tab-min-stok" class="kontrol-tab-content bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 hidden">
+                <div id="kontrol-tab-min-stok" class="kontrol-tab-content bg-[#FFF1F2] p-5 rounded-2xl shadow-sm border border-rose-200 space-y-3 hidden">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                            <h3 class="font-bold text-xs text-slate-700 uppercase">Ürün & Beden Bazlı Minimum Stok Seviyesi Belirleme</h3>
+                            <h3 class="font-bold text-xs text-rose-900 uppercase">Ürün & Beden Bazlı Minimum Stok Seviyesi Belirleme</h3>
                             <p class="text-[11px] text-slate-500">Kritik stok uyarı eşiğini beden bazında belirleyin (Negatif değer girilemez)</p>
                         </div>
                         <div class="flex flex-col sm:flex-row gap-2">
-                            <input type="text" id="min-stok-arama-input" oninput="renderMinStokYonetimi()" placeholder="Ürün kodu, adı veya raf ara..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
-                            <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded-lg cursor-pointer select-none shrink-0">
+                            <input type="text" id="min-stok-arama-input" oninput="renderMinStokYonetimi()" placeholder="Ürün kodu, adı veya raf ara..." class="text-xs border border-rose-200 rounded-lg px-3 py-1.5 bg-white outline-none">
+                            <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-white/90 border border-rose-200 rounded-lg cursor-pointer select-none shrink-0">
                                 <input type="checkbox" id="min-stok-kritik-filtre" onchange="renderMinStokYonetimi()" class="rounded text-rose-600">
                                 <span class="text-[11px] font-bold text-rose-700">Sadece Kritik</span>
                             </label>
                         </div>
                     </div>
-                    <div class="overflow-x-auto terminal-scroll max-h-96">
+                    <div class="overflow-x-auto terminal-scroll max-h-96 rounded-xl border border-rose-200/80">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-600 font-semibold border-b">
+                            <thead class="bg-[#FFE4E6] text-rose-900 font-semibold border-b border-rose-200 sticky top-0 z-10">
                                 <tr>
                                     <th class="p-2.5">Ürün Kodu</th>
                                     <th class="p-2.5">Ürün Adı</th>
@@ -631,7 +631,7 @@ const VIEW_KONTROL = `
                                     <th class="p-2.5 text-right">İşlem</th>
                                 </tr>
                             </thead>
-                            <tbody id="min-stok-tablo-body" class="divide-y divide-slate-100"></tbody>
+                            <tbody id="min-stok-tablo-body" class="divide-y divide-rose-200/60"></tbody>
                         </table>
                     </div>
                 </div>
@@ -725,17 +725,17 @@ const VIEW_CIKIS = `
                         </form>
                     </div>
 
-                    <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                        <div class="flex items-center justify-between mb-3">
-                            <h3 class="font-bold text-xs text-slate-700 flex items-center gap-1.5 uppercase">
+                    <div class="lg:col-span-2 bg-[#F0FDFA] p-5 rounded-2xl shadow-sm border border-teal-200 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-xs text-teal-950 flex items-center gap-1.5 uppercase">
                                 <i data-lucide="truck" class="w-4 h-4 text-emerald-600"></i>
                                 Tamamlanan Sevkiyatlar
                             </h3>
                             <span class="text-xs text-slate-500">Bugünkü Çıkış: <strong id="bugun-cikis-toplam" class="text-emerald-700">…</strong></span>
                         </div>
-                        <div class="overflow-x-auto terminal-scroll max-h-80">
+                        <div class="overflow-x-auto terminal-scroll max-h-80 rounded-xl border border-teal-200/80">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                <thead class="bg-[#CCFBF1] text-teal-900 font-semibold border-b border-teal-200 sticky top-0 z-10">
                                     <tr>
                                         <th class="p-2.5">Saat</th>
                                         <th class="p-2.5">Ürün & Beden</th>
@@ -745,7 +745,7 @@ const VIEW_CIKIS = `
                                         <th class="p-2.5">Personel</th>
                                     </tr>
                                 </thead>
-                                <tbody id="cikis-hareket-tablo" class="divide-y divide-slate-100"></tbody>
+                                <tbody id="cikis-hareket-tablo" class="divide-y divide-teal-200/60"></tbody>
                             </table>
                         </div>
                     </div>
@@ -808,7 +808,7 @@ const VIEW_CIKIS = `
                         </form>
                     </div>
 
-                    <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="lg:col-span-2 bg-[#FAF5FF] p-5 rounded-2xl shadow-sm border border-purple-200 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs text-purple-900 flex items-center gap-1.5 uppercase">
                                 <i data-lucide="history" class="w-4 h-4 text-purple-700"></i>
@@ -816,10 +816,10 @@ const VIEW_CIKIS = `
                             </h3>
                             <span class="text-xs text-slate-500">Bugünkü Karantina Çıkışı: <strong id="bugun-karantina-cikis-toplam" class="text-purple-700">…</strong></span>
                         </div>
-                        <input type="text" id="karantina-cikis-log-arama" oninput="renderKarantinaCikisHareketleri()" placeholder="Ürün, kod, K-rafı, hedef veya kusur ara..." class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500">
-                        <div class="overflow-x-auto terminal-scroll max-h-80">
+                        <input type="text" id="karantina-cikis-log-arama" oninput="renderKarantinaCikisHareketleri()" placeholder="Ürün, kod, K-rafı, hedef veya kusur ara..." class="w-full text-xs border border-purple-200 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                        <div class="overflow-x-auto terminal-scroll max-h-80 rounded-xl border border-purple-200/80">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                <thead class="bg-[#F3E8FF] text-purple-950 font-semibold border-b border-purple-200 sticky top-0 z-10">
                                     <tr>
                                         <th class="p-2.5">Saat</th>
                                         <th class="p-2.5">Ürün & Beden</th>
@@ -829,7 +829,7 @@ const VIEW_CIKIS = `
                                         <th class="p-2.5">Personel</th>
                                     </tr>
                                 </thead>
-                                <tbody id="karantina-cikis-hareket-tablo" class="divide-y divide-slate-100"></tbody>
+                                <tbody id="karantina-cikis-hareket-tablo" class="divide-y divide-purple-200/60"></tbody>
                             </table>
                         </div>
                     </div>
@@ -840,10 +840,10 @@ const VIEW_CIKIS = `
 function buildYoneticiView(user) {
     const personelSection = canManagePersonel(user)
         ? `
-                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                <div class="bg-[#EEF2FF] p-5 rounded-2xl shadow-sm border border-indigo-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-200/80 pb-3">
                         <div>
-                            <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                            <h3 class="font-bold text-xs text-indigo-950 uppercase flex items-center gap-1.5">
                                 <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
                                 Personel Kullanıcı & Yetki Yönetimi
                             </h3>
@@ -854,9 +854,9 @@ function buildYoneticiView(user) {
                         </button>
                     </div>
 
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto rounded-xl border border-indigo-200/80">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-600 border-b">
+                            <thead class="bg-[#E0E7FF] text-indigo-900 font-semibold border-b border-indigo-200">
                                 <tr>
                                     <th class="p-2.5">Ad Soyad</th>
                                     <th class="p-2.5">Kullanıcı Adı</th>
@@ -866,7 +866,7 @@ function buildYoneticiView(user) {
                                     <th class="p-2.5 text-right">İşlemler</th>
                                 </tr>
                             </thead>
-                            <tbody id="personel-tablo" class="divide-y divide-slate-100"></tbody>
+                            <tbody id="personel-tablo" class="divide-y divide-indigo-200/60"></tbody>
                         </table>
                     </div>
                 </div>`
@@ -934,9 +934,9 @@ function buildYoneticiView(user) {
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div class="flex flex-col gap-4">
-                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-amber-200 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-100">
-                                <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                        <div class="bg-[#FFFBEB] p-5 rounded-2xl shadow-sm border border-amber-200 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-200/80">
+                                <h3 class="font-bold text-xs text-amber-950 uppercase flex items-center gap-1.5">
                                     <i data-lucide="check-square" class="w-4 h-4 text-orange-500"></i>
                                     Mağaza Sevkiyat & Fabrika İade Onay Masası
                                 </h3>
@@ -950,8 +950,8 @@ function buildYoneticiView(user) {
                             <div id="onay-talepleri-listesi" class="space-y-2.5 max-h-60 overflow-y-auto terminal-scroll"></div>
                         </div>
 
-                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 flex-1 flex flex-col">
-                            <div class="pb-3 border-b border-slate-200">
+                        <div class="bg-[#F4F6FA] p-5 rounded-2xl shadow-sm border border-slate-300/80 space-y-3 flex-1 flex flex-col">
+                            <div class="pb-3 border-b border-slate-300/70">
                                 <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
                                     <i data-lucide="history" class="w-4 h-4 text-indigo-600"></i>
                                     Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi
@@ -962,15 +962,15 @@ function buildYoneticiView(user) {
                     </div>
 
                     <div class="relative lg:min-h-[460px]">
-                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-3 lg:absolute lg:inset-0">
-                            <div class="pb-3 border-b border-rose-100 shrink-0">
-                                <h3 class="font-bold text-xs text-rose-700 uppercase">
+                        <div class="bg-[#FFF1F2] p-5 rounded-2xl shadow-sm border border-rose-200 flex flex-col gap-3 lg:absolute lg:inset-0">
+                            <div class="pb-3 border-b border-rose-200/80 shrink-0">
+                                <h3 class="font-bold text-xs text-rose-900 uppercase">
                                     Kritik Stok Seviyesi Alarmları
                                 </h3>
                             </div>
-                            <div class="overflow-auto terminal-scroll flex-1 min-h-0 max-h-[32rem] lg:max-h-none">
+                            <div class="overflow-auto terminal-scroll flex-1 min-h-0 max-h-[32rem] lg:max-h-none rounded-xl border border-rose-200/80">
                                 <table class="w-full text-left text-xs">
-                                    <thead class="bg-rose-50 text-rose-800 font-semibold border-b sticky top-0 z-10">
+                                    <thead class="bg-[#FFE4E6] text-rose-900 font-semibold border-b border-rose-200 sticky top-0 z-10">
                                         <tr>
                                             <th class="p-2">Kod</th>
                                             <th class="p-2">Ürün Adı</th>
@@ -980,7 +980,7 @@ function buildYoneticiView(user) {
                                             <th class="p-2">İşlem</th>
                                         </tr>
                                     </thead>
-                                    <tbody id="kritik-stok-tablo" class="divide-y divide-rose-50"></tbody>
+                                    <tbody id="kritik-stok-tablo" class="divide-y divide-rose-200/60"></tbody>
                                 </table>
                             </div>
                         </div>
@@ -995,17 +995,17 @@ function buildNormalKatalog(user) {
     const allowTedarik = canRequestTedarik(user);
     return `
             <!-- ORTAK EKRAN 1: GENEL ÜRÜN KATALOĞU (YALNIZCA SAĞLAM STOK - KARANTİNA ÜRÜNLERİ BURADA GÖRÜNMEZ) -->
-            <div id="normal-katalog-card" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <div id="normal-katalog-card" class="bg-[#F0F9FF] p-5 rounded-2xl shadow-sm border border-sky-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200/80 pb-3">
                     <div>
-                        <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
+                        <h3 class="font-bold text-xs text-sky-950 uppercase flex items-center gap-1.5">
                             <i data-lucide="layout-grid" class="w-4 h-4 text-godeer-blue"></i>
                             GODEER Depo Stok & Raf Kataloğu (Sağlam Stok)
                         </h3>
                         <p class="text-xs text-slate-500">Ürün Kodu Formatı: <code>CİNSİYET-KATEGORİ-RENK</code> &bull; Karantina (defolu) ürünleri bu katalogda ve mevcut stokta yer almaz</p>
                     </div>
 
-                    <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                    <div class="flex items-center gap-1.5 bg-sky-100/80 border border-sky-200/70 p-1 rounded-xl text-xs font-semibold">
                         <button onclick="filterKatalog('hepsi', this)" data-kat="hepsi" class="kat-btn px-3 py-1 rounded-lg bg-white shadow-sm text-slate-800">Tümü</button>
                         <button onclick="filterKatalog('Kadın', this)" data-kat="Kadın" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Kadın</button>
                         <button onclick="filterKatalog('Erkek', this)" data-kat="Erkek" class="kat-btn px-3 py-1 rounded-lg text-slate-600">Erkek</button>
@@ -1017,17 +1017,17 @@ function buildNormalKatalog(user) {
                 <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
                     <div class="relative flex-1">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="text" id="katalog-arama-input" autocomplete="off" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W-COAT-BLK), ad, beden veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-500 outline-none">
+                        <input type="text" id="katalog-arama-input" autocomplete="off" onkeyup="searchKatalog()" placeholder="Ürün kodu (Örn: W-COAT-BLK), ad, beden veya raf ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-sky-200 rounded-xl bg-white focus:ring-2 focus:ring-orange-500 outline-none">
                     </div>
-                    <label class="flex items-center gap-2 px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl cursor-pointer select-none shrink-0">
+                    <label class="flex items-center gap-2 px-3 py-2 bg-white/90 border border-rose-200 rounded-xl cursor-pointer select-none shrink-0">
                         <input type="checkbox" id="katalog-kritik-filtre" onchange="searchKatalog()" class="rounded text-rose-600 focus:ring-rose-500">
                         <span class="text-xs font-bold text-rose-700">Sadece Kritik Stokları Göster</span>
                     </label>
                 </div>
 
-                <div class="overflow-x-auto terminal-scroll max-h-96">
+                <div class="overflow-x-auto terminal-scroll max-h-96 rounded-xl border border-sky-200/80">
                     <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b">
+                        <thead class="bg-[#E0F2FE] text-sky-900 font-semibold border-b border-sky-200 sticky top-0 z-10">
                             <tr>
                                 <th class="p-3">Ürün Kodu</th>
                                 <th class="p-3">Kategori</th>
@@ -1040,14 +1040,14 @@ function buildNormalKatalog(user) {
                                 ${allowTedarik ? '<th class="p-3">İşlem</th>' : ''}
                             </tr>
                         </thead>
-                        <tbody id="katalog-tablo-body" class="divide-y divide-slate-100"></tbody>
+                        <tbody id="katalog-tablo-body" class="divide-y divide-sky-200/60"></tbody>
                     </table>
                 </div>
             </div>
 
             <!-- ORTAK EKRAN 2: AYRI KARANTİNA DEPOSU ÜRÜN KATALOĞU (K BLOĞU - MAĞAZA DEFOLU ÜRÜNLER) -->
-            <div id="karantina-katalog-card" class="bg-white p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-3">
+            <div id="karantina-katalog-card" class="bg-[#FAF5FF] p-5 rounded-2xl shadow-sm border-2 border-purple-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-purple-200/80 pb-3">
                     <div>
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-bold text-xs text-purple-950 uppercase flex items-center gap-1.5">
@@ -1062,16 +1062,16 @@ function buildNormalKatalog(user) {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2 text-xs">
-                        <span class="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-900 font-bold border border-purple-200">
+                        <span class="px-2.5 py-1 rounded-xl bg-white/85 text-purple-900 font-bold border border-purple-200">
                             Karantina Adedi: <strong id="karantina-kat-toplam-adet">…</strong>
                         </span>
-                        <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                        <span class="px-2.5 py-1 rounded-xl bg-white/85 text-slate-700 font-bold border border-slate-200">
                             Aktif Kayıt: <strong id="karantina-kat-kayit-sayisi">…</strong>
                         </span>
-                        <span class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 font-bold border border-amber-200">
+                        <span class="px-2.5 py-1 rounded-xl bg-white/85 text-amber-900 font-bold border border-amber-200">
                             Dolu K-Rafı: <strong id="karantina-kat-dolu-raf">…</strong> / <span class="karantina-raf-toplam-badge">…</span>
                         </span>
-                        <div class="flex items-center gap-1 bg-purple-50 p-1 rounded-xl text-xs font-semibold border border-purple-100">
+                        <div class="flex items-center gap-1 bg-purple-100/80 p-1 rounded-xl text-xs font-semibold border border-purple-200/80">
                             <button type="button" onclick="filterKarantinaKatalog('hepsi', this)" data-kkat="hepsi" class="karantina-kat-btn px-2.5 py-1 rounded-lg bg-white shadow-sm text-purple-950">Tümü</button>
                             <button type="button" onclick="filterKarantinaKatalog('Kadın', this)" data-kkat="Kadın" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Kadın</button>
                             <button type="button" onclick="filterKarantinaKatalog('Erkek', this)" data-kkat="Erkek" class="karantina-kat-btn px-2.5 py-1 rounded-lg text-slate-600">Erkek</button>
@@ -1084,24 +1084,24 @@ function buildNormalKatalog(user) {
                 <div class="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
                     <div class="relative flex-1">
                         <i data-lucide="search" class="w-4 h-4 text-purple-400 absolute left-3 top-3"></i>
-                        <input type="text" id="karantina-katalog-arama-input" autocomplete="off" oninput="renderKarantinaKatalog()" placeholder="Karantina içinde ürün kodu, ürün adı, beden, K-rafı (Örn: K-01-01), mağaza veya kusur ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-purple-200 rounded-xl bg-purple-50/30 focus:bg-white focus:ring-2 focus:ring-purple-500 outline-none">
+                        <input type="text" id="karantina-katalog-arama-input" autocomplete="off" oninput="renderKarantinaKatalog()" placeholder="Karantina içinde ürün kodu, ürün adı, beden, K-rafı (Örn: K-01-01), mağaza veya kusur ara..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-purple-200 rounded-xl bg-white focus:ring-2 focus:ring-purple-500 outline-none">
                     </div>
-                    <select id="karantina-katalog-magaza-filtre" onchange="renderKarantinaKatalog()" class="text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-purple-500 font-semibold text-slate-700">
+                    <select id="karantina-katalog-magaza-filtre" onchange="renderKarantinaKatalog()" class="text-xs border border-purple-200 rounded-xl px-3 py-2.5 bg-white outline-none focus:ring-2 focus:ring-purple-500 font-semibold text-slate-700">
                         <option value="">Tüm Gönderen Mağazalar</option>
                         <option value="GODEER Cevahir AVM Mağazası">GODEER Cevahir AVM Mağazası</option>
                         <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
                         <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
                         <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
                     </select>
-                    <label class="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none shrink-0">
+                    <label class="flex items-center gap-2 px-3 py-2 bg-white border border-purple-200 rounded-xl cursor-pointer select-none shrink-0">
                         <input type="checkbox" id="karantina-katalog-gecmis-filtre" onchange="renderKarantinaKatalog()" class="rounded text-purple-700 focus:ring-purple-500">
                         <span class="text-xs font-semibold text-slate-700">Çıkışı Yapılanları da Göster</span>
                     </label>
                 </div>
 
-                <div class="overflow-x-auto terminal-scroll max-h-96">
+                <div class="overflow-x-auto terminal-scroll max-h-96 rounded-xl border border-purple-200/80">
                     <table class="w-full text-left text-xs">
-                        <thead class="bg-purple-50/70 text-purple-950 font-semibold border-b border-purple-100">
+                        <thead class="bg-[#F3E8FF] text-purple-950 font-semibold border-b border-purple-200 sticky top-0 z-10">
                             <tr>
                                 <th class="p-3">Ürün Kodu</th>
                                 <th class="p-3">Kategori</th>
@@ -1114,7 +1114,7 @@ function buildNormalKatalog(user) {
                                 <th class="p-3">Durum & Kayıt</th>
                             </tr>
                         </thead>
-                        <tbody id="karantina-katalog-tablo-body" class="divide-y divide-slate-100"></tbody>
+                        <tbody id="karantina-katalog-tablo-body" class="divide-y divide-purple-200/60"></tbody>
                     </table>
                 </div>
             </div>

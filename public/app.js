@@ -3188,12 +3188,12 @@ function renderGirisHareketleri() {
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
-        el.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">Filtreye uygun mal kabul kaydı bulunamadı.</div>';
+        el.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-white/80 rounded-xl border border-emerald-200/70">Filtreye uygun mal kabul kaydı bulunamadı.</div>';
         return;
     }
 
     el.innerHTML = filtered.map(h => `
-        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white transition flex flex-col gap-1.5 text-xs">
+        <div class="p-3 rounded-xl border border-emerald-200/75 bg-white/90 hover:bg-white transition flex flex-col gap-1.5 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="font-mono font-bold text-godeer-blue bg-blue-100 px-2 py-0.5 rounded shrink-0">${escapeHtml(h.raf)}</span>
@@ -3999,7 +3999,7 @@ function renderTransferHareketleri() {
         return;
     }
     el.innerHTML = list.map(t =>
-        `<tr class="hover:bg-slate-50">` +
+        `<tr class="odd:bg-white/85 even:bg-[#FFFDF5] hover:bg-amber-100/40">` +
         `<td class="p-2 font-mono text-[11px] text-slate-500">${escapeHtml(t.saat)}</td>` +
         `<td class="p-2 font-semibold">${escapeHtml(t.urun)}</td>` +
         `<td class="p-2 font-mono text-[11px]"><span class="text-slate-500">${escapeHtml(t.kaynak)}</span> &rarr; <strong class="text-amber-700">${escapeHtml(t.hedef)}</strong></td>` +
@@ -4017,7 +4017,7 @@ function renderSayimHareketleri() {
         return;
     }
     el.innerHTML = APP_STATE.sayimHareketleri.map(s =>
-        `<tr class="hover:bg-slate-50">` +
+        `<tr class="odd:bg-white/85 even:bg-[#F5F7FF] hover:bg-indigo-100/40">` +
         `<td class="p-2 font-mono text-[11px] text-slate-500">${escapeHtml(s.tarih)}</td>` +
         `<td class="p-2 font-semibold">${escapeHtml(s.urun)}</td>` +
         `<td class="p-2">${escapeHtml(s.eski)} &rarr; <strong>${escapeHtml(s.yeni)}</strong></td>` +
@@ -4289,7 +4289,7 @@ function renderMinStokYonetimi() {
         const minStok = u.kritik_stok ?? 0;
         const kritikMi = u.mevcut_stok <= minStok;
         return `
-            <tr class="hover:bg-slate-50 ${kritikMi ? 'bg-rose-50/40' : ''}">
+            <tr class="odd:bg-white/85 even:bg-[#FFF5F6] hover:bg-rose-100/45 ${kritikMi ? '!bg-rose-100/65' : ''}">
                 <td class="p-2.5 font-mono font-bold text-godeer-blue">${escapeHtml(getBaseUrunKodu(u))}</td>
                 <td class="p-2.5 font-semibold text-slate-800">${escapeHtml(getBaseUrunAdi(u))}</td>
                 <td class="p-2.5 font-bold text-slate-700">${escapeHtml(u.beden)}</td>
@@ -4424,7 +4424,7 @@ function renderCikisHareketleri() {
         if (isBugunTs(c.ts)) {
             bugunToplam += Number(c.miktar) || 0;
         }
-        return `<tr class="hover:bg-slate-50">` +
+        return `<tr class="odd:bg-white/85 even:bg-[#F5FFFD] hover:bg-teal-100/40">` +
             `<td class="p-2.5 font-mono text-slate-500">${escapeHtml(c.saat)}</td>` +
             `<td class="p-2.5"><span class="font-mono font-bold block">${escapeHtml(c.urunKodu)}</span><span>${escapeHtml(c.urunAdi)}</span></td>` +
             `<td class="p-2.5 text-rose-600 font-bold">-${Number(c.miktar)}</td>` +
@@ -4607,7 +4607,7 @@ function updateYoneticiKPI() {
         kTablo.innerHTML = kritik.map(u => {
             const baseKod = getBaseUrunKodu(u);
             const istenenToplam = aktifTedarikMap.get(u.id) || 0;
-            return `<tr class="hover:bg-rose-50/50 ${istenenToplam > 0 ? 'bg-indigo-50/40' : ''}">
+            return `<tr class="odd:bg-white/85 even:bg-[#FFF5F6] hover:bg-rose-100/50 ${istenenToplam > 0 ? '!bg-indigo-50/80' : ''}">
                 <td class="p-2 font-mono font-bold text-slate-700">${escapeHtml(baseKod)}</td>
                 <td class="p-2 font-semibold text-slate-800">${escapeHtml(getBaseUrunAdi(u))}</td>
                 <td class="p-2 font-black text-slate-700">${escapeHtml(u.beden)}</td>
@@ -4697,7 +4697,7 @@ function renderOnayTalepleri() {
                 }
 
                 return `
-                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
+                <div class="p-3 rounded-xl border border-amber-200/80 bg-white/90 hover:bg-white flex flex-col md:flex-row md:items-center justify-between gap-2 transition">
                     <div>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded ${t.tip === 'MAGAZA_TALEBI' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">
                             ${t.tip === 'MAGAZA_TALEBI' ? 'Mağaza Sevkiyatı' : 'Fabrika İadesi'}
@@ -4780,7 +4780,7 @@ function renderOnayTalepleri() {
             return {
                 ts: t.sortTs,
                 html: `
-                <div class="p-2.5 rounded-lg border ${t.tip === 'FABRIKA_TALEBI' && t.durum === 'TAMAMLANDI' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/70'} flex flex-col gap-1">
+                <div class="p-2.5 rounded-lg border ${t.tip === 'FABRIKA_TALEBI' && t.durum === 'TAMAMLANDI' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white/90'} flex flex-col gap-1">
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0 text-xs">
                             <span class="font-semibold text-slate-800">${escapeHtml(t.urun)}</span>
@@ -4828,7 +4828,7 @@ function renderOnayTalepleri() {
             gecmisEl.innerHTML = kartlar.map(k => {
                 const gun = gunBasligi(k.ts);
                 const baslik = gun !== sonGun
-                    ? `<div class="sticky top-0 z-10 bg-white/95 backdrop-blur text-[10px] font-black uppercase tracking-wider text-indigo-700 pt-2 pb-1 border-b border-indigo-100">── ${escapeHtml(gun)} ──</div>`
+                    ? `<div class="sticky top-0 z-10 bg-[#F4F6FA]/95 backdrop-blur text-[10px] font-black uppercase tracking-wider text-indigo-700 pt-2 pb-1 border-b border-indigo-100">── ${escapeHtml(gun)} ──</div>`
                     : '';
                 sonGun = gun;
                 return baslik + k.html;
@@ -5129,7 +5129,7 @@ function renderPersoneller() {
         const alanListesi = Array.isArray(p.alanlar) ? p.alanlar.join(', ') : (p.alanlar || '');
         const initial = (p.ad || '-').charAt(0).toUpperCase();
         return `
-        <tr class="hover:bg-slate-50 border-b border-slate-100">
+        <tr class="odd:bg-white/85 even:bg-[#F5F7FF] hover:bg-indigo-100/45 border-b border-indigo-100/70">
             <td class="p-2.5 font-bold text-slate-800">
                 <div class="flex items-center gap-2">
                     <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold">${escapeHtml(initial)}</div>
@@ -5604,7 +5604,7 @@ function renderKatalog(list = APP_STATE.urunler) {
             : '';
 
         return `
-            <tr class="hover:bg-slate-50 border-b border-slate-100 ${isBosta ? 'bg-orange-50/40' : (u.mevcut_stok <= minStok ? 'bg-rose-50/30' : '')}">
+            <tr class="odd:bg-white/85 even:bg-[#F8FCFF] hover:bg-sky-100/50 border-b border-sky-100/70 ${isBosta ? '!bg-orange-50/80' : (u.mevcut_stok <= minStok ? '!bg-rose-50/75' : '')}">
                 <td class="p-3 font-mono font-bold text-godeer-blue">${escapeHtml(baseKod)}</td>
                 <td class="p-3 font-semibold text-slate-600">${escapeHtml(u.kategori)}</td>
                 <td class="p-3 font-bold text-slate-800">${escapeHtml(getBaseUrunAdi(u))}</td>
@@ -7095,12 +7095,12 @@ function renderKarantinaGirisHareketleri() {
     if (topEl) topEl.textContent = `${bugunToplam.toLocaleString('tr-TR')} adet`;
 
     if (filtered.length === 0) {
-        el.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">Henüz filtreye uygun karantina giriş kaydı bulunmuyor.</div>';
+        el.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-white/80 rounded-xl border border-purple-200/70">Henüz filtreye uygun karantina giriş kaydı bulunmuyor.</div>';
         return;
     }
 
     el.innerHTML = filtered.map(h => `
-        <div class="p-3 rounded-xl border border-purple-200 bg-purple-50/40 hover:bg-white transition flex flex-col gap-1.5 text-xs">
+        <div class="p-3 rounded-xl border border-purple-200/80 bg-white/90 hover:bg-white transition flex flex-col gap-1.5 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="font-mono font-bold text-purple-900 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded shrink-0">🔒 ${escapeHtml(h.raf)}</span>
@@ -7428,7 +7428,7 @@ function renderKarantinaCikisHareketleri() {
     }
 
     el.innerHTML = filtered.map(c => `
-        <tr class="hover:bg-purple-50/30">
+        <tr class="odd:bg-white/85 even:bg-[#FDF9FF] hover:bg-purple-100/40">
             <td class="p-2.5 font-mono text-slate-500 whitespace-nowrap">${escapeHtml(c.saat)}</td>
             <td class="p-2.5"><span class="font-mono font-bold block text-purple-950">${escapeHtml(c.urunKodu)}</span><span>${escapeHtml(c.urunAdi)}</span></td>
             <td class="p-2.5 text-rose-600 font-bold whitespace-nowrap">-${Number(c.miktar)} ad.</td>
@@ -7530,7 +7530,7 @@ function renderKarantinaKatalog() {
                <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(formatTarihSaat(k.cikis_tarihi || k.created_at))}</div>`;
 
         return `
-            <tr class="hover:bg-purple-50/40 border-b border-slate-100 ${aktifMi ? '' : 'opacity-65 bg-slate-50/60'}">
+            <tr class="odd:bg-white/85 even:bg-[#FDF9FF] hover:bg-purple-100/45 border-b border-purple-100/70 ${aktifMi ? '' : 'opacity-65 !bg-slate-100/70'}">
                 <td class="p-3 font-mono font-bold text-purple-950">${escapeHtml(baseKod)}</td>
                 <td class="p-3 font-semibold text-slate-600">${escapeHtml(k.kategori || '-')}</td>
                 <td class="p-3 font-bold text-slate-800">${escapeHtml(k.urun_adi || '-')}</td>
