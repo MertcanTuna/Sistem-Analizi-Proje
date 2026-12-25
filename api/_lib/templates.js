@@ -951,15 +951,11 @@ function buildYoneticiView(user) {
                         </div>
 
                         <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3 flex-1 flex flex-col">
-                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                            <div class="pb-3 border-b border-slate-200">
                                 <h3 class="font-bold text-xs text-slate-800 uppercase flex items-center gap-1.5">
                                     <i data-lucide="history" class="w-4 h-4 text-indigo-600"></i>
                                     Tedarik, Fabrika Mal Kabul & Onay İşlem Geçmişi
                                 </h3>
-                                <button type="button" id="btn-onay-gecmis-raporla" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold shadow-sm transition flex items-center gap-1">
-                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                                    <span>Raporla</span>
-                                </button>
                             </div>
                             <div id="onay-gecmis-listesi" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll text-[11px] flex-1"></div>
                         </div>
