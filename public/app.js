@@ -5168,9 +5168,7 @@ function renderPersoneller() {
             </td>
             <td class="p-2.5 font-mono font-bold text-godeer-blue">${escapeHtml(p.username)}</td>
             <td class="p-2.5">
-                <span class="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    🔒 Hashli (scrypt)
-                </span>
+                <span class="font-mono font-bold tracking-widest text-slate-600">****</span>
             </td>
             <td class="p-2.5 font-semibold text-slate-700">${escapeHtml(p.rol)}</td>
             <td class="p-2.5 text-slate-500 max-w-xs truncate" title="${escapeHtml(alanListesi)}">
