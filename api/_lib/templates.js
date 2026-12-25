@@ -876,13 +876,7 @@ function buildYoneticiView(user) {
             <!-- EKRAN 4: YÖNETİCİ EKRANI -->
             <div id="view-yonetici" class="role-view space-y-4 hidden">
                 <div class="bg-gradient-to-r from-slate-900 to-godeer-blue text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3 border border-slate-700">
-                    <div>
-                        <h2 class="text-base font-bold flex items-center gap-2">
-                            <i data-lucide="shield-check" class="w-5 h-5 text-orange-400"></i>
-                            GODEER Depo Yönetim & Karar Destek Merkezi
-                        </h2>
-                        <p class="text-xs text-slate-300 mt-0.5">Stok izleme, kritik seviye alarmları, mağaza onay/redleri ve personel yetkilendirme</p>
-                    </div>
+                    <h2 class="text-base font-bold">GODEER Depo Yönetim & Karar Destek Merkezi</h2>
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="indirOnayGecmisExcel()" class="onay-rapor-btn bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5 transition">
                             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -946,25 +940,10 @@ function buildYoneticiView(user) {
                                     <i data-lucide="check-square" class="w-4 h-4 text-orange-500"></i>
                                     Mağaza Sevkiyat & Fabrika İade Onay Masası
                                 </h3>
-                                <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Onay Bekliyor</span>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-orange-50 p-2.5 rounded-xl border border-amber-200 text-[11px]">
                                 <div class="flex items-center gap-2">
-                                    <span class="relative flex h-2.5 w-2.5 shrink-0">
-                                        <span id="sim-ping-dot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                        <span id="sim-solid-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                                    </span>
-                                    <div>
-                                        <span class="font-bold text-slate-700">Oto-Talep (Günde 4x Rassal):</span>
-                                        <span id="sim-durum-text" class="text-slate-600 ml-1">Aktif</span>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" id="btn-sim-toggle" onclick="toggleYapaySimulasyon()" class="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-semibold transition">
-                                        Duraklat
-                                    </button>
-                                    <button type="button" onclick="tetikleYapayTalep()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm transition flex items-center gap-1">
-                                        <i data-lucide="zap" class="w-3 h-3"></i> Yapay Talep Gönder
+                                    <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Onay Bekliyor</span>
+                                    <button type="button" onclick="tetikleYapayTalep()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-sm transition">
+                                        Yapay Talep Gönder
                                     </button>
                                 </div>
                             </div>
