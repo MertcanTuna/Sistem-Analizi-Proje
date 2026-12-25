@@ -12,7 +12,13 @@ const MAGAZA_LISTESI = [
     'Fabrika İadesi (Kusurlu/Sezonluk)'
 ];
 
-const TEDARIKCI_LISTESI = [...MAGAZA_LISTESI];
+const TEDARIKCI_LISTESI = [
+    'GODEER Cevahir AVM Mağazası',
+    'GODEER Zorlu Center Mağazası',
+    'GODEER Mall of Istanbul',
+    'GODEER Denizli Forum Çamlık',
+    'Fabrika'
+];
 
 const EMIR_GENEL_KELIMELER = new Set([
     'godeer', 'mağazası', 'mağaza', 'şube', 'acil',

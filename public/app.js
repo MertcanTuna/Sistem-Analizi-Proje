@@ -6488,7 +6488,7 @@ function renderRafSeciciler(preserve = true) {
           <option value="GODEER Zorlu Center Mağazası">GODEER Zorlu Center Mağazası</option>
           <option value="GODEER Mall of Istanbul">GODEER Mall of Istanbul</option>
           <option value="GODEER Denizli Forum Çamlık">GODEER Denizli Forum Çamlık</option>
-          <option value="Fabrika İadesi (Kusurlu/Sezonluk)">Fabrika İadesi (Kusurlu/Sezonluk)</option>
+          <option value="Fabrika">Fabrika</option>
         </select>
       </div>
     </div>
